@@ -398,4 +398,27 @@ class ChatDeskBridgeCacheTest {
         val withDuration = ChatDeskBridgeCacheOps.appendPendingVideo(ChatDeskBridgeCache(), "456@s.whatsapp.net", "local-video-3", "/cache/out/clip3.mp4", 65, "video/mp4", "", 19000L)
         assertEquals("[视频] 1:05", withDuration.threads.single().lastText)
     }
+
+    @Test fun incomingVideoKeepsDurationAndAttachesDownloadedPathForPlayback() {
+        val incoming = ChatDeskIncomingMessage("video-in-1", "123@s.whatsapp.net", "123@s.whatsapp.net", "Alice", false, 20000L, "", "VIDEO", "999@s.whatsapp.net", durationSeconds = 15)
+        var cache = ChatDeskBridgeCacheOps.ingest(ChatDeskBridgeCache(), incoming)
+        val line = cache.messages["123@s.whatsapp.net"]!!.single()
+        assertEquals("VIDEO", line.msgType)
+        assertEquals(15, line.durationSeconds)
+        assertEquals("[视频] 0:15", line.text)
+        assertEquals("[视频] 0:15", cache.threads.single().lastText)
+        assertEquals("", line.mediaPath)
+        cache = ChatDeskBridgeCacheOps.applyMediaDownloaded(cache, "123@s.whatsapp.net", "video-in-1", "/files/chatdesk_media/video-in-1.mp4")
+        val downloaded = cache.messages["123@s.whatsapp.net"]!!.single()
+        assertEquals("VIDEO", downloaded.msgType)
+        assertEquals(15, downloaded.durationSeconds)
+        assertEquals("/files/chatdesk_media/video-in-1.mp4", downloaded.mediaPath)
+        assertEquals("[视频] 0:15", downloaded.text)
+        // History projection carries video duration into the preview; no duration keeps the plain placeholder.
+        val historyVideo = incoming.copy(id = "video-hist-1", chatJid = "456@s.whatsapp.net", timestamp = 21000L, durationSeconds = 65)
+        val hist = ChatDeskBridgeCacheOps.applyHistory(ChatDeskBridgeCache(), "456@s.whatsapp.net", "Bob", false, 0, 0, 21000L, listOf(historyVideo, incoming.copy(id = "video-hist-2", chatJid = "456@s.whatsapp.net", timestamp = 5000L, durationSeconds = 0)))
+        assertEquals("[视频] 1:05", hist.threads.single().lastText)
+        assertEquals(65, hist.messages["456@s.whatsapp.net"]!!.first { it.id == "video-hist-1" }.durationSeconds)
+        assertEquals("[视频]", hist.messages["456@s.whatsapp.net"]!!.first { it.id == "video-hist-2" }.text)
+    }
 }

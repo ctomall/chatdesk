@@ -61,6 +61,7 @@ object ChatDeskBridgeCacheOps {
             when {
                 message.msgType == "TEXT" -> ""
                 message.msgType.equals("AUDIO", ignoreCase = true) && message.durationSeconds > 0 -> "[语音] ${bridgeAudioDuration(message.durationSeconds)}"
+                message.msgType.equals("VIDEO", ignoreCase = true) && message.durationSeconds > 0 -> "[视频] ${bridgeAudioDuration(message.durationSeconds)}"
                 message.msgType.equals("DOCUMENT", ignoreCase = true) && message.fileName.isNotBlank() -> "[文件] ${message.fileName}"
                 else -> bridgeMessageLabel(message.msgType)
             }
@@ -449,6 +450,7 @@ object ChatDeskBridgeCacheOps {
                 when {
                     m.msgType == "TEXT" -> ""
                     m.msgType.equals("AUDIO", ignoreCase = true) && m.durationSeconds > 0 -> "[语音] ${bridgeAudioDuration(m.durationSeconds)}"
+                    m.msgType.equals("VIDEO", ignoreCase = true) && m.durationSeconds > 0 -> "[视频] ${bridgeAudioDuration(m.durationSeconds)}"
                     m.msgType.equals("DOCUMENT", ignoreCase = true) && m.fileName.isNotBlank() -> "[文件] ${m.fileName}"
                     else -> bridgeMessageLabel(m.msgType)
                 }

@@ -295,6 +295,9 @@ private fun VisualBridgeBubble(
                 if (line.msgType.uppercase() == "IMAGE" && line.mediaPath.isBlank() && !line.deleted) {
                     Text("点按可下载图片", color = metaColor, fontSize = 10.sp, modifier = Modifier.padding(top = 2.dp))
                 }
+                if (line.msgType.uppercase() == "VIDEO" && line.mediaPath.isBlank() && !line.deleted) {
+                    Text("点按可下载视频", color = metaColor, fontSize = 10.sp, modifier = Modifier.padding(top = 2.dp))
+                }
                 if (line.reaction.isNotBlank()) Text(line.reaction, color = textColor, fontSize = 17.sp, modifier = Modifier.padding(top = 2.dp))
             }
             Row(
@@ -502,6 +505,10 @@ fun ChatDeskBridgeStyledChatDetailScreen(store: ChatDeskStore, chatJid: String) 
                         if (target.msgType.uppercase() == "DOCUMENT" && target.mediaPath.isBlank()) {
                             Spacer(Modifier.height(9.dp))
                             DsButton("下载文件", { manager.downloadDocument(chatJid, target); actionTargetId = null }, kind = ButtonKind.Soft, icon = "download", small = true)
+                        }
+                        if (target.msgType.uppercase() == "VIDEO" && target.mediaPath.isBlank()) {
+                            Spacer(Modifier.height(9.dp))
+                            DsButton("下载视频", { manager.downloadVideo(chatJid, target); actionTargetId = null }, kind = ButtonKind.Soft, icon = "download", small = true)
                         }
                         if (target.fromMe) {
                             Spacer(Modifier.height(9.dp))

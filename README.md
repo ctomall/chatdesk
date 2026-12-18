@@ -1,10 +1,16 @@
-# ChatDesk 4.17.0 · 自有 Rust 协议桥：图片/音频/文件/视频发送（不改原型视觉）
+# ChatDesk 4.18.0 · 自有 Rust 协议桥：视频收发与入站视频播放（不改原型视觉）
 
 > v4.0.0 是方向纠正后的第一个 ChatDesk 自有协议桥版本：使用 ChatDesk 自己的 Rust crate（基于 MIT `whatsapp-rust`）、自有 JNI 与自有事件信封，移除 Wupp 预编译库、JNI 包、Wupp 前端文件与资产。当前自有桥范围：连接、二维码/配对码与文本收发；更多能力在后续版本逐项迁移。详见 [自有 Rust 桥改造说明](docs/OWN_BRIDGE_PIVOT.md)。
 
-[GitHub Releases](https://github.com/ctomall/chatdesk/releases/latest) · [v4.17.0 更新说明](release-notes/v4.17.0.md) · [自有桥改造说明](docs/OWN_BRIDGE_PIVOT.md)
+[GitHub Releases](https://github.com/ctomall/chatdesk/releases/latest) · [v4.18.0 更新说明](release-notes/v4.18.0.md) · [自有桥改造说明](docs/OWN_BRIDGE_PIVOT.md)
 
-Android 8.0 及以上 · 包名 `com.ctomall.chatdesk` · versionCode `4017000`。**v4.17.0 已发布（视频上传与发送，不改原型视觉）：** 官方 APK 55,130,390 bytes，SHA-256 `31b6818e539020882a0d5caa7ac6215aaca8aa18c80e731211ca9ceb8c356e49`；Actions run `50328419266` 成功；v4.16.0 免 API 更新器实测发现 v4.17.0。复用原回形针选择器，MIME `video/*` 自动走视频消息；`MediaMetadataRetriever` 读时长；Rust 新 JNI `nativeSendVideo` 使用 `MediaType::Video` + `media::video_message(VideoOptions{caption,mimetype,duration_seconds})` 上传发送；前端 `appendPendingVideo` 生成本地视频卡片、SENT/FAILED 状态，点按卡片通过 FileProvider+ACTION_VIEW 交系统应用播放。入站视频仍占位 `[视频]`。纯自有库，无 Wupp 条目。
+Android 8.0 及以上 · 包名 `com.ctomall.chatdesk` · versionCode `4018000`。v4.17.0 已发布（视频上传与发送，官方 APK 55,130,390 bytes，SHA-256 `31b6818e539020882a0d5caa7ac6215aaca8aa18c80e731211ca9ceb8c356e49`，Actions run `50328419266`）。**v4.18.0 新增入站视频下载与外部播放（不改原型视觉）：** Rust 暂存视频原消息，`durationSec` 取 `video_message.seconds`；新 JNI `nativeDownloadVideo` 用 `DownloadParams::encrypted(...MediaType::Video)` + `client.download` 下载解密到 `filesDir/chatdesk_media`，发 `media.downloaded(kind=VIDEO)`；前端 `[视频] m:ss` 预览、未下载提示“点按可下载视频”、操作面板“下载视频”、下载后点按视频卡片用 FileProvider + ACTION_VIEW 交系统应用播放。纯自有库，无 Wupp 条目。
+
+## 4.18.0 · 入站视频下载与外部播放（不改原型视觉）
+
+- Rust：`MEDIA_MESSAGES` 暂存条件扩展为图片/音频/文件/视频（最多 300 条）；实时/历史 `durationSec` 对音频取 `audio.seconds`，对视频取 `video_message.seconds`；新增 `nativeDownloadVideo(chatJid,messageId,outPath)`：`video_message` 的 direct_path/media_key/file_sha256/file_enc_sha256/file_length → `DownloadParams::encrypted(MediaType::Video)` → `client.download` → 写 `chatdesk_media`，成功 `media.downloaded(kind=VIDEO)`，失败 `bridge.error`；共 21 个自有 JNI 导出。
+- 前端：`ingest/applyHistory` 视频按 `durationSec` 生成 `[视频] m:ss`（0 时 `[视频]`）；Manager `downloadVideo` 生成 `video_<hash>_<ts>.mp4`、成功 `applyMediaDownloaded`、失败清理并 Toast；未下载视频气泡显示“点按可下载视频”，操作面板加“下载视频”；下载后已有视频卡片复用 `openBridgeDocument`（FileProvider 只读 URI + ACTION_VIEW）交系统播放器。
+- 全套 29 项 JVM/Robolectric 测试通过（新增入站视频时长/预览/下载路径/历史视频/无时长兜底测试）。限制：仅本会话暂存视频可下载；历史视频、GIF、缩略图、内置播放器、转码等未做；真实下载/播放需手机验证。
 
 ## 4.17.0 · 视频上传与发送（不改原型视觉）
 

@@ -196,3 +196,9 @@
 - 前端：不新增按钮/不改布局；`documentPicker` 选中的 `picked.mime.startsWith("video/")` 时用 `MediaMetadataRetriever(METADATA_KEY_DURATION)` 取秒（ceil，≥1）→ `manager.sendVideo`，否则仍 `sendDocument`；`appendPendingVideo` + Manager `sendVideo`（SENDING→SENT/FAILED，保留路径/时长/MIME/说明，空说明 `[视频] m:ss` 或 `[视频]`）；bubble 新增 VIDEO 分支：本地视频卡片沿用气泡样式，点按 `openBridgeDocument`（FileProvider+ACTION_VIEW，mime video）；收到的视频/历史仍显示 `[视频]`，无下载按钮。
 - 测试：cache 新增待发视频元数据/时长/成功/失败及无时长兜底测试，全套 28 项通过。限制：无缩略图、不转码、无内置播放器；仅发送视频，入站视频/GIF/贴纸/位置/投票等未做。
 - **v4.17.0 正式发布**：Actions run `50328419266` 成功；官方 APK 55,130,390 bytes，SHA-256 `31b6818e539020882a0d5caa7ac6215aaca8aa18c80e731211ca9ceb8c356e49`（本地构建 `1585c3f8…`）；v2/v3 签名、zipalign 通过；官方 APK lib 仅含新版自有 `libchatdesk_bridge.so`（arm64 20,086,432 / x86_64 23,513,904），`wupp|whatsbridge` 命名条目 0；v4.16.0 免 API 更新器实测发现 v4.17.0。
+
+## Round 32：入站视频下载与外部播放（v4.18.0，不改原型视觉）
+
+- Rust：存储条件加 `|| base.video_message.is_set()`；history/on_message `durationSec` 改为 audio.seconds 或 video.seconds；新增 `nativeDownloadVideo(chatJid,messageId,outPath)`：取 video_message direct_path/media_key/file_sha256/file_enc_sha256/file_length → `DownloadParams::encrypted(...MediaType::Video)` → `client.download(DownloadLimits::default())` → 写 `out`；成功 `media.downloaded(kind=VIDEO)`；失败 `bridge.error`。新库：x86_64 23,531,440 bytes SHA-256 `074e9663246363f75ce849a2ecf8369e2dc306db12b162481f94ac43b1721bd0`；arm64-v8a 20,110,752 bytes SHA-256 `f1bcceb35b402711346005f6e9481c08dc1895256f13c5b22ff7cbdcc7064738`；JNI 21 个。
+- 前端：ingest/history 预览 VIDEO 时长 `[视频] m:ss`；Manager `downloadVideo` 输出 `chatdesk_media/video_<hash>_<ts>.mp4`、成功 `applyMediaDownloaded`/失败清理 Toast；未下载视频气泡显示“点按可下载视频”、操作面板加“下载视频”；下载后有媒体路径即走既有 VIDEO 卡片（沿用气泡样式 + openBridgeDocument 的 FileProvider/ACTION_VIEW 外部播放）。
+- 测试：cache 新增入站视频时长/预览/下载路径附加/历史视频时长/无时长兜底，全套 29 项通过。限制：仅本会话暂存视频可下载；历史视频/GIF/缩略图/转码/内置播放器未做；真实下载外部播放待手机验证。
