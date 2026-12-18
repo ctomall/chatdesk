@@ -197,3 +197,4 @@
 - 新增 `WuppStatusComposeScreen`：文字状态输入/分享、图片视频选择（`OpenDocument` image/* video/*）与说明/分享；真实状态列表页与空状态页增加入口。
 - `WuppStatus` 新增 `viewers: Map<String, Long>`；`wuppApplyReceipt` 对 `status@broadcast` 的 `READ`/`PLAYED` 回执按发送者与 `messageIds` 记录查看者；自己的状态全屏查看器显示查看者人数、姓名、时间。
 - 测试：新增查看者回执与文字/媒体分享 Intent 结构测试，全套 23 项通过。真实分享发布/查看回执需在装有官方 WhatsApp 的本人手机验证。
+- **v3.3.0 正式发布**：Actions run `50294602680` 成功；CI 改为从 GitHub prerelease 资产 `robolectric-deps` 下载 Robolectric SDK 15 jar（避开 Maven 429，且 prerelease 不进入 OTA `releases/latest`）；官方 APK 59,069,963 bytes，SHA-256 `c262ac08a3e725adf6c28241542d490fc73e7401d173860f1693fb6c11ab1d70`，签名与旧版一致；v3.2.0 更新器实测发现 v3.3.0。

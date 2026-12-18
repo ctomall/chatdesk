@@ -2,7 +2,7 @@
 
 [GitHub Releases](https://github.com/ctomall/chatdesk/releases/latest) · [v3.3.0 更新说明](release-notes/v3.3.0.md) · [Wupp 功能与协议桥审计](docs/WUPP_PARITY_AUDIT.md)
 
-Android 8.0 及以上 · 包名 `com.ctomall.chatdesk` · versionCode `3003000`。v3.2.0 已发布（APK 59,053,579 bytes，SHA-256 `329159778302096155fb5708fa5bd96e16ee82971d5a70d0c66f9c05a35aa917`，v3.1.0 更新器实测发现 v3.2.0）。**v3.3.0 新增官方 WhatsApp 分享发布状态与状态查看者回执（P5c2）**，作为本步独立版本发布。
+Android 8.0 及以上 · 包名 `com.ctomall.chatdesk` · versionCode `3003000`。**v3.3.0 已发布**（官方 WhatsApp 分享发布状态与状态查看者回执 P5c2）：官方 APK 59,069,963 bytes，SHA-256 `c262ac08a3e725adf6c28241542d490fc73e7401d173860f1693fb6c11ab1d70`；v3.2.0 更新器实测发现 v3.3.0。
 
 ## 3.3.0 · 官方分享发布状态与状态查看者（P5c2）
 
