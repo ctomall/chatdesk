@@ -2,7 +2,7 @@
 
 [GitHub Releases](https://github.com/ctomall/chatdesk/releases/latest) · [v2.7.0 更新说明](release-notes/v2.7.0.md) · [Wupp 功能与协议桥审计](docs/WUPP_PARITY_AUDIT.md)
 
-Android 8.0 及以上 · 包名 `com.ctomall.chatdesk` · versionCode `2007000`。v2.6.0 已发布（APK 58,955,279 bytes，SHA-256 `d6821baedb712a1c01541421ada15adbe68d41522ea8659d4eb00e0c7fad42b9`，v2.5.0 更新器实测发现 v2.6.0）。**v2.7.0 新增真实联系人与资料（P5a）**，作为本步独立版本发布。
+Android 8.0 及以上 · 包名 `com.ctomall.chatdesk` · versionCode `2007000`。v2.6.0 已发布（APK 58,955,279 bytes，SHA-256 `d6821baedb712a1c01541421ada15adbe68d41522ea8659d4eb00e0c7fad42b9`）。**v2.7.0 已发布**（真实联系人与资料 P5a）：官方 APK 58,988,043 bytes，SHA-256 `08a9c2abb9764efc5d59058eeb81ff7875bbdd2d9afb24da16f4a3130ce64419`；v2.6.0 更新器实测发现 v2.7.0。
 
 ## 2.7.0 · 真实联系人与资料（P5a）
 
