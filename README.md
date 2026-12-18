@@ -4,7 +4,7 @@
 
 [GitHub Releases](https://github.com/ctomall/chatdesk/releases/latest) · [v4.17.0 更新说明](release-notes/v4.17.0.md) · [自有桥改造说明](docs/OWN_BRIDGE_PIVOT.md)
 
-Android 8.0 及以上 · 包名 `com.ctomall.chatdesk` · versionCode `4017000`。v4.16.0 已发布（入站文件下载与打开，官方 APK 55,092,882 bytes，SHA-256 `7e1a102d252e83fde9f5d3e7f065ad7b86319b2d1765a54ed9cc7785e619a341`，Actions run `50326895288`）。**v4.17.0 新增视频上传与发送（不改原型视觉）：** 复用原回形针选择器，MIME `video/*` 自动走视频消息；`MediaMetadataRetriever` 读时长；Rust 新 JNI `nativeSendVideo` 使用 `MediaType::Video` + `media::video_message(VideoOptions{caption,mimetype,duration_seconds})` 上传发送；前端 `appendPendingVideo` 生成本地视频卡片、SENT/FAILED 状态，点按卡片通过 FileProvider+ACTION_VIEW 交系统应用播放。入站视频仍占位 `[视频]`。纯自有库，无 Wupp 条目。
+Android 8.0 及以上 · 包名 `com.ctomall.chatdesk` · versionCode `4017000`。**v4.17.0 已发布（视频上传与发送，不改原型视觉）：** 官方 APK 55,130,390 bytes，SHA-256 `31b6818e539020882a0d5caa7ac6215aaca8aa18c80e731211ca9ceb8c356e49`；Actions run `50328419266` 成功；v4.16.0 免 API 更新器实测发现 v4.17.0。复用原回形针选择器，MIME `video/*` 自动走视频消息；`MediaMetadataRetriever` 读时长；Rust 新 JNI `nativeSendVideo` 使用 `MediaType::Video` + `media::video_message(VideoOptions{caption,mimetype,duration_seconds})` 上传发送；前端 `appendPendingVideo` 生成本地视频卡片、SENT/FAILED 状态，点按卡片通过 FileProvider+ACTION_VIEW 交系统应用播放。入站视频仍占位 `[视频]`。纯自有库，无 Wupp 条目。
 
 ## 4.17.0 · 视频上传与发送（不改原型视觉）
 
