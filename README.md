@@ -4,7 +4,7 @@
 
 [GitHub Releases](https://github.com/ctomall/chatdesk/releases/latest) · [v4.13.0 更新说明](release-notes/v4.13.0.md) · [自有桥改造说明](docs/OWN_BRIDGE_PIVOT.md)
 
-Android 8.0 及以上 · 包名 `com.ctomall.chatdesk` · versionCode `4013000`。v4.12.0 已发布（联系人姓名回填，官方 APK 54,972,098 bytes，SHA-256 `4c47d9ff16b90d0ee140f4fbeff5af6dc8916dfcc3df286d81932ba202ff44b4`，Actions run `50319959175`）。**v4.13.0 修复同一联系人出现两个会话（不改视觉）：** Rust `HistorySync.phone_number_to_lid_mappings` → 自有 `identity.mappings`，`message.received` 新增 `chatAltJid`；前端持久化 `jidAliases`，合并 LID/PN 双线程、保留/去重消息与未读，旧别名事件仍可回执/编辑/撤回/下载；启动迁移对同名 PN+LID 旧重复线程自动去重。纯自有库，无 Wupp 条目。
+Android 8.0 及以上 · 包名 `com.ctomall.chatdesk` · versionCode `4013000`。**v4.13.0 已发布（修复同一联系人出现两个会话，不改视觉）：** 官方 APK 55,006,658 bytes，SHA-256 `438ae2dd64836a52a419fb7007a0c98efabf3318cd03bce5faeff6df1abec20f`；Actions run `50321735609` 成功；v4.12.0 免 API 更新器实测发现 v4.13.0。Rust `HistorySync.phone_number_to_lid_mappings` → 自有 `identity.mappings`，`message.received` 新增 `chatAltJid`；前端持久化 `jidAliases`，合并 LID/PN 双线程、保留/去重消息与未读，旧别名事件仍可回执/编辑/撤回/下载；启动迁移对同名 PN+LID 旧重复线程自动去重。纯自有库，无 Wupp 条目。
 
 ## 4.13.0 · LID/PN 身份合并与重复会话自动去重（不改视觉）
 
