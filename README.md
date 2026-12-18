@@ -4,7 +4,7 @@
 
 [GitHub Releases](https://github.com/ctomall/chatdesk/releases/latest) · [v4.12.0 更新说明](release-notes/v4.12.0.md) · [自有桥改造说明](docs/OWN_BRIDGE_PIVOT.md)
 
-Android 8.0 及以上 · 包名 `com.ctomall.chatdesk` · versionCode `4012000`。v4.11.0 已发布（视觉还原，官方 APK 54,954,434 bytes，SHA-256 `b44e9973ef482bef8a01af80eb2c14fa0ce657d6df22ac68db10cf52693fbc88`，Actions run `50318243923`）。**v4.12.0 新增联系人姓名回填（不改视觉）：** Rust `HistorySync.pushnames` → 自有 `contacts.names`；前端持久化 `contactNames`，升级回退名线程/旧消息发送者姓名，入站 `push_name` 同样升级回退名；列表/聊天页视觉保持 v4.11.0 原原型设计系统。纯自有库，无 Wupp 条目。
+Android 8.0 及以上 · 包名 `com.ctomall.chatdesk` · versionCode `4012000`。**v4.12.0 已发布（联系人姓名回填，不改视觉）：** 官方 APK 54,972,098 bytes，SHA-256 `4c47d9ff16b90d0ee140f4fbeff5af6dc8916dfcc3df286d81932ba202ff44b4`；Actions run `50319959175` 成功；v4.11.0 免 API 更新器实测发现 v4.12.0。Rust `HistorySync.pushnames` → 自有 `contacts.names`；前端持久化 `contactNames`，升级回退名线程/旧消息发送者姓名，入站 `push_name` 同样升级回退名；列表/聊天页视觉保持 v4.11.0 原原型设计系统。纯自有库，无 Wupp 条目。
 
 ## 4.12.0 · 联系人姓名回填（不改视觉）
 
