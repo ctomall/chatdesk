@@ -4,7 +4,7 @@
 
 [GitHub Releases](https://github.com/ctomall/chatdesk/releases/latest) · [v4.11.0 更新说明](release-notes/v4.11.0.md) · [自有桥改造说明](docs/OWN_BRIDGE_PIVOT.md)
 
-Android 8.0 及以上 · 包名 `com.ctomall.chatdesk` · versionCode `4011000`。v4.10.0 已发布（真实文件发送：`client.upload(MediaType::Document)` + `media::document_message`，前端回形针/文件卡片/状态）。**v4.11.0 视觉还原：** 撤回自有桥页面另行设计的简化样式，列表行对齐原 `ChatRow`（行高/头像/字号/时间/未读徽标，去自创分隔线），聊天页改用原 `ChatDetailScreen` 视觉结构（38dp 头像顶部栏、`chatBg` 点阵壁纸、`dayChip` 日期胶囊、17/4dp 圆角 `bubbleMe`/`bubbleThem` 气泡 + 1dp 阴影 + 右下角状态元数据、24dp 圆角输入胶囊 + 46dp 圆形 `fab` 发送按钮）；保留图片/文件发送与入站图片下载。纯自有库，无 Wupp 条目。
+Android 8.0 及以上 · 包名 `com.ctomall.chatdesk` · versionCode `4011000`。**v4.11.0 已发布（视觉还原）：** 官方 APK 54,954,434 bytes，SHA-256 `b44e9973ef482bef8a01af80eb2c14fa0ce657d6df22ac68db10cf52693fbc88`；Actions run `50318243923` 成功；v4.10.0 免 API 更新器实测发现 v4.11.0；模拟器安装启动并截图 `docs/evidence/v4.11.0-main-list.png`。撤回自有桥页面另行设计的简化样式，列表行对齐原 `ChatRow`（行高/头像/字号/时间/未读徽标，去自创分隔线），聊天页改用原 `ChatDetailScreen` 视觉结构（38dp 头像顶部栏、`chatBg` 点阵壁纸、`dayChip` 日期胶囊、17/4dp 圆角 `bubbleMe`/`bubbleThem` 气泡 + 1dp 阴影 + 右下角状态元数据、24dp 圆角输入胶囊 + 46dp 圆形 `fab` 发送按钮）；保留图片/文件发送与入站图片下载。纯自有库，无 Wupp 条目。
 
 ## 4.11.0 · 视觉还原（列表页 / 聊天页对齐原原型）
 
