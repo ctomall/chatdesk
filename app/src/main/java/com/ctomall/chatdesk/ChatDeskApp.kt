@@ -97,7 +97,7 @@ fun ChatDeskApp(
                         Screen.About -> AboutScreen(store)
                         Screen.Link -> ChatDeskLinkScreen(store)
                         Screen.BridgeChats -> ChatDeskBridgeChatsScreen(store)
-                        is Screen.BridgeChat -> ChatDeskBridgeChatDetailScreen(store, screen.jid)
+        is Screen.BridgeChat -> ChatDeskBridgeStyledChatDetailScreen(store, screen.jid)
                     }
                 }
                 ThemeSweepLayer(store)

@@ -234,22 +234,41 @@ private fun bridgeListTime(timestamp: Long): String =
 private fun BridgeThreadRow(manager: ChatDeskBridgeManager, thread: ChatDeskThread, onClick: () -> Unit) {
     val c = dsColors
     val name = manager.threadName(thread.jid)
+    val avatarColors = listOf("coral", "sage", "sky", "pink", "violet", "gold")
+    val avatar = avatarColors[(thread.jid.hashCode() and Int.MAX_VALUE) % avatarColors.size]
     Row(
-        Modifier.fillMaxWidth()
+        Modifier.fillMaxWidth().heightIn(min = 72.dp)
             .pressClickable(scaleDown = 0.992f, onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 10.dp),
+            .padding(horizontal = 16.dp, vertical = 9.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        DsAvatar("sage", initials = name.take(2).uppercase(), name = name, icon = if (thread.jid.endsWith("@g.us")) "users" else null, size = 50.dp)
+        DsAvatar(avatar, initials = name.take(2).uppercase(), name = name, icon = if (thread.jid.endsWith("@g.us")) "users" else null, size = 50.dp, online = false)
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             Text(name, color = c.text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(thread.lastText.ifBlank { "等待消息…" }, color = c.text2, fontSize = 13.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 3.dp))
+            Spacer(Modifier.height(3.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (thread.jid.endsWith("@g.us")) {
+                    AppIcon("users", size = 14.dp, tint = c.text3)
+                    Spacer(Modifier.width(4.dp))
+                }
+                Text(thread.lastText.ifBlank { "等待消息…" }, color = c.text2, fontSize = 13.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+            }
         }
         Spacer(Modifier.width(8.dp))
-        Text(bridgeListTime(thread.lastTimestamp), color = c.text3, fontSize = 11.5.sp)
+        Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.Center) {
+            Text(bridgeListTime(thread.lastTimestamp), color = c.text3, fontSize = 11.5.sp, maxLines = 1)
+            if (thread.unread > 0) {
+                Spacer(Modifier.height(5.dp))
+                Box(
+                    Modifier.defaultMinSize(minWidth = 20.dp, minHeight = 20.dp).clip(RoundedCornerShape(10.dp)).background(c.accent).padding(horizontal = 6.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(if (thread.unread > 99) "99+" else thread.unread.toString(), color = c.onAccent, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                }
+            }
+        }
     }
-    Box(Modifier.fillMaxWidth().padding(start = 78.dp).height(1.dp).background(c.line.copy(alpha = .45f)))
 }
 
 @Composable

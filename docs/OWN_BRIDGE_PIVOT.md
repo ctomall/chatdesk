@@ -144,3 +144,9 @@
 - 新库：x86_64 23,419,952 bytes SHA-256 `754c2db6d237051b846dcabb5498c3285268baabb5357fff5025a6801f073034`；arm64-v8a 20,037,536 bytes SHA-256 `79a5a7f200b7482be0160abee70dafbd1af16d5810089173ac8d1a6571a9979c`；新增 `nativeSendDocument`（共 16 个自有 JNI 导出）。
 - 前端 `ChatDeskNativeBridge.sendDocument`；`ChatDeskLine` 新增 fileName/mimeType/fileSize；`appendPendingDocument` + Manager `sendDocument`；`ChatDeskBridgeScreens` 回形针选择任意文件（OpenableColumns 读显示文件名、MIME、大小）、`cache/chatdesk_out/doc_*` 复制、caption、文件卡片（doc 图标/文件名/大小/MIME/说明）、PENDING→SENT/FAILED；编辑按钮仅对 TEXT 启用。
 - 测试：新增文件元数据/成功/失败缓存测试，全套 20 项通过。本轮仅发送文件，不含入站文件下载，视频/语音发送待后续。
+
+## Round 25：视觉还原（v4.11.0）
+
+- 用户反馈：“列表页和聊天页面和之前原型版不一样，为什么要私自更改视觉集合样式呢？”复盘：v4.0 起为快速接通自有桥，另写了简化版 `ChatDeskBridgeChatDetailScreen`/`BridgeThreadRow`（描边气泡、无头像顶部栏、无点阵壁纸、输入图标外置等），未沿用原 ChatDesk 原型设计系统；v4.8.0 只去掉了标签/分区，聊天页与列表细节仍未对齐。
+- 修复：`BridgeThreadRow` 逐项对齐原 `ChatRow`；新增 `ChatDeskBridgeVisualChat.kt` → `ChatDeskBridgeStyledChatDetailScreen`，`ChatDeskApp` 路由切换；`ChatScreens.chatDots` 改为 internal 复用。新页沿用原 `DsAvatar`/`chatBg`+点阵壁纸/`dayChip`/17·4dp 圆角 `bubbleMe`/`bubbleThem` + shadow(1.dp)/右下角元数据/24dp 输入胶囊 + 46dp `fab` 发送圆钮/未连接 BlockedBar；保留文本、回执、表情/编辑/撤回、图片下载、图片发送、文件发送、文件卡片缓存逻辑。
+- 测试 20 项通过；Rust 库未改（16 JNI 导出）。v4.10.0 已发布文件发送；v4.11.0 为视觉修正版本。后续改动视觉前先对照原原型并征求确认。

@@ -1,10 +1,17 @@
-# ChatDesk 4.10.0 · 自有 Rust 协议桥：图片收发 + 通用文件发送
+# ChatDesk 4.11.0 · 自有 Rust 协议桥：视觉还原 + 图片收发/文件发送
 
 > v4.0.0 是方向纠正后的第一个 ChatDesk 自有协议桥版本：使用 ChatDesk 自己的 Rust crate（基于 MIT `whatsapp-rust`）、自有 JNI 与自有事件信封，移除 Wupp 预编译库、JNI 包、Wupp 前端文件与资产。当前自有桥范围：连接、二维码/配对码与文本收发；更多能力在后续版本逐项迁移。详见 [自有 Rust 桥改造说明](docs/OWN_BRIDGE_PIVOT.md)。
 
-[GitHub Releases](https://github.com/ctomall/chatdesk/releases/latest) · [v4.10.0 更新说明](release-notes/v4.10.0.md) · [自有桥改造说明](docs/OWN_BRIDGE_PIVOT.md)
+[GitHub Releases](https://github.com/ctomall/chatdesk/releases/latest) · [v4.11.0 更新说明](release-notes/v4.11.0.md) · [自有桥改造说明](docs/OWN_BRIDGE_PIVOT.md)
 
-Android 8.0 及以上 · 包名 `com.ctomall.chatdesk` · versionCode `4010000`。v4.9.0 已发布（入站图片下载与预览，官方 APK 54,915,262 bytes，SHA-256 `1773dc1580dbc33ea9b95c949ad7988e68216773080b2c59cf68b7e5414a77bc`，Actions run `50315196789`）。**v4.10.0 新增真实文件发送：** Rust `client.upload(MediaType::Document)` + `media::document_message` 发送；前端回形针选择任意文件、本地文件名/大小/MIME 卡片、caption、PENDING→SENT/FAILED 状态。纯自有库，无 Wupp 条目。
+Android 8.0 及以上 · 包名 `com.ctomall.chatdesk` · versionCode `4011000`。v4.10.0 已发布（真实文件发送：`client.upload(MediaType::Document)` + `media::document_message`，前端回形针/文件卡片/状态）。**v4.11.0 视觉还原：** 撤回自有桥页面另行设计的简化样式，列表行对齐原 `ChatRow`（行高/头像/字号/时间/未读徽标，去自创分隔线），聊天页改用原 `ChatDetailScreen` 视觉结构（38dp 头像顶部栏、`chatBg` 点阵壁纸、`dayChip` 日期胶囊、17/4dp 圆角 `bubbleMe`/`bubbleThem` 气泡 + 1dp 阴影 + 右下角状态元数据、24dp 圆角输入胶囊 + 46dp 圆形 `fab` 发送按钮）；保留图片/文件发送与入站图片下载。纯自有库，无 Wupp 条目。
+
+## 4.11.0 · 视觉还原（列表页 / 聊天页对齐原原型）
+
+- `TabScreens.BridgeThreadRow` 重写为原 `ChatRow` 同款：`heightIn(min=72.dp)`、`padding(16h,9v)`、50dp 头像（按 JID 固定配色）+12dp、16sp SemiBold 姓名、13.5sp 预览、11.5sp 时间、未读徽标；去掉自创底部分隔线。
+- 新增 `ChatDeskBridgeVisualChat.kt` 的 `ChatDeskBridgeStyledChatDetailScreen` 并接入 `ChatDeskApp`：原 `DsAvatar`38dp 顶部栏、`c.chatBg`+`Modifier.chatDots(c)` 壁纸（`ChatScreens.chatDots` 改 internal 复用）、`dayChip` 日期胶囊、原气泡几何/配色/阴影/元数据行、原 `Composer` 胶囊与 `fab` 发送按钮、未连接 BlockedBar 风格；保留消息操作（表情/编辑/撤回/下载图片）、图片与文件选择器、文件卡片、本地预览。
+- 说明：此前 v4.0–v4.9 擅自为自有桥页面另写简化样式，未沿用原型视觉，属于失误；本版起只换数据来源，不改设计语言。
+- 全套 20 项 JVM/Robolectric 测试通过；Rust 库未改（仍 16 个 JNI 导出）。
 
 ## 4.10.0 · 自有桥真实文件发送
 

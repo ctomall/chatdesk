@@ -41,7 +41,7 @@ import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
 
 @Composable
-private fun Modifier.chatDots(c: DsColors): Modifier = this.drawBehind {
+internal fun Modifier.chatDots(c: DsColors): Modifier = this.drawBehind {
     val step = 28.dp.toPx()
     val dot = 1.dp.toPx()
     val color = if (c.isDark) c.text.copy(alpha = .055f) else Color(0xFF786F59).copy(alpha = .11f)

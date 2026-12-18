@@ -1,0 +1,353 @@
+package com.ctomall.chatdesk
+
+import android.graphics.BitmapFactory
+import android.net.Uri
+import android.provider.OpenableColumns
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.Text
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+private fun visualBridgeTime(timestamp: Long): String {
+    if (timestamp <= 0L) return "--:--"
+    return SimpleDateFormat("MM-dd HH:mm", Locale.getDefault()).format(Date(timestamp))
+}
+
+private fun visualDayLabel(timestamp: Long): String =
+    SimpleDateFormat("M月d日", Locale.getDefault()).format(Date(if (timestamp > 0L) timestamp else System.currentTimeMillis()))
+
+private fun visualStatusLabel(status: String): String = when (status.uppercase()) {
+    "SENDING" -> "发送中…"
+    "SENT" -> "已发送"
+    "DELIVERED" -> "已送达"
+    "READ" -> "已读"
+    "PLAYED" -> "已播放"
+    "FAILED" -> "发送失败"
+    else -> status
+}
+
+private fun visualBytes(bytes: Long): String = when {
+    bytes >= 1024L * 1024L -> String.format(Locale.ROOT, "%.1f MB", bytes / (1024.0 * 1024.0))
+    bytes >= 1024L -> String.format(Locale.ROOT, "%.1f KB", bytes / 1024.0)
+    else -> "$bytes B"
+}
+
+private fun visualPrepareImage(context: android.content.Context, uri: Uri): File? {
+    val mime = context.contentResolver.getType(uri) ?: "image/jpeg"
+    val ext = when {
+        mime.contains("png") -> "png"
+        mime.contains("webp") -> "webp"
+        mime.contains("gif") -> "gif"
+        else -> "jpg"
+    }
+    val dir = File(context.cacheDir, "chatdesk_out").apply { mkdirs() }
+    val file = File(dir, "img_${System.currentTimeMillis()}.$ext")
+    context.contentResolver.openInputStream(uri)?.use { input -> file.outputStream().use { output -> input.copyTo(output) } } ?: return null
+    return if (file.length() > 0L) file else null
+}
+
+private data class VisualDocument(val file: File, val name: String, val mime: String)
+
+private fun visualPrepareDocument(context: android.content.Context, uri: Uri): VisualDocument? {
+    val resolver = context.contentResolver
+    var name = "file_${System.currentTimeMillis()}"
+    resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
+        if (cursor.moveToFirst()) {
+            val idx = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+            if (idx >= 0) cursor.getString(idx)?.takeIf { it.isNotBlank() }?.let { name = it.substringAfterLast('/').substringAfterLast('\\') }
+        }
+    }
+    val mime = resolver.getType(uri)?.takeIf { it.isNotBlank() } ?: "application/octet-stream"
+    val dir = File(context.cacheDir, "chatdesk_out").apply { mkdirs() }
+    val safe = name.replace(Regex("[^A-Za-z0-9._\\-\\u4e00-\\u9fff]"), "_").take(100).ifBlank { "file" }
+    val file = File(dir, "doc_${System.currentTimeMillis()}_$safe")
+    resolver.openInputStream(uri)?.use { input -> file.outputStream().use { output -> input.copyTo(output) } } ?: return null
+    if (file.length() <= 0L) return null
+    return VisualDocument(file, name, mime)
+}
+
+@Composable
+private fun VisualBridgeBubble(
+    c: DsColors, line: ChatDeskLine, onTap: () -> Unit
+) {
+    val mine = line.fromMe
+    val shape = RoundedCornerShape(17.dp, 17.dp, if (mine) 4.dp else 17.dp, if (mine) 17.dp else 4.dp)
+    val bubbleBg = if (mine) c.bubbleMe else c.bubbleThem
+    val textColor = if (mine) c.bubbleMeInk else c.text
+    val metaColor = if (mine) c.bubbleMeInk.copy(alpha = .58f) else c.text3
+    Row(Modifier.fillMaxWidth().padding(vertical = 1.dp), horizontalArrangement = if (mine) Arrangement.End else Arrangement.Start) {
+        Column(
+            Modifier.widthIn(max = 300.dp).shadow(1.dp, shape, clip = false).clip(shape).background(bubbleBg)
+                .pressClickable(scaleDown = 0.985f, onClick = onTap)
+        ) {
+            Column(Modifier.padding(start = 11.dp, end = 11.dp, top = 8.dp)) {
+                if (!mine && line.senderName.isNotBlank()) Text(line.senderName, color = c.accentInk, fontSize = 11.5.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(bottom = 2.dp))
+                if (line.deleted) {
+                    Text("此消息已撤回", color = textColor.copy(alpha = .62f), fontSize = 14.sp, lineHeight = 21.sp)
+                } else if (line.msgType.uppercase() == "IMAGE" && line.mediaPath.isNotBlank()) {
+                    val file = File(line.mediaPath)
+                    val bitmap = remember(line.mediaPath, file.length()) {
+                        if (file.isFile) runCatching { BitmapFactory.decodeFile(file.absolutePath)?.asImageBitmap() }.getOrNull() else null
+                    }
+                    if (bitmap != null) {
+                        Image(bitmap, contentDescription = "图片消息", contentScale = ContentScale.Crop, modifier = Modifier.fillMaxWidth().heightIn(max = 220.dp).clip(RoundedCornerShape(14.dp)))
+                        if (line.text.isNotBlank() && line.text != "[图片]") { Spacer(Modifier.height(4.dp)); Text(line.text, color = textColor, fontSize = 15.sp, lineHeight = 21.sp) }
+                    } else Text(line.text.ifBlank { "[图片]" }, color = textColor, fontSize = 15.sp, lineHeight = 21.sp)
+                } else if (line.msgType.uppercase() == "DOCUMENT") {
+                    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(c.field.copy(alpha = if (mine) .55f else .85f)).padding(8.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Box(Modifier.size(34.dp).clip(RoundedCornerShape(10.dp)).background(if (mine) c.surface.copy(alpha = .8f) else c.accentSoft), contentAlignment = Alignment.Center) {
+                                AppIcon("doc", size = 19.dp, tint = c.accentInk)
+                            }
+                            Spacer(Modifier.width(8.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text(line.fileName.ifBlank { "文件" }, color = textColor, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text("${visualBytes(line.fileSize)} · ${line.mimeType.ifBlank { "application/octet-stream" }}", color = metaColor, fontSize = 10.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                        }
+                        if (line.text.isNotBlank() && !line.text.startsWith("[文件]")) { Spacer(Modifier.height(4.dp)); Text(line.text, color = textColor, fontSize = 15.sp, lineHeight = 21.sp) }
+                    }
+                } else {
+                    Text(line.text, color = textColor, fontSize = 15.sp, lineHeight = 21.sp)
+                }
+                if (line.msgType.uppercase() == "IMAGE" && line.mediaPath.isBlank() && !line.deleted) {
+                    Text("点按可下载图片", color = metaColor, fontSize = 10.sp, modifier = Modifier.padding(top = 2.dp))
+                }
+                if (line.reaction.isNotBlank()) Text(line.reaction, color = textColor, fontSize = 17.sp, modifier = Modifier.padding(top = 2.dp))
+            }
+            Row(
+                Modifier.fillMaxWidth().padding(start = 11.dp, end = 8.dp, bottom = 5.dp, top = 2.dp),
+                horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(visualBridgeTime(line.timestamp), color = metaColor, fontSize = 10.sp, maxLines = 1, modifier = Modifier.padding(end = 3.dp))
+                if (line.edited && !line.deleted) Text("已编辑 · ", color = metaColor, fontSize = 10.sp, maxLines = 1)
+                if (mine) Text(visualStatusLabel(line.status), color = metaColor, fontSize = 10.sp, maxLines = 1)
+            }
+        }
+    }
+}
+
+@Composable
+fun ChatDeskBridgeStyledChatDetailScreen(store: ChatDeskStore, chatJid: String) {
+    val c = dsColors
+    val context = LocalContext.current
+    val manager = remember(context) { ChatDeskBridgeManager.get(context.applicationContext) }
+    val state = manager.state
+    val cache = manager.cache
+    val lines = cache.messages[chatJid].orEmpty().sortedBy { it.timestamp }
+    val connected = state.phase == "connected"
+    val name = manager.threadName(chatJid)
+    val avatarColors = listOf("coral", "sage", "sky", "pink", "violet", "gold")
+    val avatar = avatarColors[(chatJid.hashCode() and Int.MAX_VALUE) % avatarColors.size]
+    var draft by rememberSaveable(chatJid) { mutableStateOf("") }
+    var actionTargetId by remember { mutableStateOf<String?>(null) }
+    var editTargetId by remember { mutableStateOf<String?>(null) }
+    var editText by remember { mutableStateOf("") }
+    var revokeTargetId by remember { mutableStateOf<String?>(null) }
+    val actionTarget = actionTargetId?.let { id -> lines.firstOrNull { it.id == id } }
+    val editTarget = editTargetId?.let { id -> lines.firstOrNull { it.id == id } }
+    val revokeTarget = revokeTargetId?.let { id -> lines.firstOrNull { it.id == id } }
+    val scope = rememberCoroutineScope()
+    val listState = rememberLazyListState()
+    LaunchedEffect(chatJid, lines.size) {
+        delay(60)
+        if (lines.isNotEmpty()) listState.animateScrollToItem(lines.size)
+    }
+    val imagePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            val caption = draft.trim()
+            val mime = context.contentResolver.getType(uri) ?: "image/jpeg"
+            scope.launch {
+                val file = withContext(Dispatchers.IO) { runCatching { visualPrepareImage(context, uri) }.getOrNull() }
+                if (file == null) store.showToast("无法读取所选图片") else { manager.sendImage(chatJid, file.absolutePath, caption, mime); draft = "" }
+            }
+        }
+    }
+    val documentPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            val caption = draft.trim()
+            scope.launch {
+                val picked = withContext(Dispatchers.IO) { runCatching { visualPrepareDocument(context, uri) }.getOrNull() }
+                if (picked == null) store.showToast("无法读取所选文件") else { manager.sendDocument(chatJid, picked.file.absolutePath, picked.name, picked.mime, caption); draft = "" }
+            }
+        }
+    }
+    fun submit() {
+        val text = draft.trim()
+        if (text.isNotEmpty()) { manager.sendText(chatJid, text); draft = "" }
+        else store.showToast("语音输入尚未迁移，可直接输入文字")
+    }
+    Column(Modifier.fillMaxSize().background(c.bg)) {
+        Column(Modifier.fillMaxWidth().background(c.bg)) {
+            Row(
+                Modifier.fillMaxWidth().heightIn(min = 58.dp).padding(start = 4.dp, end = 5.dp, top = 5.dp, bottom = 5.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                DsIconButton("back", "返回", { store.goBack() })
+                Row(
+                    Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).pressClickable(scaleDown = 0.992f, onClick = { store.navigate(Screen.Link) }).padding(horizontal = 4.dp, vertical = 2.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    DsAvatar(avatar, initials = name.take(2).uppercase(), name = name, icon = if (chatJid.endsWith("@g.us")) "users" else null, size = 38.dp, online = connected)
+                    Spacer(Modifier.width(8.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(name, color = c.text, fontSize = 15.5.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(if (connected) "已连接 · ChatDesk 自有协议桥" else "未连接 · 点击查看连接状态", color = c.text2, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                }
+                DsIconButton("more", "连接状态", { store.navigate(Screen.Link) }, size = 40.dp, iconSize = 24.dp)
+            }
+            Box(Modifier.fillMaxWidth().height(1.dp).background(c.line))
+        }
+        LazyColumn(
+            state = listState,
+            modifier = Modifier.weight(1f).fillMaxWidth().background(c.chatBg).chatDots(c),
+            contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 12.dp, bottom = 16.dp)
+        ) {
+            item(key = "day") {
+                Row(Modifier.fillMaxWidth().padding(bottom = 12.dp), horizontalArrangement = Arrangement.Center) {
+                    Box(Modifier.clip(RoundedCornerShape(8.dp)).background(c.dayChip).padding(horizontal = 10.dp, vertical = 5.dp)) {
+                        Text(visualDayLabel(lines.lastOrNull()?.timestamp ?: System.currentTimeMillis()), color = c.text2, fontSize = 11.sp, fontWeight = FontWeight.Medium)
+                    }
+                }
+            }
+            items(lines, key = { it.id }) { line -> VisualBridgeBubble(c, line, onTap = { actionTargetId = line.id }) }
+            if (lines.isEmpty()) item { DsEmptyState("chat", "还没有消息", "连接后输入文字发送第一条真实消息。") }
+        }
+        if (connected) {
+            Row(
+                Modifier.fillMaxWidth().background(c.bg).padding(horizontal = 8.dp, vertical = 6.dp).padding(bottom = 2.dp),
+                verticalAlignment = Alignment.Bottom
+            ) {
+                Row(
+                    Modifier.weight(1f).heightIn(min = 46.dp).clip(RoundedCornerShape(24.dp)).background(c.surface)
+                        .border(1.dp, c.line, RoundedCornerShape(24.dp)).padding(start = 3.dp, end = 3.dp, top = 3.dp, bottom = 3.dp),
+                    verticalAlignment = Alignment.Bottom
+                ) {
+                    DsIconButton("image", "发送图片", { runCatching { imagePicker.launch(arrayOf("image/*")) }.onFailure { store.showToast("无法打开图片选择器") } }, size = 38.dp, iconSize = 23.dp, tint = c.text2)
+                    Box(Modifier.weight(1f).heightIn(min = 36.dp, max = 112.dp).padding(vertical = 5.dp)) {
+                        if (draft.isEmpty()) Text("输入真实消息…", color = c.text3, fontSize = 15.5.sp, modifier = Modifier.padding(top = 2.dp))
+                        BasicTextField(
+                            value = draft, onValueChange = { draft = it },
+                            textStyle = TextStyle(color = c.text, fontSize = 15.5.sp, lineHeight = 21.sp),
+                            cursorBrush = SolidColor(c.accentInk), maxLines = 4,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Text, imeAction = if (draft.contains('\n')) ImeAction.Default else ImeAction.Send),
+                            keyboardActions = KeyboardActions(onSend = { submit() }), modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+                    DsIconButton("paperclip", "发送文件", { runCatching { documentPicker.launch(arrayOf("*/*")) }.onFailure { store.showToast("无法打开文件选择器") } }, size = 38.dp, iconSize = 23.dp, tint = c.text2)
+                }
+                Spacer(Modifier.width(5.dp))
+                Box(
+                    Modifier.size(46.dp).clip(CircleShape).background(c.fab).pressClickable(scaleDown = 0.9f, onClick = { submit() }),
+                    contentAlignment = Alignment.Center
+                ) { AppIcon(if (draft.isNotBlank()) "send" else "mic", size = 23.dp, tint = c.fabInk) }
+            }
+        } else {
+            Column(Modifier.fillMaxWidth().background(c.bg)) {
+                Box(Modifier.fillMaxWidth().height(1.dp).background(c.line))
+                Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
+                    AppIcon("lock", size = 18.dp, tint = c.text2)
+                    Spacer(Modifier.width(8.dp))
+                    Text("未连接 WhatsApp，暂时不能发送", color = c.text2, fontSize = 13.sp)
+                    DsTextButton("去连接", { store.navigate(Screen.Link) }, color = c.danger, fontSize = 13)
+                }
+            }
+        }
+    }
+    if (actionTarget != null) {
+        val target = actionTarget
+        AlertDialog(
+            onDismissRequest = { actionTargetId = null },
+            title = { Text("消息操作") },
+            text = {
+                Column {
+                    if (target.deleted) Text("此消息已撤回。", color = c.text2, fontSize = 13.sp)
+                    else {
+                        Text("发送表情回应：", color = c.text2, fontSize = 12.5.sp)
+                        Row(Modifier.fillMaxWidth().padding(top = 5.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
+                            for (emoji in listOf("👍", "❤️", "😂", "😮", "😢", "🙏")) {
+                                Text(emoji, fontSize = 24.sp, modifier = Modifier.pressClickable(scaleDown = 0.85f, onClick = {
+                                    manager.sendReaction(chatJid, target, if (target.reaction == emoji) "" else emoji)
+                                    actionTargetId = null
+                                }).padding(4.dp))
+                            }
+                        }
+                        if (target.msgType.uppercase() == "IMAGE" && target.mediaPath.isBlank()) {
+                            Spacer(Modifier.height(9.dp))
+                            DsButton("下载图片", { manager.downloadImage(chatJid, target); actionTargetId = null }, kind = ButtonKind.Soft, icon = "download", small = true)
+                        }
+                        if (target.fromMe) {
+                            Spacer(Modifier.height(9.dp))
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                DsButton("编辑", { editText = target.text; editTargetId = target.id; actionTargetId = null }, kind = ButtonKind.Soft, icon = "pencil", small = true, enabled = target.msgType.equals("TEXT", ignoreCase = true) && target.id.isNotBlank() && !target.id.startsWith("local-"))
+                                DsButton("撤回", { revokeTargetId = target.id; actionTargetId = null }, kind = ButtonKind.Soft, icon = "delete", small = true, enabled = target.id.isNotBlank() && !target.id.startsWith("local-"))
+                            }
+                        } else Text("对方的消息可以发送表情回应；图片可点按下载。", color = c.text3, fontSize = 11.5.sp, modifier = Modifier.padding(top = 8.dp))
+                    }
+                }
+            },
+            confirmButton = { TextButton({ actionTargetId = null }) { Text("关闭") } }
+        )
+    }
+    if (editTarget != null) {
+        val target = editTarget
+        AlertDialog(
+            onDismissRequest = { editTargetId = null },
+            title = { Text("编辑消息") },
+            text = { OutlinedTextField(editText, { editText = it }, Modifier.fillMaxWidth(), placeholder = { Text("新的消息正文") }, maxLines = 5, shape = RoundedCornerShape(14.dp)) },
+            confirmButton = { TextButton({ manager.editMessage(chatJid, target, editText); editTargetId = null }, enabled = editText.trim().isNotEmpty()) { Text("保存并编辑") } },
+            dismissButton = { TextButton({ editTargetId = null }) { Text("取消") } }
+        )
+    }
+    if (revokeTarget != null) {
+        val target = revokeTarget
+        AlertDialog(
+            onDismissRequest = { revokeTargetId = null },
+            title = { Text("撤回这条消息？") },
+            text = { Text("这会向对方撤回你发送的这条真实消息；撤回后本机显示“此消息已撤回”。") },
+            confirmButton = { TextButton({ manager.revokeMessage(chatJid, target); revokeTargetId = null }) { Text("撤回", color = c.danger) } },
+            dismissButton = { TextButton({ revokeTargetId = null }) { Text("取消") } }
+        )
+    }
+}
