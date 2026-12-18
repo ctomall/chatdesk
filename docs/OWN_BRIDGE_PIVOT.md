@@ -287,4 +287,13 @@
 - 缓存 `ChatDeskBridgeCache.drafts`（默认 emptyMap）；`setDraft(cache,chatJid,text)`：canonical key；existing；value=text.take(4000)；同值返回原 cache；value.isBlank() 且 existing 非空→remove；空白且本来为空→原 cache；不同会话独立。
 - Manager `saveDraft`；VisualChat draft `rememberSaveable(chatJid)` 初始取 `manager.cache.drafts[canonical]`；`latestDraft by rememberUpdatedState(draft)`；现有 `DisposableEffect(chatJid)` onDispose 增加 `manager.saveDraft(chatJid,latestDraft)`；发送文字/选择图片文件后 draft 清空，离开即清除草稿；其余模态不影响文字草稿。
 - 测试：cache 新增 1 项草稿分会话保存/更新/同值幂等/LID-PN canonical 共享/空白清除/清除不影响其它会话/4000 上限，全套 41 项通过。限制：仅离开聊天页时落盘（进程在聊天页被杀可能丢最后输入）；只存文字；无草稿列表/搜索/同步；Rust 未改（28 JNI）。
+
+## 结项总览（v4.0.0 – v4.30.0）
+
+- 自有协议桥：纯自有 Rust crate `chatdesk-bridge` + 自有 JNI 包 `com.ctomall.chatdesk.bridge` + 自有 `{"schema":1,"type","payload"}` 事件信封；基于 `whatsapp-rust`（MIT）与自研投影/缓存/UI，不链接或打包 Wupp 二进制/代码/包名/身份；APK lib 仅自有 `libchatdesk_bridge.so` 两 ABI + AndroidX，`wupp|whatsbridge` 命名条目 0。
+- 已交付能力：自有桥连接/配对码/QR/登录态；文本收发；入站解包与媒体类型识别；回执（已送达/已读/已播放；群聊与私聊已读）；表情回应/编辑/撤回（本地与远端）；历史同步（会话/名称/媒体元数据）与联系人 pushname 回填；LID/PN 重复线程合并；图片/语音/文件/视频的发送与入站下载/本地展示/播放/打开；视频与语音录制发送（audio/mp4 普通音频）；贴纸下载与静态预览；位置入站地图卡片与当前位置发送；联系入站卡片/拨号与名片发送；创建投票/投票卡片；失败消息重发；未读本地清零与真实已读/played 回执；草稿本地保留；免 GitHub API 在线更新与标签固定 APK URL。
+- 验证：41 项 JVM/Robolectric 测试（Contract 3 / Cache 32 / FullWorkspace 6）；每个正式版本均经 GitHub Actions 构建/测试/签名发布，下载官方 APK 核对 update.json 大小/SHA-256、v2/v3 签名、证书 SHA-256、zipalign 与无 Wupp 命名条目；上一正式版更新器逐一实测发现新版本；Rust 导出 28 个自有 JNI。
+- 最新正式版：v4.30.0（4030000），官方 APK 55,547,470 bytes，SHA-256 `9c31c2d096b5d220e6bfc63e1c68e7a6f8390a0dadebadd913f346c959e3222a`，Actions run `50354352059`；v4.29.0 更新器实测发现；模拟器主列表截图见 `docs/evidence/v4.11.0-main-list.png`。
+- 真机验证边界：真实账号的扫码/配对码、收发、历史下发、媒体下载/播放、位置、联系人、投票、群聊已读/played 等依赖 WhatsApp 服务与本人手机；自动化覆盖编译、契约/缓存/回归测试、签名与发布完整性；文档中逐项列明仍需真机确认的限制。
+- 后续可选增强（不阻塞本次改造目标）：群组管理/资料、头像与资料页、投票内投票/票数、OGG/Opus PTT 语音、视频缩略图/内置播放器、状态/通话等；继续遵守“视觉以原原型为准，改样式前先确认”。
 - **v4.30.0 正式发布**：Actions run `50354352059` attempt 1 成功；官方 APK 55,547,470 bytes，SHA-256 `9c31c2d096b5d220e6bfc63e1c68e7a6f8390a0dadebadd913f346c959e3222a`（本地构建 `1802ca01…`）；v2/v3 签名、zipalign 通过；官方 APK lib 仅含新版自有 `libchatdesk_bridge.so`（arm64 20,265,760 / x86_64 23,717,936），`wupp|whatsbridge` 命名条目 0；v4.29.0 免 API 更新器实测发现 v4.30.0。
