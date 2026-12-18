@@ -251,6 +251,28 @@ class ChatDeskBridgeManager private constructor(context: Context) {
         }
     }
 
+    fun downloadDocument(chatJid: String, line: ChatDeskLine) {
+        if (state.phase != "connected" || !initialized) { toast("尚未连接 WhatsApp，无法下载文件"); return }
+        if (line.msgType.uppercase() != "DOCUMENT") { toast("这条消息不是文件"); return }
+        if (line.mediaPath.isNotBlank() && File(line.mediaPath).isFile) return
+        if (line.id.startsWith("local-")) { toast("本地文件无需下载"); return }
+        val dir = File(app.filesDir, "chatdesk_media").apply { mkdirs() }
+        val safeName = line.fileName.ifBlank { "file" }.replace(Regex("[^A-Za-z0-9._\\-\\u4e00-\\u9fff]"), "_").take(60).ifBlank { "file" }
+        val out = File(dir, "doc_${line.id.hashCode()}_${System.currentTimeMillis()}_$safeName")
+        scope.launch {
+            val ok = ChatDeskNativeBridge.downloadDocument(chatJid, line.id, out.absolutePath)
+            main.post {
+                if (ok) {
+                    val next = ChatDeskBridgeCacheOps.applyMediaDownloaded(cache, chatJid, line.id, out.absolutePath)
+                    if (next != cache) { cache = next; save() }
+                } else {
+                    runCatching { out.delete() }
+                    toast("文件下载失败")
+                }
+            }
+        }
+    }
+
     fun sendAudio(chatJid: String, filePath: String, durationSeconds: Int) {
         if (state.phase != "connected" || !initialized) { toast("尚未连接 WhatsApp，语音未发送"); return }
         val file = File(filePath)

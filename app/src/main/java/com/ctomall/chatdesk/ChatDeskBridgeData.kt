@@ -61,6 +61,7 @@ object ChatDeskBridgeCacheOps {
             when {
                 message.msgType == "TEXT" -> ""
                 message.msgType.equals("AUDIO", ignoreCase = true) && message.durationSeconds > 0 -> "[语音] ${bridgeAudioDuration(message.durationSeconds)}"
+                message.msgType.equals("DOCUMENT", ignoreCase = true) && message.fileName.isNotBlank() -> "[文件] ${message.fileName}"
                 else -> bridgeMessageLabel(message.msgType)
             }
         }
@@ -69,7 +70,8 @@ object ChatDeskBridgeCacheOps {
             id = message.id, chatJid = chatKey, senderJid = senderKey,
             senderName = message.senderName.ifBlank { learnedName }, fromMe = message.fromMe, timestamp = message.timestamp,
             text = preview, status = if (message.fromMe) "SENT" else "RECEIVED",
-            msgType = message.msgType, durationSeconds = message.durationSeconds
+            msgType = message.msgType, durationSeconds = message.durationSeconds,
+            fileName = message.fileName, mimeType = message.mimeType, fileSize = message.fileSize
         )
         val lines = (existing + line).sortedBy { it.timestamp }
         val old = working.threads.firstOrNull { it.jid == chatKey }
@@ -428,12 +430,14 @@ object ChatDeskBridgeCacheOps {
                 when {
                     m.msgType == "TEXT" -> ""
                     m.msgType.equals("AUDIO", ignoreCase = true) && m.durationSeconds > 0 -> "[语音] ${bridgeAudioDuration(m.durationSeconds)}"
+                    m.msgType.equals("DOCUMENT", ignoreCase = true) && m.fileName.isNotBlank() -> "[文件] ${m.fileName}"
                     else -> bridgeMessageLabel(m.msgType)
                 }
             }
             ChatDeskLine(
                 id = m.id, chatJid = key, senderJid = canonical(cache, m.senderJid), senderName = m.senderName.ifBlank { cache.contactNames[m.senderJid].orEmpty() }, fromMe = m.fromMe,
-                timestamp = m.timestamp, text = preview, status = if (m.fromMe) "SENT" else "RECEIVED", msgType = m.msgType, durationSeconds = m.durationSeconds
+                timestamp = m.timestamp, text = preview, status = if (m.fromMe) "SENT" else "RECEIVED", msgType = m.msgType, durationSeconds = m.durationSeconds,
+                fileName = m.fileName, mimeType = m.mimeType, fileSize = m.fileSize
             )
         }
         val all = (existing + newLines).sortedBy { it.timestamp }.takeLast(800)

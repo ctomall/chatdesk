@@ -1,10 +1,16 @@
-# ChatDesk 4.15.0 · 自有 Rust 协议桥：语音收发与入站语音播放（不改原型视觉）
+# ChatDesk 4.16.0 · 自有 Rust 协议桥：文件收发与入站文件打开（不改原型视觉）
 
 > v4.0.0 是方向纠正后的第一个 ChatDesk 自有协议桥版本：使用 ChatDesk 自己的 Rust crate（基于 MIT `whatsapp-rust`）、自有 JNI 与自有事件信封，移除 Wupp 预编译库、JNI 包、Wupp 前端文件与资产。当前自有桥范围：连接、二维码/配对码与文本收发；更多能力在后续版本逐项迁移。详见 [自有 Rust 桥改造说明](docs/OWN_BRIDGE_PIVOT.md)。
 
-[GitHub Releases](https://github.com/ctomall/chatdesk/releases/latest) · [v4.15.0 更新说明](release-notes/v4.15.0.md) · [自有桥改造说明](docs/OWN_BRIDGE_PIVOT.md)
+[GitHub Releases](https://github.com/ctomall/chatdesk/releases/latest) · [v4.16.0 更新说明](release-notes/v4.16.0.md) · [自有桥改造说明](docs/OWN_BRIDGE_PIVOT.md)
 
-Android 8.0 及以上 · 包名 `com.ctomall.chatdesk` · versionCode `4015000`。**v4.15.0 已发布（入站语音下载与播放，不改原型视觉）：** 官方 APK 55,056,606 bytes，SHA-256 `524b7c3f1ab1e92876be2dcaa97c416210862e15b6a9007f0c40d24226973147`；Actions run `50325094258` 成功；v4.14.0 免 API 更新器实测发现 v4.15.0。Rust 暂存入站音频原始消息，新 JNI `nativeDownloadAudio` 按 `ptt` 选 `MediaType::Ptt`/`Audio` 下载并解密到 `filesDir/chatdesk_media`，发 `media.downloaded(kind=AUDIO)`；前端音频消息带 `durationSec`、`[语音] m:ss` 预览，未下载时操作面板“下载语音”，下载后点按卡片用 `MediaPlayer` 播放/暂停/停止，失败提示不崩溃。纯自有库，无 Wupp 条目。
+Android 8.0 及以上 · 包名 `com.ctomall.chatdesk` · versionCode `4016000`。**v4.16.0 已发布（入站文件下载与打开，不改原型视觉）：** Rust `message.received`/`chat.history` 文件消息新增 `fileName/mimeType/fileSize`，新 JNI `nativeDownloadDocument` 以 `MediaType::Document` 下载解密到 `filesDir/chatdesk_media` 并发 `media.downloaded(kind=DOCUMENT)`；前端文件卡片显示真实文件名/大小/MIME、未下载提示“点按可下载文件”→操作面板“下载文件”→下载后点按卡片通过 FileProvider + `ACTION_VIEW` 交给系统应用打开，失败提示不崩溃。纯自有库，无 Wupp 条目。
+
+## 4.16.0 · 入站文件下载与打开（不改原型视觉）
+
+- Rust：`MEDIA_MESSAGES` 暂存条件扩展为图片/音频/文件；实时与历史投影文件消息 `fileName/mimeType/fileSize`；新增 `nativeDownloadDocument(chatJid,messageId,outPath)`：`document_message` 的 direct_path/media_key/file_sha256/file_enc_sha256/file_length → `DownloadParams::encrypted(MediaType::Document)` → `client.download` → 写 `filesDir/chatdesk_media`，成功 `media.downloaded(kind=DOCUMENT)`，失败 `bridge.error`；共 19 个自有 JNI 导出。
+- 前端：`ChatDeskIncomingMessage` 新增 fileName/mimeType/fileSize；`ingest/applyHistory` 文件真实预览 `[文件] 文件名` 并保留元数据；Manager `downloadDocument` 生成 `doc_<hash>_<ts>_<safeName>`，成功 `applyMediaDownloaded`，失败删临时文件；文件卡片显示真实文件名/大小/MIME 与“点按可下载文件”/“打开”/“已下载”；操作面板新增“下载文件”；`openBridgeDocument` 用 FileProvider 只读 URI + `ACTION_VIEW`（带 ClipData 临时授权、`FLAG_ACTIVITY_NEW_TASK`、失败 Toast）；`file_paths.xml` 新增 files-path `chatdesk_media`。
+- 测试：contract 文件元数据解析；cache 入站文件元数据/真实预览/下载路径/历史文件预览，全套 27 项通过。限制：仅本会话暂存文档可下载；历史文件、大小/类型限制、视频/贴纸等未做；真实下载与打开需手机验证。
 
 ## 4.15.0 · 入站语音下载与播放（不改原型视觉）
 

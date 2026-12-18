@@ -66,6 +66,13 @@ class ChatDeskBridgeContractTest {
         ) as ChatDeskBridgeEvent.MessageReceived
         assertEquals(9, voice.message.durationSeconds)
         assertEquals("AUDIO", voice.message.msgType)
+        val document = ChatDeskEventEnvelope.parse(
+            "message.received",
+            envelope("message.received", """{"id":"d1","chatJid":"123@s.whatsapp.net","senderJid":"123@s.whatsapp.net","senderName":"Alice","fromMe":false,"timestamp":1700000000000,"text":"","msgType":"DOCUMENT","durationSec":0,"fileName":"report.pdf","mimeType":"application/pdf","fileSize":204800,"ownJid":"999@s.whatsapp.net"}""")
+        ) as ChatDeskBridgeEvent.MessageReceived
+        assertEquals("report.pdf", document.message.fileName)
+        assertEquals("application/pdf", document.message.mimeType)
+        assertEquals(204800L, document.message.fileSize)
         val failure = ChatDeskEventEnvelope.parse("bridge.error", envelope("bridge.error", """{"message":"offline"}"""))
         assertEquals(ChatDeskBridgeEvent.Failure("offline"), failure)
     }

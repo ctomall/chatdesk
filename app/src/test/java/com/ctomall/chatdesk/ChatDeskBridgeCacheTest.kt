@@ -340,4 +340,31 @@ class ChatDeskBridgeCacheTest {
         assertEquals("[语音] 1:05", hist.threads.single().lastText)
         assertEquals(65, hist.messages["456@s.whatsapp.net"]!!.single().durationSeconds)
     }
+
+    @Test fun incomingDocumentKeepsMetadataAndAttachesDownloadedPath() {
+        val incoming = ChatDeskIncomingMessage(
+            "doc-in-1", "123@s.whatsapp.net", "123@s.whatsapp.net", "Alice", false, 15000L, "", "DOCUMENT", "999@s.whatsapp.net",
+            fileName = "季度报告.pdf", mimeType = "application/pdf", fileSize = 204800L
+        )
+        var cache = ChatDeskBridgeCacheOps.ingest(ChatDeskBridgeCache(), incoming)
+        val line = cache.messages["123@s.whatsapp.net"]!!.single()
+        assertEquals("DOCUMENT", line.msgType)
+        assertEquals("季度报告.pdf", line.fileName)
+        assertEquals("application/pdf", line.mimeType)
+        assertEquals(204800L, line.fileSize)
+        assertEquals("[文件] 季度报告.pdf", line.text)
+        assertEquals("[文件] 季度报告.pdf", cache.threads.single().lastText)
+        assertEquals("", line.mediaPath)
+        cache = ChatDeskBridgeCacheOps.applyMediaDownloaded(cache, "123@s.whatsapp.net", "doc-in-1", "/files/chatdesk_media/doc-in-1_季度报告.pdf")
+        val downloaded = cache.messages["123@s.whatsapp.net"]!!.single()
+        assertEquals("/files/chatdesk_media/doc-in-1_季度报告.pdf", downloaded.mediaPath)
+        assertEquals("DOCUMENT", downloaded.msgType)
+        assertEquals("季度报告.pdf", downloaded.fileName)
+        assertEquals(204800L, downloaded.fileSize)
+        // History projection also carries document metadata into a readable preview.
+        val historyDoc = incoming.copy(id = "doc-hist-1", chatJid = "456@s.whatsapp.net", timestamp = 16000L)
+        val hist = ChatDeskBridgeCacheOps.applyHistory(ChatDeskBridgeCache(), "456@s.whatsapp.net", "Bob", false, 0, 0, 16000L, listOf(historyDoc))
+        assertEquals("[文件] 季度报告.pdf", hist.threads.single().lastText)
+        assertEquals("季度报告.pdf", hist.messages["456@s.whatsapp.net"]!!.single().fileName)
+    }
 }

@@ -25,7 +25,10 @@ data class ChatDeskIncomingMessage(
     val msgType: String,
     val ownJid: String,
     val chatAltJid: String = "",
-    val durationSeconds: Int = 0
+    val durationSeconds: Int = 0,
+    val fileName: String = "",
+    val mimeType: String = "",
+    val fileSize: Long = 0L
 )
 
 sealed interface ChatDeskBridgeEvent {
@@ -76,7 +79,8 @@ object ChatDeskEventEnvelope {
                     senderName = p.optString("senderName"), fromMe = p.optBoolean("fromMe", false),
                     timestamp = p.optLong("timestamp", 0L), text = p.optString("text"),
                     msgType = p.optString("msgType", "TEXT").ifBlank { "TEXT" }, ownJid = p.optString("ownJid"),
-                    chatAltJid = p.optString("chatAltJid"), durationSeconds = p.optInt("durationSec", 0)
+                    chatAltJid = p.optString("chatAltJid"), durationSeconds = p.optInt("durationSec", 0),
+                    fileName = p.optString("fileName"), mimeType = p.optString("mimeType"), fileSize = p.optLong("fileSize", 0L)
                 )
             )
             "message.sent" -> ChatDeskBridgeEvent.MessageSent(p.optString("id"), p.optString("chatJid"))
@@ -103,7 +107,8 @@ object ChatDeskEventEnvelope {
                             senderJid = m.optString("senderJid"), senderName = m.optString("senderName"),
                             fromMe = m.optBoolean("fromMe", false), timestamp = m.optLong("timestamp", 0L),
                             text = m.optString("text"), msgType = m.optString("msgType", "TEXT").ifBlank { "TEXT" },
-                            ownJid = m.optString("ownJid"), durationSeconds = m.optInt("durationSec", 0)
+                            ownJid = m.optString("ownJid"), durationSeconds = m.optInt("durationSec", 0),
+                            fileName = m.optString("fileName"), mimeType = m.optString("mimeType"), fileSize = m.optLong("fileSize", 0L)
                         )
                     }
                 }.orEmpty()
