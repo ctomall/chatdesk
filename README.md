@@ -1,10 +1,16 @@
-# ChatDesk 4.26.0 · 自有 Rust 协议桥：私聊真实已读回执（不改原型视觉）
+# ChatDesk 4.27.0 · 自有 Rust 协议桥：历史媒体也可下载（不改原型视觉）
 
 > v4.0.0 是方向纠正后的第一个 ChatDesk 自有协议桥版本：使用 ChatDesk 自己的 Rust crate（基于 MIT `whatsapp-rust`）、自有 JNI 与自有事件信封，移除 Wupp 预编译库、JNI 包、Wupp 前端文件与资产。当前自有桥范围：连接、二维码/配对码与文本收发；更多能力在后续版本逐项迁移。详见 [自有 Rust 桥改造说明](docs/OWN_BRIDGE_PIVOT.md)。
 
-[GitHub Releases](https://github.com/ctomall/chatdesk/releases/latest) · [v4.26.0 更新说明](release-notes/v4.26.0.md) · [自有桥改造说明](docs/OWN_BRIDGE_PIVOT.md)
+[GitHub Releases](https://github.com/ctomall/chatdesk/releases/latest) · [v4.27.0 更新说明](release-notes/v4.27.0.md) · [自有桥改造说明](docs/OWN_BRIDGE_PIVOT.md)
 
-Android 8.0 及以上 · 包名 `com.ctomall.chatdesk` · versionCode `4026000`。**v4.26.0 已发布（私聊真实已读回执，不改原型视觉）：** 官方 APK 55,487,690 bytes，SHA-256 `ee34d499a9d296574c923a04374c13b2c7eacf8bb7b64a176338be26d0dc0b37`；Actions run `50346678699` 成功；v4.25.0 免 API 更新器实测发现 v4.26.0。Rust 新 JNI `nativeMarkRead(chatJid,idsText)` 调 `client.mark_as_read(&jid,None,&ids)`，成功发 `message.read_sent`；前端 `ChatDeskThread.unreadIds` 累积入站未读 ID（合并取并集、pending 保留），打开私聊或正在查看时收到新消息→本地清零并异步发已读回执；失败 Toast 不影响本地；群聊/状态暂不发送已读；共 26 个自有 JNI。纯自有库，无 Wupp 条目。
+Android 8.0 及以上 · 包名 `com.ctomall.chatdesk` · versionCode `4027000`。v4.26.0 已发布（私聊真实已读回执，官方 APK 55,487,690 bytes，SHA-256 `ee34d499a9d296574c923a04374c13b2c7eacf8bb7b64a176338be26d0dc0b37`，Actions run `50346678699`）。**v4.27.0 修复历史媒体不可下载（不改原型视觉）：** Rust `HistorySync` 遍历消息时把图片/音频/文件/视频/贴纸的原始 `wa::Message` 也按消息 ID 暂存到 `MEDIA_MESSAGES`（历史上限 500，已存在同 ID 覆盖；实时阈值由 300 提高到 500）；前端无需改动，历史媒体占位上的下载按钮即可调用既有 `nativeDownload*` 下载解密并展示/播放/打开。无新增 JNI（仍 26 个）。纯自有库，无 Wupp 条目。
+
+## 4.27.0 · 历史媒体可下载（不改原型视觉）
+
+- Rust `HistorySync` 循环中：若 base 为 image/audio/document/video/sticker，将 `(*message).clone()` 按消息 id 写入 `MEDIA_MESSAGES`；当 `map.len() < 500 || map.contains_key(&id)` 时插入/覆盖，历史新 ID 超限跳过；实时 `on_message` 暂存阈值从 300 提升到 500。
+- 前端未改；已有历史媒体下载按钮/本地展示路径直接复用既有 `nativeDownloadImage/Audio/Document/Video/Sticker` 与 `media.downloaded`。
+- 测试：既有 38 项 JVM/Robolectric 通过（Rust 行为改动，JVM 单测无法驱动真实 HistorySync）；新库 x86_64 23,693,616 bytes / arm64 20,238,752 bytes；无新增 JNI。限制：仅本次连接真实下发的 HistorySync 媒体；内存表进程重启需重新同步；历史新 ID 超 500 条跳过；实时超 500 清空重填；不持久化原始媒体消息。
 
 ## 4.26.0 · 私聊真实已读回执（不改原型视觉）
 

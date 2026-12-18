@@ -213,6 +213,14 @@ async fn build_and_spawn(pair_phone: Option<String>) -> Result<(), String> {
                     let Some(message) = web.message.as_option() else { continue };
                     let base = message.get_base_message();
                     if is_control_message(base) { continue; }
+                    if base.image_message.is_set() || base.audio_message.is_set() || base.document_message.is_set() || base.video_message.is_set() || base.sticker_message.is_set() {
+                        if let Ok(mut guard) = MEDIA_MESSAGES.lock() {
+                            let map = guard.get_or_insert_with(HashMap::new);
+                            if map.len() < 500 || map.contains_key(&id) {
+                                map.insert(id.clone(), (*message).clone());
+                            }
+                        }
+                    }
                     let text = base.text_content().unwrap_or("").to_string();
                     let msg_type = message_kind(base, &text);
                     let duration_sec = base.audio_message.as_option().and_then(|a| a.seconds).or_else(|| base.video_message.as_option().and_then(|v| v.seconds)).unwrap_or(0);
@@ -288,7 +296,7 @@ async fn build_and_spawn(pair_phone: Option<String>) -> Result<(), String> {
             if base.image_message.is_set() || base.audio_message.is_set() || base.document_message.is_set() || base.video_message.is_set() || base.sticker_message.is_set() {
                 if let Ok(mut guard) = MEDIA_MESSAGES.lock() {
                     let map = guard.get_or_insert_with(HashMap::new);
-                    if map.len() >= 300 { map.clear(); }
+                    if map.len() >= 500 { map.clear(); }
                     map.insert(info.id.to_string(), ctx.message.as_ref().clone());
                 }
             }

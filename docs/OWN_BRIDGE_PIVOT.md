@@ -260,3 +260,9 @@
 - 前端：`ChatDeskThread.unreadIds`；`ingest` 入站追加、自发送不追加；各 appendPending* 保留 unreadIds（edit replace_all）；`markThreadRead` 清空；`mergeThreads` 并集；`applyHistory` 保留旧 ids if unread>0。Manager `sendReadReceipts`（connected、非群聊/status、clean ID distinct take200、native.markRead，失败 Toast）；`setActiveChat` 取 canonical key 旧 unreadIds → markThreadRead/save → sendReadReceipts；MessageReceived 在 active canonical 私聊时本地清零并对新入站事件 id 发 read receipt。
 - 测试：cache 新增 1 项 unreadIds 累积/自发送不追加/pending 保留/清空/别名并集；全套 38 项通过。限制：仅私聊 read；群聊/status、played 未做；旧缓存未读无 ID 不补发；隐私以 WhatsApp 为准；真机待验证。
 - **v4.26.0 正式发布**：Actions run `50346678699` attempt 1 成功；官方 APK 55,487,690 bytes，SHA-256 `ee34d499a9d296574c923a04374c13b2c7eacf8bb7b64a176338be26d0dc0b37`（本地构建 `82b59dc1…`，55,504,074 bytes）；v2/v3 签名、zipalign 通过；官方 APK lib 仅含新版自有 `libchatdesk_bridge.so`（arm64 20,237,344 / x86_64 23,690,928），`wupp|whatsbridge` 命名条目 0；v4.25.0 免 API 更新器实测发现 v4.26.0。
+
+## Round 41：历史媒体可下载（v4.27.0，不改原型视觉）
+
+- 问题：v4.9–v4.20 的图片/语音/文件/视频/贴纸下载依赖 `MEDIA_MESSAGES`，此前只在实时 `on_message` 写入；历史同步消息仅进前端缓存，点按历史媒体下载必定 native 失败。
+- Rust：`HistorySync` 循环中媒体类型（image/audio/document/video/sticker）把原始 `wa::Message`（`(*message).clone()`）按消息 id 存入 `MEDIA_MESSAGES`；历史插入规则 `if map.len() < 500 || map.contains_key(&id)`；实时 on_message 阈值 `300 → 500`。新增无 JNI（仍 26）。新库：x86_64 23,693,616 bytes SHA-256 `7154faa18900be52f8dedfe39685ce879c37acedeb9aafa1527d72c2d61bdeb6`；arm64-v8a 20,238,752 bytes SHA-256 `43b24f255ddbc3f2a8547b71a81b1007ba3c4ee6145cebb21c5779cdbb16c2cd`。
+- 前端未改，既有历史媒体下载按钮→nativeDownload*→media.downloaded→本地展示/播放/打开链路直接生效。测试：既有 38 项通过（无法在 JVM 单测驱动原生 HistorySync；需真机验证）。限制：仅本次连接实际下发 HistorySync 中的媒体原始消息；进程内存表重启需重新同步；历史上限 500 新 ID 超限跳过；实时超限清空重填；不持久化原始媒体消息（密钥隐私）。
