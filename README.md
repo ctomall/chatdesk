@@ -4,7 +4,7 @@
 
 [GitHub Releases](https://github.com/ctomall/chatdesk/releases/latest) · [v4.1.0 更新说明](release-notes/v4.1.0.md) · [自有桥改造说明](docs/OWN_BRIDGE_PIVOT.md)
 
-Android 8.0 及以上 · 包名 `com.ctomall.chatdesk` · versionCode `4001000`。v4.0.0 已发布（官方 APK 52,694,206 bytes，SHA-256 `64e25ab73d4fd9cebbbef7cc7a66bc5c2783baa0b63f7ad1c3e6029506f796df`，Actions run `50300414809`，v2.3.0 更新器实测发现）。**v4.1.0 在自有桥上新增消息回执（已送达/已读/已播放）与传输断开事件**；使用自有 `libchatdesk_bridge.so`（arm64-v8a、x86_64）、自有 JNI/事件信封；APK 不包含 Wupp `.so`、包名或资产。真实配对/回执仍需本人手机验证。
+Android 8.0 及以上 · 包名 `com.ctomall.chatdesk` · versionCode `4001000`。**v4.1.0 已发布**（自有桥消息回执与断开事件）：官方 APK 52,698,558 bytes，SHA-256 `5acd9352c89fbebce7d8bdd221f7f9ef966f0d28ee9cc30a4fde8f5c49b93aa4`；Actions run `50301999497` 成功；v4.0.0 官方更新器实测发现 v4.1.0。使用自有 `libchatdesk_bridge.so`（arm64-v8a、x86_64）、自有 JNI/事件信封；APK 不包含 Wupp `.so`、包名或资产。真实配对/回执仍需本人手机验证。
 
 ## 4.1.0 · 自有桥消息回执与断开事件
 

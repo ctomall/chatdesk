@@ -72,3 +72,4 @@
 - 重新构建自有动态库：x86_64 22,229,040 bytes SHA-256 `77e06a85535196c28464604606b4849eb0cdbe110801f348bcce7a44987ab828`；arm64-v8a 19,032,352 bytes SHA-256 `b1d2eaaf1a0bbe0cc372b1f76563475c225337914390639fec1ae1ce98c0717b`；JNI 符号与无 Wupp 引用属性不变。
 - 前端 `ChatDeskBridgeContract.kt` 新增 `ChatDeskBridgeEvent.Receipt`；`ChatDeskBridgeData.applyReceipt` 对本人消息按 SENDING<SENT<DELIVERED<READ<PLAYED 只升不降；`ChatDeskBridgeManager` 消费回执并持久化；聊天气泡显示已送达/已读/已播放。
 - 测试：契约新增 receipt 解析/状态断开；缓存新增回执升级/不降级/忽略未知与对方消息测试；全套 12 项通过。
+- **v4.1.0 正式发布**：Actions run `50301999497` 成功；官方 APK 52,698,558 bytes，SHA-256 `5acd9352c89fbebce7d8bdd221f7f9ef966f0d28ee9cc30a4fde8f5c49b93aa4`（本地构建 `f193b532…`）；v2/v3 签名、zipalign 通过；官网 APK lib 仅含新版自有 `libchatdesk_bridge.so`（arm64 19,032,352 / x86_64 22,229,040），`wupp|whatsbridge` 命名条目 0；v4.0.0 官方更新器实测发现 v4.1.0。
