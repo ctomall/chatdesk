@@ -2,7 +2,7 @@
 
 [GitHub Releases](https://github.com/ctomall/chatdesk/releases/latest) · [v2.8.0 更新说明](release-notes/v2.8.0.md) · [Wupp 功能与协议桥审计](docs/WUPP_PARITY_AUDIT.md)
 
-Android 8.0 及以上 · 包名 `com.ctomall.chatdesk` · versionCode `2008000`。v2.7.0 已发布（APK 58,988,043 bytes，SHA-256 `08a9c2abb9764efc5d59058eeb81ff7875bbdd2d9afb24da16f4a3130ce64419`，v2.6.0 更新器实测发现 v2.7.0）。**v2.8.0 新增群组、社区与频道只读同步（P5b）**，作为本步独立版本发布。
+Android 8.0 及以上 · 包名 `com.ctomall.chatdesk` · versionCode `2008000`。**v2.8.0 已发布**（群组、社区与频道只读同步 P5b）：官方 APK 59,004,431 bytes，SHA-256 `59fed0a550f89a880d0628966ada070a12a4622e19f023e45a4ce823332e17a9`；v2.7.0 更新器实测发现 v2.8.0。
 
 ## 2.8.0 · 群组、社区与频道（P5b）
 

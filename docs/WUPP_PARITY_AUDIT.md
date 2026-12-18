@@ -152,3 +152,4 @@
 - 新增 `WuppGroupsScreen.kt`：群组与频道列表、群/频道详情、成员列表与管理员标识、频道简介/静音、群刷新与空状态；真实会话右上角入口。`WuppChatsScreen` 自动同步的联系人流程也触发群/频道 `SYNC_BATCH` 事件（Wupp `sync_contacts_and_avatars` 覆盖全部）。
 - 测试：新增 groups/channels/GROUP_NAME/GROUP_ANNOUNCE/applyGroupInfo 测试，全套 18 项通过。真实网络同步与成员/邀请链接需本人手机验证。
 - P5b2 管理动作、P5c 状态仍待。
+- **v2.8.0 正式发布**：Actions run `50284939003` 成功（首次遇 Maven 429，CI 改为对 Gradle 解析/构建最多重试 4 次）；官方 APK 59,004,431 bytes，SHA-256 `59fed0a550f89a880d0628966ada070a12a4622e19f023e45a4ce823332e17a9`，签名与旧版一致；v2.7.0 更新器实测发现 v2.8.0。
