@@ -17,11 +17,47 @@ private val legacyDefaults=setOf(
 )
 
 data class Entry(val id:String, val kind:String, val body:String, val time:Long)
+data class Person(val id:String, val name:String, val phone:String, val favorite:Boolean=false)
 
 class ChatDeskStore(private val context:Context) {
     private val prefs = context.getSharedPreferences("workspace_v2",0)
     private val legacy = context.getSharedPreferences("chatdesk_state",0)
-    var page by mutableStateOf("草稿")
+    var page by mutableStateOf("聊天")
+    var threadId by mutableStateOf<String?>(null)
+    var people by mutableStateOf(prefs.all.mapNotNull { (key, value) ->
+        if (!key.startsWith("person:")) null else runCatching {
+            val data = JSONObject(value as String)
+            Person(key, data.getString("name"), data.optString("phone"), data.optBoolean("favorite"))
+        }.getOrNull()
+    }.sortedBy { it.name })
+        private set
+
+    private fun put(person:Person) {
+        val json = JSONObject().put("name",person.name).put("phone",person.phone).put("favorite",person.favorite)
+        prefs.edit().putString(person.id,json.toString()).apply()
+        people = (people.filterNot { it.id == person.id } + person).sortedBy { it.name }
+    }
+
+    fun savePerson(name:String,phone:String,id:String?=null):String {
+        val existing = people.firstOrNull { it.id == id }
+        val key = existing?.id ?: "person:${UUID.randomUUID()}"
+        put(Person(key,name.trim().ifBlank { phone.trim() },phone.trim(),existing?.favorite ?: false))
+        return key
+    }
+
+    fun toggleFavorite(id:String) {
+        people.firstOrNull { it.id==id }?.let { put(it.copy(favorite=!it.favorite)) }
+    }
+
+    fun deletePerson(id:String) {
+        if(people.none { it.id==id }) return
+        val edit=prefs.edit().remove(id)
+        entries.filter { it.kind=="thread:$id" }.forEach { edit.remove(it.id) }
+        edit.apply()
+        entries=entries.filterNot { it.kind=="thread:$id" }
+        people=people.filterNot { it.id==id }
+        if(threadId==id) threadId=null
+    }
     var theme by mutableStateOf(prefs.getString("theme",null) ?: old()?.optJSONObject("settings")?.optString("theme") ?: "system")
         private set
     private fun old() = runCatching { legacy.getString("state_v1",null)?.let { JSONObject(it) } }.getOrNull()
@@ -67,6 +103,9 @@ class ChatDeskStore(private val context:Context) {
     }
     fun remove(id:String){ prefs.edit().remove(id).apply(); entries=entries.filterNot{it.id==id} }
     fun appearance(value:String){ theme=value; prefs.edit().putString("theme",value).apply() }
-    fun goBack(){ page=if(page=="在线更新" || page=="旧版归档") "工具" else "草稿" }
+    fun goBack(){
+        if(threadId!=null) threadId=null
+        else page=if(page in listOf("工具","通话","更新")) "聊天" else "工具"
+    }
     fun showToast(text:String){ Toast.makeText(context,text,Toast.LENGTH_SHORT).show() }
 }

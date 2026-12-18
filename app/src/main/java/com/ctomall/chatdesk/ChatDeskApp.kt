@@ -47,19 +47,22 @@ fun ChatDeskApp(store:ChatDeskStore,updateController:UpdateController,onExit:()-
                 }
             }
         }
-        BackHandler { if(store.page=="草稿") onExit() else store.goBack() }
+        BackHandler { if(store.page=="聊天" && store.threadId==null) onExit() else store.goBack() }
         Surface(Modifier.fillMaxSize(),color=c.bg) {
             Column {
                 Crossfade(store.page,Modifier.weight(1f),animationSpec=tween(DsMotion.SCREEN_FADE_MS),label="page") { page ->
                     when(page) {
+                        "聊天" -> Conversations(store)
+                        "通话" -> Calls(store)
+                        "更新" -> Stories(store)
                         "在线更新" -> UpdateScreen(store,updateController)
                         "工具" -> Tools(store,updateController)
                         else -> Library(store,page)
                     }
                 }
-                if(store.page !in listOf("在线更新","旧版归档")) {
+                if(store.page in listOf("聊天","通话","更新","工具") && store.threadId==null) {
                     NavigationBar(containerColor=c.navBg,windowInsets=WindowInsets(0)) {
-                        for((name,icon) in listOf("草稿" to "pencil","常用语" to "bolt","工具" to "tools")) {
+                        for((name,icon) in listOf("聊天" to "chat","通话" to "call","更新" to "status","工具" to "tools")) {
                             NavigationBarItem(store.page==name,{store.page=name},
                                 icon={AppIcon(icon)},label={Text(name)},
                                 colors=NavigationBarItemDefaults.colors(indicatorColor=c.accentSoft,selectedIconColor=c.accentInk,selectedTextColor=c.accentInk,unselectedIconColor=c.text2,unselectedTextColor=c.text2))
@@ -85,7 +88,7 @@ private fun Library(store:ChatDeskStore,kind:String) {
     val context=LocalContext.current
     fun edit(e:Entry?){ editing=e?.id ?: ""; text=e?.body.orEmpty() }
     Column(Modifier.fillMaxSize()) {
-        DsTopBar(if(kind=="草稿") "ChatDesk" else kind,large=!archived,onBack=if(archived) ({store.goBack()}) else null) {
+        DsTopBar(kind,onBack={store.goBack()}) {
             if(!archived && all.isNotEmpty()) DsIconButton("plus","新建$kind",{edit(null)},background=c.accentSoft,tint=c.accentInk)
         }
         Text(if(archived) "仅显示可识别的旧版自写文字，原记录不变。" else "本机$kind  ·  ${all.size} 条",color=c.text2,fontSize=13.sp,modifier=Modifier.padding(start=20.dp,bottom=14.dp))
@@ -96,7 +99,7 @@ private fun Library(store:ChatDeskStore,kind:String) {
                     DsEmptyState("search","未找到匹配内容","请更换关键词或清空搜索。")
                     DsTextButton("清空搜索",{query=""})
                 } else if(!archived) {
-                    DsEmptyState(if(kind=="草稿") "pencil" else "bolt","还没有$kind",if(kind=="草稿") "先写下要说的话，再通过系统分享给对方。\n保存草稿不会发送消息。" else "保存经常使用的文字，随时复制或分享。")
+                    DsEmptyState(if(kind=="草稿") "pencil" else "bolt","还没有$kind","保存文字后，可随时复制或通过系统分享。")
                     DsButton("新建$kind",{edit(null)},kind=ButtonKind.Accent,icon="plus")
                 }
             }
@@ -135,7 +138,25 @@ private fun Tools(store:ChatDeskStore,controller:UpdateController){
     val c=dsColors
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom=24.dp)) {
         DsTopBar("工具",large=true)
+        Row(Modifier.padding(horizontal=16.dp),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+            for ((label,count) in listOf("联系人" to store.people.size,"本机记录" to store.entries.count { it.kind.startsWith("thread:") },"近况" to store.entries.count { it.kind=="story" })) {
+                DsCard(Modifier.weight(1f)) {
+                    Column {
+                        Text(count.toString(),color=c.accentInk,fontSize=24.sp,fontWeight=FontWeight.Bold)
+                        Text(label,color=c.text2,fontSize=12.sp)
+                    }
+                }
+            }
+        }
         if(BuildConfig.BUILD_TYPE!="bridge") DsSettingsRow("refresh","在线更新","ChatDesk ${BuildConfig.VERSION_NAME} · GitHub Releases",{store.page="在线更新";controller.check(true)})
+        DsSectionHeading("整理聊天",top=8.dp)
+        DsSettingsRow("pencil","草稿","继续编辑尚未分享的文字",{store.page="草稿"})
+        DsSettingsRow("bolt","常用语","在会话中快速插入回复",{store.page="常用语"})
+        DsSectionHeading("业务素材",top=8.dp)
+        for ((name,icon) in listOf("商品目录" to "catalog","推广文案" to "megaphone","问候消息" to "chat","离开消息" to "clock")) {
+            val count=store.entries.count { it.kind==name }
+            DsSettingsRow(icon,name,"$count 条 · 本机编辑，手动分享",{store.page=name})
+        }
         if(store.archive.isNotEmpty()) DsSettingsRow("archive","旧版归档","${store.archive.size} 条文字，按需另存为草稿",{store.page="旧版归档"})
         DsSectionHeading("外观")
         Row(Modifier.fillMaxWidth().padding(horizontal=16.dp).horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
@@ -146,7 +167,7 @@ private fun Tools(store:ChatDeskStore,controller:UpdateController){
             BridgeCardWrapper()
         }
         DsSectionHeading("关于 ChatDesk")
-        Text("版本 ${BuildConfig.VERSION_NAME} · ${BuildConfig.VERSION_CODE}\n草稿和常用语仅保存在此设备。未连接即时通信服务。分享需在目标应用中确认。",color=c.text2,fontSize=14.sp,lineHeight=22.sp,modifier=Modifier.padding(horizontal=20.dp))
+        Text("版本 ${BuildConfig.VERSION_NAME} · ${BuildConfig.VERSION_CODE}\n联系人、记录与素材保存在此设备。未连接即时通信服务。分享和拨号需在目标应用确认。",color=c.text2,fontSize=14.sp,lineHeight=22.sp,modifier=Modifier.padding(horizontal=20.dp))
     }
 }
 

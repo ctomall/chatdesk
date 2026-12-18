@@ -20,6 +20,8 @@ class WorkspaceTest {
         assertTrue(store.entries.isEmpty() && store.archive.isEmpty())
         val controller=UpdateController(context)
         compose.setContent {ChatDeskApp(store,controller) {}}
+        compose.onNodeWithText("工具").performClick()
+        compose.onNodeWithText("草稿").performClick()
         compose.onNodeWithText("新建草稿").performClick()
         compose.onNode(hasSetTextAction()).performTextInput("hello")
         compose.onNodeWithText("保存").performClick()
@@ -30,6 +32,47 @@ class WorkspaceTest {
         assertEquals("changed",ChatDeskStore(context).entries.single().body)
         next.remove(next.entries.single().id)
         assertTrue(ChatDeskStore(context).entries.isEmpty())
+    }
+    @Test fun fourTabsAndLocalActions() {
+        val s=ChatDeskStore(context)
+        val controller=UpdateController(context)
+        val key=s.savePerson("Local","100")
+        s.save("常用语","quick")
+        compose.setContent { ChatDeskApp(s,controller) {} }
+        compose.onNodeWithText("Local").performClick()
+        compose.onNodeWithText("常用语").performClick()
+        compose.onNodeWithText("quick").performClick()
+        compose.onNodeWithText("保存").performClick()
+        compose.runOnIdle { assertEquals("quick",s.entries.single { it.kind=="thread:$key" }.body); s.goBack() }
+        compose.onNodeWithText("通话").performClick()
+        compose.onNodeWithContentDescription("关注").performClick()
+        compose.runOnIdle { assertTrue(s.people.single().favorite) }
+        compose.onNodeWithText("数字键盘").performClick()
+        compose.onNodeWithText("取消").performClick()
+        compose.onNodeWithText("更新").performClick()
+        compose.onNodeWithText("写近况").performClick()
+        compose.onNode(hasSetTextAction()).performTextInput("local story")
+        compose.onNodeWithText("保存到本机").performClick()
+        compose.onNodeWithText("local story").assertExists()
+        compose.onNodeWithText("工具").performClick()
+        compose.onNodeWithText("在线更新").assertExists()
+    }
+    @Test fun contactsAndThreadsAreIsolated() {
+        val s=ChatDeskStore(context)
+        assertTrue(s.people.isEmpty())
+        val a=s.savePerson("A","100")
+        val b=s.savePerson("B","200")
+        s.toggleFavorite(a)
+        s.savePerson("AA","101",a)
+        s.save("thread:$a","private")
+        s.save("thread:$b","keep")
+        s.save("常用语","hello")
+        val reloaded=ChatDeskStore(context)
+        assertTrue(reloaded.people.single { it.id==a }.favorite)
+        reloaded.threadId=a
+        reloaded.deletePerson(a)
+        assertNull(reloaded.threadId)
+        assertEquals(setOf("keep","hello"),ChatDeskStore(context).entries.map { it.body }.toSet())
     }
     @Test fun archiveFiltersStockAndPreservesOriginal() {
         val raw="""{"messages":{"a":[{"id":"m-self-1","from":"me","text":"stock"},{"id":"m-12345678-a","from":"me","text":"user"}]},"settings":{"theme":"dark","quickReplies":["好的，收到！","custom"]},"statuses":[{"id":"status-12345678-b","caption":"saved"}]}"""
