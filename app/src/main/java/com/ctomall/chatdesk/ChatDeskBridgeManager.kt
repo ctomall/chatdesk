@@ -127,6 +127,46 @@ class ChatDeskBridgeManager private constructor(context: Context) {
         }
     }
 
+    fun sendReaction(chatJid: String, line: ChatDeskLine, emoji: String) {
+        if (state.phase != "connected" || !initialized) { toast("尚未连接 WhatsApp，无法发送表情"); return }
+        if (line.id.startsWith("local-")) { toast("消息尚未发送完成，稍后再试"); return }
+        scope.launch {
+            val ok = ChatDeskNativeBridge.sendReaction(chatJid, line.id, line.fromMe, line.senderJid, emoji)
+            main.post {
+                if (ok) { cache = ChatDeskBridgeCacheOps.applyLocalReaction(cache, chatJid, line.id, emoji); save() }
+                else toast("表情发送失败")
+            }
+        }
+    }
+
+    fun editMessage(chatJid: String, line: ChatDeskLine, raw: String) {
+        val text = raw.trim()
+        if (text.isEmpty()) return
+        if (!line.fromMe) { toast("只能编辑自己发出的消息"); return }
+        if (state.phase != "connected" || !initialized) { toast("尚未连接 WhatsApp，无法编辑消息"); return }
+        if (line.id.startsWith("local-")) { toast("消息尚未发送完成，稍后再试"); return }
+        scope.launch {
+            val ok = ChatDeskNativeBridge.editMessage(chatJid, line.id, text)
+            main.post {
+                if (ok) { cache = ChatDeskBridgeCacheOps.applyLocalEdit(cache, chatJid, line.id, text); save() }
+                else toast("编辑消息失败")
+            }
+        }
+    }
+
+    fun revokeMessage(chatJid: String, line: ChatDeskLine) {
+        if (!line.fromMe) { toast("只能撤回自己发出的消息"); return }
+        if (state.phase != "connected" || !initialized) { toast("尚未连接 WhatsApp，无法撤回消息"); return }
+        if (line.id.startsWith("local-")) { toast("消息尚未发送完成，稍后再试"); return }
+        scope.launch {
+            val ok = ChatDeskNativeBridge.revokeMessage(chatJid, line.id)
+            main.post {
+                if (ok) { cache = ChatDeskBridgeCacheOps.applyLocalRevoke(cache, chatJid, line.id); save() }
+                else toast("撤回消息失败")
+            }
+        }
+    }
+
     fun threadName(jid: String): String =
         cache.threads.firstOrNull { it.jid == jid }?.name?.ifBlank { null } ?: cache.ownJid.takeIf { it == jid }?.let { "我自己" } ?: ChatDeskBridgeCacheOps.shortBridgeJid(jid)
 

@@ -73,3 +73,10 @@
 - 前端 `ChatDeskBridgeContract.kt` 新增 `ChatDeskBridgeEvent.Receipt`；`ChatDeskBridgeData.applyReceipt` 对本人消息按 SENDING<SENT<DELIVERED<READ<PLAYED 只升不降；`ChatDeskBridgeManager` 消费回执并持久化；聊天气泡显示已送达/已读/已播放。
 - 测试：契约新增 receipt 解析/状态断开；缓存新增回执升级/不降级/忽略未知与对方消息测试；全套 12 项通过。
 - **v4.1.0 正式发布**：Actions run `50301999497` 成功；官方 APK 52,698,558 bytes，SHA-256 `5acd9352c89fbebce7d8bdd221f7f9ef966f0d28ee9cc30a4fde8f5c49b93aa4`（本地构建 `f193b532…`）；v2/v3 签名、zipalign 通过；官网 APK lib 仅含新版自有 `libchatdesk_bridge.so`（arm64 19,032,352 / x86_64 22,229,040），`wupp|whatsbridge` 命名条目 0；v4.0.0 官方更新器实测发现 v4.1.0。
+
+## Round 16：自有桥消息反应、编辑与撤回（v4.2.0）
+
+- Rust 新增 `nativeSendReaction(chatJid, messageId, fromMe, senderJid, emoji)`（`wa::MessageKey` + `client.send_reaction_raw`；群聊/状态带 participant）、`nativeEditMessage(chatJid, messageId, newText)`（`MessageId::new` + `MessageRef::new(..., true)` + `EditRequest`）、`nativeRevokeMessage(chatJid, messageId)`（`revoke_message_raw(jid, id, RevokeType::Sender)`）；仅成功返回 JNI true，失败发自有 `bridge.error`。
+- 新库：x86_64 22,694,704 bytes SHA-256 `40cca347a99d2f50fe2d95c226eeec47520bb4817538188abeac8ee71da044a1`；arm64-v8a 19,426,976 bytes SHA-256 `63d5ecb4147ebc837cfd732c96fb4d19c838d37c4d4e8d122a62468313255e4a`；`llvm-nm` 各 13 个自有 JNI 导出（含 Edit/Revoke/SendReaction），无 Wupp 符号。
+- 前端 `ChatDeskNativeBridge` 新增 3 个包装；`ChatDeskLine` 新增 reaction/edited/deleted；`ChatDeskBridgeCacheOps` 新增 `applyLocalReaction/applyLocalEdit/applyLocalRevoke`（仅本人消息可改，保留原文本供本机灰色显示，更新会话预览）；`ChatDeskBridgeManager` 新增 `sendReaction/editMessage/revokeMessage`（成功才更新缓存，失败 Toast）；聊天详情点击气泡打开操作面板/编辑/撤回确认对话框。
+- 测试：缓存新增本地反应/编辑/撤回与“不改对方消息”测试，全套 13 项通过。尚未处理入站反应/编辑/撤回事件。

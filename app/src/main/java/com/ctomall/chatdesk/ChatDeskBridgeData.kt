@@ -21,7 +21,10 @@ data class ChatDeskLine(
     val timestamp: Long = 0L,
     val text: String = "",
     val status: String = "SENT",
-    val failure: String = ""
+    val failure: String = "",
+    val reaction: String = "",
+    val edited: Boolean = false,
+    val deleted: Boolean = false
 )
 
 @Serializable
@@ -100,6 +103,37 @@ object ChatDeskBridgeCacheOps {
             if (updated != lines) newMessages[jid] = updated
         }
         return if (!changed) cache else cache.copy(messages = newMessages)
+    }
+
+    private fun updateLine(cache: ChatDeskBridgeCache, chatJid: String, id: String, transform: (ChatDeskLine) -> ChatDeskLine): ChatDeskBridgeCache {
+        val lines = cache.messages[chatJid] ?: return cache
+        if (lines.none { it.id == id }) return cache
+        return cache.copy(messages = cache.messages + (chatJid to lines.map { if (it.id == id) transform(it) else it }))
+    }
+
+    fun applyLocalReaction(cache: ChatDeskBridgeCache, chatJid: String, id: String, emoji: String): ChatDeskBridgeCache =
+        updateLine(cache, chatJid, id) { it.copy(reaction = emoji) }
+
+    fun applyLocalEdit(cache: ChatDeskBridgeCache, chatJid: String, id: String, newText: String): ChatDeskBridgeCache {
+        val trimmed = newText.trim()
+        if (trimmed.isEmpty()) return cache
+        val next = updateLine(cache, chatJid, id) { if (it.fromMe && !it.deleted) it.copy(text = trimmed, edited = true) else it }
+        val updated = next.messages[chatJid].orEmpty().firstOrNull { it.id == id } ?: return cache
+        if (lastLine(cache, chatJid)?.id == id) {
+            return next.copy(threads = next.threads.map { if (it.jid == chatJid) it.copy(lastText = updated.text, lastTimestamp = updated.timestamp) else it })
+        }
+        return next
+    }
+
+    private fun lastLine(cache: ChatDeskBridgeCache, chatJid: String): ChatDeskLine? =
+        cache.messages[chatJid].orEmpty().maxByOrNull { it.timestamp }
+
+    fun applyLocalRevoke(cache: ChatDeskBridgeCache, chatJid: String, id: String): ChatDeskBridgeCache {
+        val next = updateLine(cache, chatJid, id) { if (it.fromMe) it.copy(deleted = true, reaction = "") else it }
+        if (lastLine(cache, chatJid)?.id == id) {
+            return next.copy(threads = next.threads.map { if (it.jid == chatJid) it.copy(lastText = "此消息已撤回") else it })
+        }
+        return next
     }
 
     fun shortBridgeJid(jid: String): String = when {

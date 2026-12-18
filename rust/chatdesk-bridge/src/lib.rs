@@ -356,6 +356,99 @@ pub extern "system" fn Java_com_ctomall_chatdesk_bridge_ChatDeskNativeBridge_nat
     }
 }
 
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_ctomall_chatdesk_bridge_ChatDeskNativeBridge_nativeSendReaction(
+    mut env: JNIEnv,
+    _this: JObject,
+    chat_jid: JString,
+    message_id: JString,
+    from_me: jboolean,
+    sender_jid: JString,
+    emoji: JString,
+) -> jboolean {
+    let chat = jstring_to_rust(&mut env, &chat_jid).unwrap_or_default();
+    let msg_id = jstring_to_rust(&mut env, &message_id).unwrap_or_default();
+    let sender = jstring_to_rust(&mut env, &sender_jid).unwrap_or_default();
+    let emoji = jstring_to_rust(&mut env, &emoji).unwrap_or_default();
+    let client = match BOT.lock().ok().and_then(|g| g.as_ref().map(|h| h.client())) {
+        Some(c) => c,
+        None => { emit("bridge.error", json!({"message": "bridge not connected"})); return JNI_FALSE; }
+    };
+    let jid: Jid = match chat.parse() {
+        Ok(j) => j,
+        Err(e) => { emit("bridge.error", json!({"message": format!("invalid chat JID: {e}")})); return JNI_FALSE; }
+    };
+    let mut key = wa::MessageKey::default();
+    key.remote_jid = Some(chat.clone());
+    key.from_me = Some(from_me != JNI_FALSE);
+    key.id = Some(msg_id);
+    key.participant = if chat.contains("@g.us") || chat == "status@broadcast" { Some(sender) } else { None };
+    let result = runtime().block_on(async { client.send_reaction_raw(jid, key, &emoji).await });
+    match result {
+        Ok(_) => JNI_TRUE,
+        Err(e) => { emit("bridge.error", json!({"message": format!("send reaction failed: {e}")})); JNI_FALSE }
+    }
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_ctomall_chatdesk_bridge_ChatDeskNativeBridge_nativeEditMessage(
+    mut env: JNIEnv,
+    _this: JObject,
+    chat_jid: JString,
+    message_id: JString,
+    new_text: JString,
+) -> jboolean {
+    let chat = jstring_to_rust(&mut env, &chat_jid).unwrap_or_default();
+    let msg_id = jstring_to_rust(&mut env, &message_id).unwrap_or_default();
+    let text = jstring_to_rust(&mut env, &new_text).unwrap_or_default();
+    let client = match BOT.lock().ok().and_then(|g| g.as_ref().map(|h| h.client())) {
+        Some(c) => c,
+        None => { emit("bridge.error", json!({"message": "bridge not connected"})); return JNI_FALSE; }
+    };
+    let jid: Jid = match chat.parse() {
+        Ok(j) => j,
+        Err(e) => { emit("bridge.error", json!({"message": format!("invalid chat JID: {e}")})); return JNI_FALSE; }
+    };
+    let id = match whatsapp_rust::MessageId::new(msg_id.as_str()) {
+        Ok(i) => i,
+        Err(e) => { emit("bridge.error", json!({"message": format!("invalid message id: {e}")})); return JNI_FALSE; }
+    };
+    let target = match whatsapp_rust::MessageRef::new(&jid, id, None, true) {
+        Ok(t) => t,
+        Err(e) => { emit("bridge.error", json!({"message": format!("invalid edit target: {e}")})); return JNI_FALSE; }
+    };
+    let request = whatsapp_rust::EditRequest::new(target, wa::Message::text(text));
+    let result = runtime().block_on(async { client.edit_message(request).await });
+    match result {
+        Ok(_) => JNI_TRUE,
+        Err(e) => { emit("bridge.error", json!({"message": format!("edit message failed: {e}")})); JNI_FALSE }
+    }
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_ctomall_chatdesk_bridge_ChatDeskNativeBridge_nativeRevokeMessage(
+    mut env: JNIEnv,
+    _this: JObject,
+    chat_jid: JString,
+    message_id: JString,
+) -> jboolean {
+    let chat = jstring_to_rust(&mut env, &chat_jid).unwrap_or_default();
+    let msg_id = jstring_to_rust(&mut env, &message_id).unwrap_or_default();
+    let client = match BOT.lock().ok().and_then(|g| g.as_ref().map(|h| h.client())) {
+        Some(c) => c,
+        None => { emit("bridge.error", json!({"message": "bridge not connected"})); return JNI_FALSE; }
+    };
+    let jid: Jid = match chat.parse() {
+        Ok(j) => j,
+        Err(e) => { emit("bridge.error", json!({"message": format!("invalid chat JID: {e}")})); return JNI_FALSE; }
+    };
+    let result = runtime().block_on(async { client.revoke_message_raw(jid, msg_id, whatsapp_rust::RevokeType::Sender).await });
+    match result {
+        Ok(_) => JNI_TRUE,
+        Err(e) => { emit("bridge.error", json!({"message": format!("revoke message failed: {e}")})); JNI_FALSE }
+    }
+}
+
 /// Keep the callback class descriptor referenced in Rust so a future event router cannot
 /// silently drift from the Kotlin interface package.
 #[allow(dead_code)]

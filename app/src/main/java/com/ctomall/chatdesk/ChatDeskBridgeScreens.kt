@@ -13,6 +13,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
@@ -221,6 +223,13 @@ fun ChatDeskBridgeChatDetailScreen(store: ChatDeskStore, chatJid: String) {
     val connected = state.phase == "connected"
     val name = manager.threadName(chatJid)
     var draft by rememberSaveable(chatJid) { mutableStateOf("") }
+    var actionTargetId by remember { mutableStateOf<String?>(null) }
+    var editTargetId by remember { mutableStateOf<String?>(null) }
+    var editText by remember { mutableStateOf("") }
+    var revokeTargetId by remember { mutableStateOf<String?>(null) }
+    val actionTarget = actionTargetId?.let { id -> lines.firstOrNull { it.id == id } }
+    val editTarget = editTargetId?.let { id -> lines.firstOrNull { it.id == id } }
+    val revokeTarget = revokeTargetId?.let { id -> lines.firstOrNull { it.id == id } }
     fun submit() {
         val text = draft.trim()
         if (text.isEmpty()) return
@@ -242,11 +251,17 @@ fun ChatDeskBridgeChatDetailScreen(store: ChatDeskStore, chatJid: String) {
                     val mine = line.fromMe
                     val shape = RoundedCornerShape(17.dp, 17.dp, if (mine) 4.dp else 17.dp, if (mine) 17.dp else 4.dp)
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = if (mine) Arrangement.End else Arrangement.Start) {
-                        Column(Modifier.widthIn(max = 310.dp).clip(shape).background(if (mine) c.accentSoft else c.surface).border(1.dp, if (mine) c.accent.copy(alpha = .22f) else c.line, shape).padding(horizontal = 12.dp, vertical = 8.dp)) {
+                        Column(
+                            Modifier.widthIn(max = 310.dp).clip(shape).pressClickable(scaleDown = 0.985f, onClick = { actionTargetId = line.id })
+                                .background(if (mine) c.accentSoft else c.surface).border(1.dp, if (mine) c.accent.copy(alpha = .22f) else c.line, shape).padding(horizontal = 12.dp, vertical = 8.dp)
+                        ) {
                             if (!mine && line.senderName.isNotBlank()) Text(line.senderName, color = c.accentInk, fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
-                            Text(line.text, color = c.text, fontSize = 15.sp, lineHeight = 21.sp)
+                            if (line.deleted) Text("此消息已撤回", color = c.text2, fontSize = 14.sp, lineHeight = 21.sp)
+                            else Text(line.text, color = c.text, fontSize = 15.sp, lineHeight = 21.sp)
+                            if (line.reaction.isNotBlank()) Text(line.reaction, color = c.text, fontSize = 17.sp, modifier = Modifier.padding(top = 2.dp))
                             Row(Modifier.padding(top = 3.dp), horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
                                 Text(bridgeTime(line.timestamp), color = c.text3, fontSize = 10.sp)
+                                if (line.edited && !line.deleted) Text("已编辑", color = c.text3, fontSize = 10.sp)
                                 if (mine) Text(bridgeLineStatus(line.status), color = if (line.status == "FAILED") c.danger else c.text3, fontSize = 10.sp)
                             }
                         }
@@ -271,5 +286,63 @@ fun ChatDeskBridgeChatDetailScreen(store: ChatDeskStore, chatJid: String) {
                 DsButton("去连接", { store.navigate(Screen.Link) }, kind = ButtonKind.Primary, icon = "link", small = true)
             }
         }
+    }
+    if (actionTarget != null) {
+        val target = actionTarget
+        AlertDialog(
+            onDismissRequest = { actionTargetId = null },
+            title = { Text("消息操作") },
+            text = {
+                Column {
+                    if (target.deleted) {
+                        Text("此消息已撤回。", color = c.text2, fontSize = 13.sp)
+                    } else {
+                        Text("发送表情回应：", color = c.text2, fontSize = 12.5.sp)
+                        Row(Modifier.fillMaxWidth().padding(top = 5.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
+                            for (emoji in listOf("👍", "❤️", "😂", "😮", "😢", "🙏")) {
+                                Text(emoji, fontSize = 24.sp, modifier = Modifier.pressClickable(scaleDown = 0.85f, onClick = {
+                                    if (target.reaction == emoji) manager.sendReaction(chatJid, target, "") else manager.sendReaction(chatJid, target, emoji)
+                                    actionTargetId = null
+                                }).padding(4.dp))
+                            }
+                        }
+                        if (target.fromMe) {
+                            Spacer(Modifier.height(9.dp))
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                DsButton("编辑", { editText = target.text; editTargetId = target.id; actionTargetId = null }, kind = ButtonKind.Soft, icon = "pencil", small = true, enabled = target.id.isNotBlank() && !target.id.startsWith("local-"))
+                                DsButton("撤回", { revokeTargetId = target.id; actionTargetId = null }, kind = ButtonKind.Soft, icon = "delete", small = true, enabled = target.id.isNotBlank() && !target.id.startsWith("local-"))
+                            }
+                        } else {
+                            Text("对方的消息只能发送表情回应。", color = c.text3, fontSize = 11.5.sp, modifier = Modifier.padding(top = 8.dp))
+                        }
+                    }
+                }
+            },
+            confirmButton = { TextButton({ actionTargetId = null }) { Text("关闭") } }
+        )
+    }
+    if (editTarget != null) {
+        val target = editTarget
+        AlertDialog(
+            onDismissRequest = { editTargetId = null },
+            title = { Text("编辑消息") },
+            text = {
+                OutlinedTextField(editText, { editText = it }, Modifier.fillMaxWidth(), placeholder = { Text("新的消息正文") }, maxLines = 5, shape = RoundedCornerShape(14.dp))
+            },
+            confirmButton = {
+                TextButton({ manager.editMessage(chatJid, target, editText); editTargetId = null }, enabled = editText.trim().isNotEmpty()) { Text("保存并编辑") }
+            },
+            dismissButton = { TextButton({ editTargetId = null }) { Text("取消") } }
+        )
+    }
+    if (revokeTarget != null) {
+        val target = revokeTarget
+        AlertDialog(
+            onDismissRequest = { revokeTargetId = null },
+            title = { Text("撤回这条消息？") },
+            text = { Text("这会向对方撤回你发送的这条真实消息；撤回后本机显示“此消息已撤回”。") },
+            confirmButton = { TextButton({ manager.revokeMessage(chatJid, target); revokeTargetId = null }) { Text("撤回", color = c.danger) } },
+            dismissButton = { TextButton({ revokeTargetId = null }) { Text("取消") } }
+        )
     }
 }

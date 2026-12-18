@@ -32,6 +32,9 @@ object ChatDeskNativeBridge {
     private external fun nativeIsLoggedIn(): Boolean
     private external fun nativeOwnJid(): String?
     private external fun nativeSendTextMessage(chatJid: String, text: String): String?
+    private external fun nativeSendReaction(chatJid: String, messageId: String, fromMe: Boolean, senderJid: String, emoji: String): Boolean
+    private external fun nativeEditMessage(chatJid: String, messageId: String, newText: String): Boolean
+    private external fun nativeRevokeMessage(chatJid: String, messageId: String): Boolean
 
     fun version(): String = if (isLoaded) runCatching { nativeVersion() }.getOrDefault("") else ""
     fun init(filesDir: String, listener: BridgeEventListener): Boolean =
@@ -45,4 +48,10 @@ object ChatDeskNativeBridge {
     fun ownJid(): String = if (isLoaded) runCatching { nativeOwnJid() }.getOrNull().orEmpty() else ""
     fun sendTextMessage(chatJid: String, text: String): String? =
         if (isLoaded) runCatching { nativeSendTextMessage(chatJid, text) }.getOrNull() else null
+    fun sendReaction(chatJid: String, messageId: String, fromMe: Boolean, senderJid: String, emoji: String): Boolean =
+        isLoaded && runCatching { nativeSendReaction(chatJid, messageId, fromMe, senderJid, emoji) }.getOrDefault(false)
+    fun editMessage(chatJid: String, messageId: String, newText: String): Boolean =
+        isLoaded && runCatching { nativeEditMessage(chatJid, messageId, newText) }.getOrDefault(false)
+    fun revokeMessage(chatJid: String, messageId: String): Boolean =
+        isLoaded && runCatching { nativeRevokeMessage(chatJid, messageId) }.getOrDefault(false)
 }

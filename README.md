@@ -1,10 +1,16 @@
-# ChatDesk 4.1.0 · 自有 Rust 协议桥：连接、文本与回执
+# ChatDesk 4.2.0 · 自有 Rust 协议桥：连接、文本、回执与消息操作
 
 > v4.0.0 是方向纠正后的第一个 ChatDesk 自有协议桥版本：使用 ChatDesk 自己的 Rust crate（基于 MIT `whatsapp-rust`）、自有 JNI 与自有事件信封，移除 Wupp 预编译库、JNI 包、Wupp 前端文件与资产。当前自有桥范围：连接、二维码/配对码与文本收发；更多能力在后续版本逐项迁移。详见 [自有 Rust 桥改造说明](docs/OWN_BRIDGE_PIVOT.md)。
 
-[GitHub Releases](https://github.com/ctomall/chatdesk/releases/latest) · [v4.1.0 更新说明](release-notes/v4.1.0.md) · [自有桥改造说明](docs/OWN_BRIDGE_PIVOT.md)
+[GitHub Releases](https://github.com/ctomall/chatdesk/releases/latest) · [v4.2.0 更新说明](release-notes/v4.2.0.md) · [自有桥改造说明](docs/OWN_BRIDGE_PIVOT.md)
 
-Android 8.0 及以上 · 包名 `com.ctomall.chatdesk` · versionCode `4001000`。**v4.1.0 已发布**（自有桥消息回执与断开事件）：官方 APK 52,698,558 bytes，SHA-256 `5acd9352c89fbebce7d8bdd221f7f9ef966f0d28ee9cc30a4fde8f5c49b93aa4`；Actions run `50301999497` 成功；v4.0.0 官方更新器实测发现 v4.1.0。使用自有 `libchatdesk_bridge.so`（arm64-v8a、x86_64）、自有 JNI/事件信封；APK 不包含 Wupp `.so`、包名或资产。真实配对/回执仍需本人手机验证。
+Android 8.0 及以上 · 包名 `com.ctomall.chatdesk` · versionCode `4002000`。v4.1.0 已发布（官方 APK 52,698,558 bytes，SHA-256 `5acd9352c89fbebce7d8bdd221f7f9ef966f0d28ee9cc30a4fde8f5c49b93aa4`，Actions run `50301999497`，v4.0.0 更新器实测发现）。**v4.2.0 在自有桥上新增真实消息操作：表情反应、编辑与撤回**，动作成功后更新本机；仍使用纯自有 `libchatdesk_bridge.so`、自有 JNI/事件信封，APK 不含 Wupp `.so`/包名/资产。
+
+## 4.2.0 · 自有桥消息反应、编辑与撤回
+
+- 自有 Rust 新增 JNI `nativeSendReaction`（`send_reaction_raw`，支持私聊/群聊/自己消息）、`nativeEditMessage`（`EditRequest`，限自己文本消息）、`nativeRevokeMessage`（`revoke_message_raw` + Sender）；失败发 `bridge.error`。两份 `.so` 各导出 13 个自有 JNI 符号，无 Wupp 符号。
+- 前端：点气泡打开操作面板，快捷表情回应/清除；自己的消息可编辑或确认撤回，成功后显示“已编辑/此消息已撤回/表情”，会话预览同步；发送中的临时消息禁止操作。
+- 测试：新增本地反应/编辑/撤回缓存测试与回归共 13 项通过。尚未处理其他设备发来的入站反应/编辑/撤回；历史同步、媒体、投票、联系人、群组、状态、隐私、通话待后续迁移。
 
 ## 4.1.0 · 自有桥消息回执与断开事件
 

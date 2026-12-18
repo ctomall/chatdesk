@@ -57,4 +57,28 @@ class ChatDeskBridgeCacheTest {
         val afterReceipt = ChatDeskBridgeCacheOps.applyReceipt(incoming, "123@s.whatsapp.net", listOf("peer-1"), "READ")
         assertEquals("RECEIVED", afterReceipt.messages["123@s.whatsapp.net"]!!.first { it.id == "peer-1" }.status)
     }
+
+    @Test fun localReactionEditAndRevokeUpdateOwnMessagesOnly() {
+        var cache = ChatDeskBridgeCacheOps.appendPending(ChatDeskBridgeCache(), "123@s.whatsapp.net", "原文", "local-1", 1000L)
+        cache = ChatDeskBridgeCacheOps.mark(cache, "123@s.whatsapp.net", "local-1", "SENT", serverId = "srv-1")
+        cache = ChatDeskBridgeCacheOps.ingest(cache, incoming("peer-1", "123@s.whatsapp.net", "对方原文", 900L))
+        cache = ChatDeskBridgeCacheOps.applyLocalReaction(cache, "123@s.whatsapp.net", "srv-1", "❤️")
+        assertEquals("❤️", cache.messages["123@s.whatsapp.net"]!!.first { it.id == "srv-1" }.reaction)
+        cache = ChatDeskBridgeCacheOps.applyLocalReaction(cache, "123@s.whatsapp.net", "srv-1", "")
+        assertEquals("", cache.messages["123@s.whatsapp.net"]!!.first { it.id == "srv-1" }.reaction)
+        cache = ChatDeskBridgeCacheOps.applyLocalEdit(cache, "123@s.whatsapp.net", "srv-1", "编辑后的正文")
+        val edited = cache.messages["123@s.whatsapp.net"]!!.first { it.id == "srv-1" }
+        assertEquals("编辑后的正文", edited.text)
+        assertTrue(edited.edited)
+        assertEquals("编辑后的正文", cache.threads.single().lastText)
+        cache = ChatDeskBridgeCacheOps.applyLocalEdit(cache, "123@s.whatsapp.net", "peer-1", "不应修改对方")
+        assertEquals("对方原文", cache.messages["123@s.whatsapp.net"]!!.first { it.id == "peer-1" }.text)
+        cache = ChatDeskBridgeCacheOps.applyLocalRevoke(cache, "123@s.whatsapp.net", "peer-1")
+        assertFalse(cache.messages["123@s.whatsapp.net"]!!.first { it.id == "peer-1" }.deleted)
+        cache = ChatDeskBridgeCacheOps.applyLocalRevoke(cache, "123@s.whatsapp.net", "srv-1")
+        val revoked = cache.messages["123@s.whatsapp.net"]!!.first { it.id == "srv-1" }
+        assertTrue(revoked.deleted)
+        assertTrue(revoked.text.isNotBlank())
+        assertEquals("此消息已撤回", cache.threads.single().lastText)
+    }
 }
