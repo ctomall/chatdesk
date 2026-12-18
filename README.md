@@ -4,7 +4,7 @@
 
 [GitHub Releases](https://github.com/ctomall/chatdesk/releases/latest) · [v4.2.0 更新说明](release-notes/v4.2.0.md) · [自有桥改造说明](docs/OWN_BRIDGE_PIVOT.md)
 
-Android 8.0 及以上 · 包名 `com.ctomall.chatdesk` · versionCode `4002000`。v4.1.0 已发布（官方 APK 52,698,558 bytes，SHA-256 `5acd9352c89fbebce7d8bdd221f7f9ef966f0d28ee9cc30a4fde8f5c49b93aa4`，Actions run `50301999497`，v4.0.0 更新器实测发现）。**v4.2.0 在自有桥上新增真实消息操作：表情反应、编辑与撤回**，动作成功后更新本机；仍使用纯自有 `libchatdesk_bridge.so`、自有 JNI/事件信封，APK 不含 Wupp `.so`/包名/资产。
+Android 8.0 及以上 · 包名 `com.ctomall.chatdesk` · versionCode `4002000`。**v4.2.0 已发布**（自有桥消息反应、编辑与撤回）：官方 APK 53,573,822 bytes，SHA-256 `04775d4c243d08ddd12bd931ce1486544519e177238253868af22b5cdb28701b`；Actions run `50303665729` 成功；v4.1.0 官方更新器实测发现 v4.2.0。仍使用纯自有 `libchatdesk_bridge.so`、自有 JNI/事件信封，APK 不含 Wupp `.so`/包名/资产。
 
 ## 4.2.0 · 自有桥消息反应、编辑与撤回
 

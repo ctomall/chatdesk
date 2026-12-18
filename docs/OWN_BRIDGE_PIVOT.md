@@ -80,3 +80,4 @@
 - 新库：x86_64 22,694,704 bytes SHA-256 `40cca347a99d2f50fe2d95c226eeec47520bb4817538188abeac8ee71da044a1`；arm64-v8a 19,426,976 bytes SHA-256 `63d5ecb4147ebc837cfd732c96fb4d19c838d37c4d4e8d122a62468313255e4a`；`llvm-nm` 各 13 个自有 JNI 导出（含 Edit/Revoke/SendReaction），无 Wupp 符号。
 - 前端 `ChatDeskNativeBridge` 新增 3 个包装；`ChatDeskLine` 新增 reaction/edited/deleted；`ChatDeskBridgeCacheOps` 新增 `applyLocalReaction/applyLocalEdit/applyLocalRevoke`（仅本人消息可改，保留原文本供本机灰色显示，更新会话预览）；`ChatDeskBridgeManager` 新增 `sendReaction/editMessage/revokeMessage`（成功才更新缓存，失败 Toast）；聊天详情点击气泡打开操作面板/编辑/撤回确认对话框。
 - 测试：缓存新增本地反应/编辑/撤回与“不改对方消息”测试，全套 13 项通过。尚未处理入站反应/编辑/撤回事件。
+- **v4.2.0 正式发布**：Actions run `50303665729` 成功；官方 APK 53,573,822 bytes，SHA-256 `04775d4c243d08ddd12bd931ce1486544519e177238253868af22b5cdb28701b`（本地构建 `807fe105…`）；v2/v3 签名、zipalign 通过；官方 APK lib 仅含新版自有 `libchatdesk_bridge.so`（arm64 19,426,976 / x86_64 22,694,704），`wupp|whatsbridge` 命名条目 0；v4.1.0 官方更新器实测发现 v4.2.0。
