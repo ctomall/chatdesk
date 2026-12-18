@@ -75,6 +75,33 @@ object ChatDeskBridgeCacheOps {
         return cache.copy(messages = cache.messages + (chatJid to updated))
     }
 
+    private fun receiptRank(status: String): Int = when (status.uppercase()) {
+        "SENDING" -> 0
+        "SENT" -> 1
+        "DELIVERED" -> 2
+        "READ" -> 3
+        "PLAYED" -> 4
+        else -> -1
+    }
+
+    fun applyReceipt(cache: ChatDeskBridgeCache, chatJid: String, ids: List<String>, status: String): ChatDeskBridgeCache {
+        if (ids.isEmpty() || receiptRank(status) < 0) return cache
+        val wanted = ids.toSet()
+        var changed = false
+        val chats = if (chatJid.isNotBlank() && cache.messages.containsKey(chatJid)) listOf(chatJid) else cache.messages.keys.toList()
+        val newMessages = cache.messages.toMutableMap()
+        for (jid in chats) {
+            val lines = newMessages[jid] ?: continue
+            val updated = lines.map { line ->
+                if (line.fromMe && line.id in wanted && receiptRank(status) > receiptRank(line.status)) {
+                    changed = true; line.copy(status = status.uppercase())
+                } else line
+            }
+            if (updated != lines) newMessages[jid] = updated
+        }
+        return if (!changed) cache else cache.copy(messages = newMessages)
+    }
+
     fun shortBridgeJid(jid: String): String = when {
         jid.endsWith("@s.whatsapp.net") -> "+" + jid.substringBefore("@")
         jid.endsWith("@g.us") -> "群组 " + jid.substringBefore("@").takeLast(6)

@@ -28,6 +28,8 @@ class ChatDeskBridgeContractTest {
         assertEquals("Alice", msg.message.senderName)
         val sent = ChatDeskEventEnvelope.parse("message.sent", envelope("message.sent", """{"id":"s1","chatJid":"123@s.whatsapp.net"}"""))
         assertEquals(ChatDeskBridgeEvent.MessageSent("s1", "123@s.whatsapp.net"), sent)
+        val receipt = ChatDeskEventEnvelope.parse("message.receipt", envelope("message.receipt", """{"ids":["s1","s2"],"status":"READ","chatJid":"123@s.whatsapp.net","senderJid":"123@s.whatsapp.net","timestamp":1700000005000}"""))
+        assertEquals(ChatDeskBridgeEvent.Receipt(listOf("s1", "s2"), "READ", "123@s.whatsapp.net", 1700000005000L), receipt)
         val failure = ChatDeskEventEnvelope.parse("bridge.error", envelope("bridge.error", """{"message":"offline"}"""))
         assertEquals(ChatDeskBridgeEvent.Failure("offline"), failure)
     }
@@ -57,5 +59,10 @@ class ChatDeskBridgeContractTest {
         s = ChatDeskEventEnvelope.reduce(s, "bridge.state", envelope("bridge.state", """{"state":"logged_out","message":"unlinked"}"""))
         assertEquals("logged_out", s.phase)
         assertFalse(s.loggedIn)
+        s = ChatDeskEventEnvelope.reduce(s, "message.receipt", envelope("message.receipt", """{"ids":["m1"],"status":"DELIVERED","chatJid":"123@s.whatsapp.net","timestamp":1}"""))
+        assertEquals("message.receipt", s.lastEventType)
+        s = ChatDeskEventEnvelope.reduce(s, "bridge.state", envelope("bridge.state", """{"state":"disconnected","message":"transport disconnected"}"""))
+        assertEquals("disconnected", s.phase)
+        assertFalse(s.connected)
     }
 }

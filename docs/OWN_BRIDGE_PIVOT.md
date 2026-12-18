@@ -65,3 +65,10 @@
 - 自有 `libchatdesk_bridge.so` 已放入 `app/src/main/jniLibs/{arm64-v8a,x86_64}`（git 跟踪）。官方 v4.0.0 APK 52,694,206 bytes，SHA-256 `64e25ab73d4fd9cebbbef7cc7a66bc5c2783baa0b63f7ad1c3e6029506f796df`（Actions run `50300414809`；本地构建哈希 `8c69d90d…`）；`lib/` 仅含自有 `libchatdesk_bridge.so` 与 AndroidX 基础库，`assets/` 无 Wupp 条目，官方 APK 内 `wupp|whatsbridge` 命名条目为 0；v2/v3 签名与旧版证书一致，zipalign 通过；v2.3.0 官方更新器实测发现 v4.0.0。
 - Android 16 x86_64 headless 模拟器（glassx-smoke）安装并启动 v4.0.0，从设置 → 连接 WhatsApp 进入 ChatDesk 真实连接页：显示 `ChatDesk 自有协议桥`、`chatdesk-bridge/0.1.0`、`正在连接` / `companion session started`，进程保持存活无 FATAL/UnsatisfiedLink。无可用外网，未显示二维码、未完成真实配对。证据：`docs/evidence/v4.0.0-own-bridge-emulator.png`（1080×2400，SHA-256 `8315a6c340b4a2c2a7ff2bf513dc8b97aa5461d40241954faeb1c54cfc911de3`）。
 - 仍待：本版本只覆盖连接/配对/文本收发；历史同步、媒体、投票、回执、联系人、群组/频道、状态、隐私、通话与搜索等需在自有桥上逐项迁移；armv7 暂缺；真实扫码/手机号配对与收发需本人手机验证。
+
+## Round 15：自有桥消息回执与断开事件（v4.1.0）
+
+- Rust `rust/chatdesk-bridge/src/lib.rs`：注册 `on_event_for(&[EventKind::Receipt, EventKind::Disconnected])`；Receipt 的 Delivered/Read/Played/Sender 映射为自有 `message.receipt` 事件（ids/status/chatJid/senderJid/timestamp），其他回执类型忽略；Disconnected 发出 `bridge.state`（state=disconnected + 原因）并清除 connected 标志。
+- 重新构建自有动态库：x86_64 22,229,040 bytes SHA-256 `77e06a85535196c28464604606b4849eb0cdbe110801f348bcce7a44987ab828`；arm64-v8a 19,032,352 bytes SHA-256 `b1d2eaaf1a0bbe0cc372b1f76563475c225337914390639fec1ae1ce98c0717b`；JNI 符号与无 Wupp 引用属性不变。
+- 前端 `ChatDeskBridgeContract.kt` 新增 `ChatDeskBridgeEvent.Receipt`；`ChatDeskBridgeData.applyReceipt` 对本人消息按 SENDING<SENT<DELIVERED<READ<PLAYED 只升不降；`ChatDeskBridgeManager` 消费回执并持久化；聊天气泡显示已送达/已读/已播放。
+- 测试：契约新增 receipt 解析/状态断开；缓存新增回执升级/不降级/忽略未知与对方消息测试；全套 12 项通过。

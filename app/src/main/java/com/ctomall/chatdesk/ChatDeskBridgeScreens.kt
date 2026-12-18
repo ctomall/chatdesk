@@ -43,6 +43,16 @@ private fun bridgeTime(timestamp: Long): String {
     return SimpleDateFormat("MM-dd HH:mm", Locale.getDefault()).format(Date(timestamp))
 }
 
+private fun bridgeLineStatus(status: String): String = when (status.uppercase()) {
+    "SENDING" -> "发送中…"
+    "SENT" -> "已发送"
+    "DELIVERED" -> "已送达"
+    "READ" -> "已读"
+    "PLAYED" -> "已播放"
+    "FAILED" -> "发送失败"
+    else -> status
+}
+
 @Composable
 private fun BridgeQrCode(code: String) {
     val bitmap = remember(code) {
@@ -237,7 +247,7 @@ fun ChatDeskBridgeChatDetailScreen(store: ChatDeskStore, chatJid: String) {
                             Text(line.text, color = c.text, fontSize = 15.sp, lineHeight = 21.sp)
                             Row(Modifier.padding(top = 3.dp), horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
                                 Text(bridgeTime(line.timestamp), color = c.text3, fontSize = 10.sp)
-                                if (mine) Text(if (line.status == "SENDING") "发送中…" else if (line.status == "FAILED") "发送失败" else "已发送", color = if (line.status == "FAILED") c.danger else c.text3, fontSize = 10.sp)
+                                if (mine) Text(bridgeLineStatus(line.status), color = if (line.status == "FAILED") c.danger else c.text3, fontSize = 10.sp)
                             }
                         }
                     }

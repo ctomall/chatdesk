@@ -1,10 +1,16 @@
-# ChatDesk 4.0.0 · 自有 Rust 协议桥核心
+# ChatDesk 4.1.0 · 自有 Rust 协议桥：连接、文本与回执
 
 > v4.0.0 是方向纠正后的第一个 ChatDesk 自有协议桥版本：使用 ChatDesk 自己的 Rust crate（基于 MIT `whatsapp-rust`）、自有 JNI 与自有事件信封，移除 Wupp 预编译库、JNI 包、Wupp 前端文件与资产。当前自有桥范围：连接、二维码/配对码与文本收发；更多能力在后续版本逐项迁移。详见 [自有 Rust 桥改造说明](docs/OWN_BRIDGE_PIVOT.md)。
 
-[GitHub Releases](https://github.com/ctomall/chatdesk/releases/latest) · [v4.0.0 更新说明](release-notes/v4.0.0.md) · [自有桥改造说明](docs/OWN_BRIDGE_PIVOT.md)
+[GitHub Releases](https://github.com/ctomall/chatdesk/releases/latest) · [v4.1.0 更新说明](release-notes/v4.1.0.md) · [自有桥改造说明](docs/OWN_BRIDGE_PIVOT.md)
 
-Android 8.0 及以上 · 包名 `com.ctomall.chatdesk` · versionCode `4000000`。**v4.0.0 已发布（自有桥核心）：** 官方 APK 52,694,206 bytes，SHA-256 `64e25ab73d4fd9cebbbef7cc7a66bc5c2783baa0b63f7ad1c3e6029506f796df`；Actions run `50300414809` 成功；v2.3.0 官方更新器实测发现 v4.0.0。自有 `libchatdesk_bridge.so`（arm64-v8a、x86_64）、自有 JNI/事件信封；支持二维码/配对码连接、断开、文本消息收发与本机会话缓存；APK 不再包含 Wupp `.so` 或 Wupp 包名/资产。真实配对/收发需本人手机验证；headless 模拟器实测进入自有桥连接页、加载自有库并启动 whatsapp-rust companion 会话（无可用外网，未产出二维码/未完成真实配对）。
+Android 8.0 及以上 · 包名 `com.ctomall.chatdesk` · versionCode `4001000`。v4.0.0 已发布（官方 APK 52,694,206 bytes，SHA-256 `64e25ab73d4fd9cebbbef7cc7a66bc5c2783baa0b63f7ad1c3e6029506f796df`，Actions run `50300414809`，v2.3.0 更新器实测发现）。**v4.1.0 在自有桥上新增消息回执（已送达/已读/已播放）与传输断开事件**；使用自有 `libchatdesk_bridge.so`（arm64-v8a、x86_64）、自有 JNI/事件信封；APK 不包含 Wupp `.so`、包名或资产。真实配对/回执仍需本人手机验证。
+
+## 4.1.0 · 自有桥消息回执与断开事件
+
+- 自有桥 Rust：订阅 `whatsapp-rust` Receipt/Disconnected 事件，新增自有 `message.receipt`（ids/status/chatJid/senderJid/timestamp）与 `bridge.state` 断开原因；重新构建 x86_64、arm64-v8a 自有库。
+- 前端：`ChatDeskBridgeEvent.Receipt` 解析、reducer 与缓存 `applyReceipt` 只升级自己发出消息的状态（SENT→DELIVERED→READ→PLAYED），不降级、不改对方消息；聊天气泡显示“已送达/已读/已播放”；断开时自动停止输入并提示去连接。
+- 全套 12 项 JVM/Robolectric 测试通过。范围仍为连接/配对/文本/回执；历史同步、媒体、投票、联系人、群组/频道、状态、隐私、搜索与通话待后续在自有桥迁移。
 
 ## 4.0.0 · 自有 Rust 协议桥核心
 

@@ -100,6 +100,10 @@ class ChatDeskBridgeManager private constructor(context: Context) {
             is ChatDeskBridgeEvent.State -> if (event.ownJid.isNotBlank() && cache.ownJid != event.ownJid) {
                 cache = cache.copy(ownJid = event.ownJid); save()
             }
+            is ChatDeskBridgeEvent.Receipt -> {
+                val next = ChatDeskBridgeCacheOps.applyReceipt(cache, event.chatJid, event.ids, event.status)
+                if (next != cache) { cache = next; save() }
+            }
             is ChatDeskBridgeEvent.Failure -> toast(event.message)
             else -> Unit
         }

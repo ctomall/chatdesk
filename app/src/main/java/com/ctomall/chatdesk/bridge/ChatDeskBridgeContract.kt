@@ -32,6 +32,7 @@ sealed interface ChatDeskBridgeEvent {
     data class PairCode(val code: String, val timeoutSec: Long) : ChatDeskBridgeEvent
     data class MessageReceived(val message: ChatDeskIncomingMessage) : ChatDeskBridgeEvent
     data class MessageSent(val id: String, val chatJid: String) : ChatDeskBridgeEvent
+    data class Receipt(val ids: List<String>, val status: String, val chatJid: String, val timestamp: Long) : ChatDeskBridgeEvent
     data class Failure(val message: String) : ChatDeskBridgeEvent
 }
 
@@ -63,6 +64,10 @@ object ChatDeskEventEnvelope {
                 )
             )
             "message.sent" -> ChatDeskBridgeEvent.MessageSent(p.optString("id"), p.optString("chatJid"))
+            "message.receipt" -> {
+                val ids = p.optJSONArray("ids")?.let { arr -> (0 until arr.length()).map { arr.optString(it) }.filter { it.isNotBlank() } }.orEmpty()
+                ChatDeskBridgeEvent.Receipt(ids, p.optString("status").uppercase(), p.optString("chatJid"), p.optLong("timestamp", 0L))
+            }
             "bridge.error" -> ChatDeskBridgeEvent.Failure(p.optString("message", "协议桥错误"))
             else -> ChatDeskBridgeEvent.Failure("未知事件：$type")
         }
@@ -84,6 +89,7 @@ object ChatDeskEventEnvelope {
         is ChatDeskBridgeEvent.PairCode -> current.copy(pairCode = event.code, lastEventType = "pairing.code")
         is ChatDeskBridgeEvent.MessageReceived -> current.copy(lastEventType = "message.received")
         is ChatDeskBridgeEvent.MessageSent -> current.copy(lastEventType = "message.sent")
+        is ChatDeskBridgeEvent.Receipt -> current.copy(lastEventType = "message.receipt")
         is ChatDeskBridgeEvent.Failure -> current.copy(phase = "error", message = event.message, connected = false, lastEventType = "bridge.error")
     }
 }

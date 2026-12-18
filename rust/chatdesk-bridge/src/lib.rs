@@ -16,6 +16,7 @@ use serde_json::{Value, json};
 use tokio::runtime::Runtime;
 use whatsapp_rust::pair_code::PairCodeOptions;
 use whatsapp_rust::prelude::*;
+use whatsapp_rust::types::events::{Event, EventKind};
 
 const EVENT_SCHEMA: u32 = 1;
 const CALLBACK_CLASS: &str = "com/ctomall/chatdesk/bridge/BridgeEventListener";
@@ -109,6 +110,35 @@ async fn build_and_spawn(pair_phone: Option<String>) -> Result<(), String> {
             CONNECTED.store(false, Ordering::SeqCst);
             LOGGED_IN.store(false, Ordering::SeqCst);
             emit_state("logged_out", "logged out from phone");
+        })
+        .on_event_for(&[EventKind::Receipt, EventKind::Disconnected], |event, _client| async move {
+            match &*event {
+                Event::Receipt(receipt) => {
+                    let status = match receipt.r#type {
+                        whatsapp_rust::types::presence::ReceiptType::Delivered => "DELIVERED",
+                        whatsapp_rust::types::presence::ReceiptType::Read => "READ",
+                        whatsapp_rust::types::presence::ReceiptType::Played => "PLAYED",
+                        whatsapp_rust::types::presence::ReceiptType::Sender => "SENT",
+                        _ => return,
+                    };
+                    let ids: Vec<String> = receipt.message_ids.iter().map(|id| id.to_string()).collect();
+                    emit("message.receipt", json!({
+                        "ids": ids,
+                        "status": status,
+                        "chatJid": receipt.source.chat.to_string(),
+                        "senderJid": receipt.source.sender.to_string(),
+                        "timestamp": receipt.timestamp.as_millis(),
+                    }));
+                }
+                Event::Disconnected(disconnected) => {
+                    CONNECTED.store(false, Ordering::SeqCst);
+                    emit("bridge.state", json!({
+                        "state": "disconnected",
+                        "message": format!("transport disconnected: {:?}", disconnected.reason),
+                    }));
+                }
+                _ => {}
+            }
         })
         .on_message(|ctx| async move {
             let text = ctx.message.text_content().unwrap_or("").to_string();

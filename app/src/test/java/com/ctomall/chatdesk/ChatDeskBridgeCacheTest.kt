@@ -41,4 +41,20 @@ class ChatDeskBridgeCacheTest {
         assertEquals("offline", failed.failure)
         assertEquals("+123", ChatDeskBridgeCacheOps.shortBridgeJid("123@s.whatsapp.net"))
     }
+
+    @Test fun receiptsUpgradeOwnMessagesAndNeverDowngrade() {
+        var cache = ChatDeskBridgeCacheOps.appendPending(ChatDeskBridgeCache(), "123@s.whatsapp.net", "hello", "local-1", 1000L)
+        cache = ChatDeskBridgeCacheOps.mark(cache, "123@s.whatsapp.net", "local-1", "SENT", serverId = "srv-1")
+        cache = ChatDeskBridgeCacheOps.applyReceipt(cache, "123@s.whatsapp.net", listOf("srv-1"), "DELIVERED")
+        assertEquals("DELIVERED", cache.messages["123@s.whatsapp.net"]!!.single().status)
+        cache = ChatDeskBridgeCacheOps.applyReceipt(cache, "123@s.whatsapp.net", listOf("srv-1"), "READ")
+        assertEquals("READ", cache.messages["123@s.whatsapp.net"]!!.single().status)
+        cache = ChatDeskBridgeCacheOps.applyReceipt(cache, "123@s.whatsapp.net", listOf("srv-1"), "DELIVERED")
+        assertEquals("READ", cache.messages["123@s.whatsapp.net"]!!.single().status)
+        cache = ChatDeskBridgeCacheOps.applyReceipt(cache, "123@s.whatsapp.net", listOf("unknown"), "READ")
+        assertEquals("READ", cache.messages["123@s.whatsapp.net"]!!.single().status)
+        val incoming = ChatDeskBridgeCacheOps.ingest(cache, incoming("peer-1", "123@s.whatsapp.net", "来自对方", 2000L))
+        val afterReceipt = ChatDeskBridgeCacheOps.applyReceipt(incoming, "123@s.whatsapp.net", listOf("peer-1"), "READ")
+        assertEquals("RECEIVED", afterReceipt.messages["123@s.whatsapp.net"]!!.first { it.id == "peer-1" }.status)
+    }
 }
