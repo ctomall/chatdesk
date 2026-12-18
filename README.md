@@ -18,6 +18,10 @@
 | --- | --- | --- |
 | ![更新](docs/screenshots/04-updates.png) | ![工具](docs/screenshots/05-tools.png) | ![设置深色](docs/screenshots/08-settings-dark.png) |
 
+| 在线更新（真实 latest） | 主题设置 | 关于 |
+| --- | --- | --- |
+| ![在线更新](docs/screenshots/11-update-up-to-date.png) | ![主题设置](docs/screenshots/09-theme-settings.png) | ![关于](docs/screenshots/10-about.png) |
+
 ## 已还原的功能
 
 - **聊天**：会话列表、搜索、归档入口、未读数、新建会话面板、会话详情、文本发送与送达/已读状态、表情、快速回复、附件面板、示例图片/位置、风险消息与验证说明、举报/拉黑、联系人资料与聊天设置。
