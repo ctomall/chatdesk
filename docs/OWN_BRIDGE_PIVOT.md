@@ -136,3 +136,4 @@
 - 新库：x86_64 23,413,552 bytes SHA-256 `c5dc2358aacb9ef9acc1310b197ca342e643779d20c6e8179d5d349a53bb80fa`；arm64-v8a 20,022,560 bytes SHA-256 `913bb34b4b4476a165a68e62231671a3246dd371fe5c1385bcaded5ab3acb79c`；新增 `nativeDownloadImage`（共 15 个自有 JNI 导出）。
 - 前端：契约新增 `MediaDownloaded` 与解析；缓存 `applyMediaDownloaded` 为图片行附加 `mediaPath`；Manager `downloadImage` 生成 `chatdesk_media/img_<hash>_<ts>.jpg` 调用原生、成功后保存缓存、失败删临时文件并 Toast；气泡在未下载图片上提示“点按可下载图片”，操作对话框增加“下载图片”；下载成功后已有 `BitmapFactory` 本地预览直接显示。
 - 测试：新增 `media.downloaded` 解析与下载路径附加/未知消息忽略测试，全套 19 项通过。只支持入站本会话图片；历史图片（未缓存原消息）及其他媒体待后续。
+- **v4.9.0 正式发布**：Actions run `50315196789` 成功；官方 APK 54,915,262 bytes，SHA-256 `1773dc1580dbc33ea9b95c949ad7988e68216773080b2c59cf68b7e5414a77bc`（本地构建 `724f1c02…`）；v2/v3 签名、zipalign 通过；官方 APK lib 仅含新版自有 `libchatdesk_bridge.so`（arm64 20,022,560 / x86_64 23,413,552），`wupp|whatsbridge` 命名条目 0；v4.8.0 免 API 更新器实测发现 v4.9.0。

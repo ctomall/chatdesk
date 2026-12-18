@@ -4,7 +4,7 @@
 
 [GitHub Releases](https://github.com/ctomall/chatdesk/releases/latest) · [v4.9.0 更新说明](release-notes/v4.9.0.md) · [自有桥改造说明](docs/OWN_BRIDGE_PIVOT.md)
 
-Android 8.0 及以上 · 包名 `com.ctomall.chatdesk` · versionCode `4009000`。v4.8.0 已发布（恢复主聊天列表原样式，官方 APK 54,198,718 bytes，SHA-256 `a76c39eedc83ead549a46984844a54ce315dd4970f0c915c719fd65e3dd8bd2a`，Actions run `50313497335`）。**v4.9.0 新增入站图片下载与预览：** Rust 暂存图片原始消息并通过 `DownloadParams::encrypted` + `client.download` 保存到应用目录，发出 `media.downloaded`；前端图片气泡“点按可下载图片”→“下载图片”按钮→成功后本地解码预览。纯自有库，无 Wupp 条目。
+Android 8.0 及以上 · 包名 `com.ctomall.chatdesk` · versionCode `4009000`。**v4.9.0 已发布（入站图片下载与预览）：** 官方 APK 54,915,262 bytes，SHA-256 `1773dc1580dbc33ea9b95c949ad7988e68216773080b2c59cf68b7e5414a77bc`；Actions run `50315196789` 成功；v4.8.0 免 API 更新器实测发现 v4.9.0。Rust 暂存图片原始消息并通过 `DownloadParams::encrypted` + `client.download` 保存到应用目录，发出 `media.downloaded`；前端图片气泡“点按可下载图片”→“下载图片”按钮→成功后本地解码预览。纯自有库，无 Wupp 条目。
 
 ## 4.9.0 · 入站图片下载与气泡预览
 
