@@ -454,7 +454,9 @@ fun ChatDeskBridgeStyledChatDetailScreen(store: ChatDeskStore, chatJid: String) 
     val name = manager.threadName(chatJid)
     val avatarColors = listOf("coral", "sage", "sky", "pink", "violet", "gold")
     val avatar = avatarColors[(chatJid.hashCode() and Int.MAX_VALUE) % avatarColors.size]
-    var draft by rememberSaveable(chatJid) { mutableStateOf("") }
+    var draft by rememberSaveable(chatJid) {
+        mutableStateOf(manager.cache.drafts[ChatDeskBridgeCacheOps.canonical(manager.cache, chatJid)].orEmpty())
+    }
     var actionTargetId by remember { mutableStateOf<String?>(null) }
     var editTargetId by remember { mutableStateOf<String?>(null) }
     var editText by remember { mutableStateOf("") }
@@ -466,6 +468,7 @@ fun ChatDeskBridgeStyledChatDetailScreen(store: ChatDeskStore, chatJid: String) 
     var pollMultiple by remember { mutableStateOf(false) }
     var recording by remember { mutableStateOf<VoiceRecording?>(null) }
     val activeRecording by rememberUpdatedState(recording)
+    val latestDraft by rememberUpdatedState(draft)
     DisposableEffect(Unit) {
         onDispose {
             activeRecording?.let { runCatching { it.recorder.stop() }; runCatching { it.recorder.release() }; runCatching { it.file.delete() } }
@@ -473,7 +476,7 @@ fun ChatDeskBridgeStyledChatDetailScreen(store: ChatDeskStore, chatJid: String) 
     }
     DisposableEffect(chatJid) {
         manager.setActiveChat(chatJid)
-        onDispose { manager.clearActiveChat(chatJid) }
+        onDispose { manager.saveDraft(chatJid, latestDraft); manager.clearActiveChat(chatJid) }
     }
     val actionTarget = actionTargetId?.let { id -> lines.firstOrNull { it.id == id } }
     val editTarget = editTargetId?.let { id -> lines.firstOrNull { it.id == id } }

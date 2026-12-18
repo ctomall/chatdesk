@@ -1,10 +1,17 @@
-# ChatDesk 4.29.0 · 自有 Rust 协议桥：语音已播放回执（不改原型视觉）
+# ChatDesk 4.30.0 · 自有 Rust 协议桥：真实聊天草稿本地保留（不改原型视觉）
 
 > v4.0.0 是方向纠正后的第一个 ChatDesk 自有协议桥版本：使用 ChatDesk 自己的 Rust crate（基于 MIT `whatsapp-rust`）、自有 JNI 与自有事件信封，移除 Wupp 预编译库、JNI 包、Wupp 前端文件与资产。当前自有桥范围：连接、二维码/配对码与文本收发；更多能力在后续版本逐项迁移。详见 [自有 Rust 桥改造说明](docs/OWN_BRIDGE_PIVOT.md)。
 
-[GitHub Releases](https://github.com/ctomall/chatdesk/releases/latest) · [v4.29.0 更新说明](release-notes/v4.29.0.md) · [自有桥改造说明](docs/OWN_BRIDGE_PIVOT.md)
+[GitHub Releases](https://github.com/ctomall/chatdesk/releases/latest) · [v4.30.0 更新说明](release-notes/v4.30.0.md) · [自有桥改造说明](docs/OWN_BRIDGE_PIVOT.md)
 
-Android 8.0 及以上 · 包名 `com.ctomall.chatdesk` · versionCode `4029000`。**v4.29.0 已发布（语音已播放回执，不改原型视觉）：** 官方 APK 55,547,470 bytes，SHA-256 `006da6dd39350e7e11a897f3c812ce54bd2a311a9c3bee94ece27124142e7a13`；Actions run `50352742170` 成功；v4.28.0 免 API 更新器实测发现 v4.29.0。Rust 新 JNI `nativeMarkPlayed(chatJid,messageId,senderJid)` 调 `client.mark_as_played(&chat,sender_opt,&[id])`，成功发 `message.played_sent`，共28个自有 JNI；前端 `ChatDeskLine.playedSent`、`playedReceiptTarget`/`markPlayedSent`、Manager `markPlayed`；本地 MediaPlayer 完整播放收到的语音到结束后触发，已发送则幂等，自发/图片/本地/缺失/群缺 sender 不触发；失败 Toast 不置位。纯自有库，无 Wupp 条目。
+Android 8.0 及以上 · 包名 `com.ctomall.chatdesk` · versionCode `4030000`。v4.29.0 已发布（语音已播放回执，官方 APK 55,547,470 bytes，SHA-256 `006da6dd39350e7e11a897f3c812ce54bd2a311a9c3bee94ece27124142e7a13`，Actions run `50352742170`）。**v4.30.0 新增真实聊天草稿本地保留（不改原型视觉）：** `ChatDeskBridgeCache.drafts` 持久化；`setDraft` canonical（LID/PN 共键）、空白清除、4000 字上限、同值幂等；Manager `saveDraft`；聊天页从 `cache.drafts` 初始化输入框，`DisposableEffect` 离开时保存最新输入；发送后输入清空→离开清除草稿；仅文字草稿。Rust 未改（28 JNI）。纯自有库，无 Wupp 条目。
+
+## 4.30.0 · 真实聊天草稿本地保留（不改原型视觉）
+
+- 缓存：`ChatDeskBridgeCache.drafts: Map<String,String>`；`setDraft` canonical key、空白删除、take(4000)、同值返回原 cache、其它会话不受影响。
+- Manager：`saveDraft(chatJid,text)` → setDraft 变化才 save。
+- 聊天页：draft 初始值取 canonical 对应草稿；`latestDraft by rememberUpdatedState(draft)`；`DisposableEffect(chatJid)` onDispose 调 `saveDraft(chatJid,latestDraft)` + clearActiveChat；发送后 draft 清空，离开时清除。
+- 全套 41 项 JVM/Robolectric 测试通过（新增草稿保存/独立/幂等/canonical/空白清除/清除不影响其它/4000上限测试）。限制：仅在离开聊天页时落盘（进程仍在聊天页被杀可能丢最后输入）；只保存文字；无草稿列表/同步；Rust 未改。
 
 ## 4.29.0 · 语音已播放回执（不改原型视觉）
 

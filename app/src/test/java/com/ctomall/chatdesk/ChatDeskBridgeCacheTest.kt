@@ -714,4 +714,33 @@ class ChatDeskBridgeCacheTest {
         val retried = ChatDeskBridgeCacheOps.markRetrying(cache, dm, "local-audio-1")
         assertFalse(retried.messages[dm]!!.first { it.id == "local-audio-1" }.playedSent)
     }
+
+    @Test fun draftsAreStoredPerCanonicalChatPreservedIndependentlyAndCleared() {
+        var cache = ChatDeskBridgeCacheOps.setDraft(ChatDeskBridgeCache(), "123@s.whatsapp.net", "还没写完的草稿")
+        assertEquals("还没写完的草稿", cache.drafts["123@s.whatsapp.net"])
+        assertEquals(cache, ChatDeskBridgeCacheOps.setDraft(cache, "123@s.whatsapp.net", "还没写完的草稿"))
+        cache = ChatDeskBridgeCacheOps.setDraft(cache, "456@s.whatsapp.net", "另一个会话")
+        assertEquals(2, cache.drafts.size)
+        // Updating one chat draft does not affect another.
+        cache = ChatDeskBridgeCacheOps.setDraft(cache, "123@s.whatsapp.net", "更新后的草稿")
+        assertEquals("更新后的草稿", cache.drafts["123@s.whatsapp.net"])
+        assertEquals("另一个会话", cache.drafts["456@s.whatsapp.net"])
+        // LID and PN drafts share the canonical chat key after an alias is known.
+        val pn = "8613800000005@s.whatsapp.net"
+        val lid = "70760223740150@lid"
+        cache = ChatDeskBridgeCacheOps.applyIdentityMappings(cache, listOf(ChatDeskBridgeEvent.JidAlias(pn, lid)))
+        cache = ChatDeskBridgeCacheOps.setDraft(cache, lid, "通过 LID 保存")
+        assertEquals("通过 LID 保存", cache.drafts[pn])
+        assertFalse(cache.drafts.containsKey(lid))
+        assertEquals("通过 LID 保存", ChatDeskBridgeCacheOps.setDraft(cache, pn, "通过 LID 保存").drafts[pn])
+        // Whitespace-only clears the draft; existing cache is returned when already empty; long text is capped.
+        cache = ChatDeskBridgeCacheOps.setDraft(cache, pn, "   ")
+        assertFalse(cache.drafts.containsKey(pn) || cache.drafts.containsKey(lid))
+        assertEquals("另一个会话", cache.drafts["456@s.whatsapp.net"])
+        val cleared = ChatDeskBridgeCacheOps.setDraft(cache, "456@s.whatsapp.net", "")
+        assertEquals(setOf("123@s.whatsapp.net"), cleared.drafts.keys)
+        assertEquals(cleared, ChatDeskBridgeCacheOps.setDraft(cleared, "456@s.whatsapp.net", ""))
+        val long = ChatDeskBridgeCacheOps.setDraft(ChatDeskBridgeCache(), "789@s.whatsapp.net", "x".repeat(5000))
+        assertEquals(4000, long.drafts["789@s.whatsapp.net"]!!.length)
+    }
 }

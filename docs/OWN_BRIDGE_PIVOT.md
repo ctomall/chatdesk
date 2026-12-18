@@ -281,3 +281,9 @@
 - 前端：`ChatDeskLine.playedSent`；`playedReceiptTarget(cache,chatJid,id)`（canonical；排除空/local/缺失/fromMe/deleted/playedSent/msgType!=AUDIO；群聊要求 sender，私聊 sender=""）；`markPlayedSent`（updateLine 幂等设 true）；Manager `markPlayed` 连接时取 target，异步 Native.markPlayed，成功 markPlayedSent+save，失败 Toast；`VisualAudioContent(...,onPlayed)` OnCompletionListener 完整结束调用 onPlayed，VisualBridgeBubble 增 onAudioPlayed，screen 传 manager.markPlayed(chatJid,it)。
 - 测试：cache 新增 played 资格/群 sender/幂等/排除自发local缺失图片/重试不影响 playedSent，全套 40 项通过。限制：仅 App 内完整播放对方语音；视频不外发 played；超时重播可能重发；真机待验证。
 - **v4.29.0 正式发布**：Actions run `50352742170` attempt 1 成功；官方 APK 55,547,470 bytes，SHA-256 `006da6dd39350e7e11a897f3c812ce54bd2a311a9c3bee94ece27124142e7a13`（本地构建 `f844ad50…`）；v2/v3 签名、zipalign 通过；官方 APK lib 仅含新版自有 `libchatdesk_bridge.so`（arm64 20,265,760 / x86_64 23,717,936），`wupp|whatsbridge` 命名条目 0；v4.28.0 免 API 更新器实测发现 v4.29.0。
+
+## Round 44：真实聊天草稿本地保留（v4.30.0，不改原型视觉）
+
+- 缓存 `ChatDeskBridgeCache.drafts`（默认 emptyMap）；`setDraft(cache,chatJid,text)`：canonical key；existing；value=text.take(4000)；同值返回原 cache；value.isBlank() 且 existing 非空→remove；空白且本来为空→原 cache；不同会话独立。
+- Manager `saveDraft`；VisualChat draft `rememberSaveable(chatJid)` 初始取 `manager.cache.drafts[canonical]`；`latestDraft by rememberUpdatedState(draft)`；现有 `DisposableEffect(chatJid)` onDispose 增加 `manager.saveDraft(chatJid,latestDraft)`；发送文字/选择图片文件后 draft 清空，离开即清除草稿；其余模态不影响文字草稿。
+- 测试：cache 新增 1 项草稿分会话保存/更新/同值幂等/LID-PN canonical 共享/空白清除/清除不影响其它会话/4000 上限，全套 41 项通过。限制：仅离开聊天页时落盘（进程在聊天页被杀可能丢最后输入）；只存文字；无草稿列表/搜索/同步；Rust 未改（28 JNI）。

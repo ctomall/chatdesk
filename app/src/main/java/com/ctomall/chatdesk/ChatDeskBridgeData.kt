@@ -54,7 +54,8 @@ data class ChatDeskBridgeCache(
     val threads: List<ChatDeskThread> = emptyList(),
     val messages: Map<String, List<ChatDeskLine>> = emptyMap(),
     val contactNames: Map<String, String> = emptyMap(),
-    val jidAliases: Map<String, String> = emptyMap()
+    val jidAliases: Map<String, String> = emptyMap(),
+    val drafts: Map<String, String> = emptyMap()
 )
 
 /** Pure transformations for the ChatDesk-owned bridge UI cache. */
@@ -420,6 +421,18 @@ object ChatDeskBridgeCacheOps {
         val line = cache.messages[key]?.firstOrNull { it.id == id } ?: return cache
         if (!line.fromMe || line.deleted || line.status.uppercase() != "FAILED") return cache
         return updateLine(cache, key, id) { it.copy(status = "SENDING", failure = "") }
+    }
+
+    fun setDraft(cache: ChatDeskBridgeCache, chatJid: String, text: String): ChatDeskBridgeCache {
+        val key = canonical(cache, chatJid)
+        if (key.isBlank()) return cache
+        val existing = cache.drafts[key].orEmpty()
+        val value = text.take(4000)
+        if (value == existing) return cache
+        if (value.isBlank() && existing.isEmpty()) return cache
+        val next = cache.drafts.toMutableMap()
+        if (value.isBlank()) next.remove(key) else next[key] = value
+        return cache.copy(drafts = next)
     }
 
     fun isFallbackName(name: String): Boolean {

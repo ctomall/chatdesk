@@ -92,6 +92,11 @@ class ChatDeskBridgeManager private constructor(context: Context) {
         if (activeChatJid == chatJid) activeChatJid = null
     }
 
+    fun saveDraft(chatJid: String, text: String) {
+        val next = ChatDeskBridgeCacheOps.setDraft(cache, chatJid, text)
+        if (next != cache) { cache = next; save() }
+    }
+
     private fun sendReadReceipts(chatJid: String, ids: List<String>) {
         if (state.phase != "connected" || !initialized) return
         if (chatJid.endsWith("@g.us")) {
