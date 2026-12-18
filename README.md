@@ -92,10 +92,10 @@ node tools/make-release.mjs
 
 ## 验证与已知限制
 
-- `./gradlew :app:testDebugUnitTest`：包含版本号映射/示例数据单测，以及 Robolectric 下的 Compose 渲染、页面切换、发送消息、菜单/对话框/各种底部面板测试。
+- `./gradlew :app:testDebugUnitTest`：包含版本号映射/示例数据单测，以及 Robolectric 下的 Compose 渲染、页面切换、发送消息、搜索输入、开关切换、菜单/对话框/各种底部面板测试。
 - Robolectric 渲染截图位于 `app/build/native-screenshots/`；仓库 `docs/screenshots/` 中的图取自这套渲染，只用于界面验证，不代表真机运行记录。
 - 本环境没有 Android 模拟器或已连接真机：系统安装器、安装未知应用设置页、真实完成覆盖安装/重启这些真机步骤仍需手动验证。
-- 更新下载/校验的完整流程将在发布 v2.0.0 后以正式签名包验证；在此之前所有业务数据都是本地演示。
+- 更新器已实测读取真实 latest 并判定版本；下载进度、校验阶段与系统安装器确认覆盖安装仍需真机验证。
 - 没有接入真实 WhatsApp、通话、推送、AI、账号或云同步；本应用不声称与 WhatsApp 有关联或得到其背书。
 
 ## 许可
