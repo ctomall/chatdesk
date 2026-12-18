@@ -123,3 +123,4 @@
 - `WuppMessage` 增加 `pollOptions`/`pollSelectable`/`pollVotes`；`reduceWuppData` 解析 `MESSAGE_UPSERT` 投票字段、`POLL_OPTIONS` 与 `POLL_VOTE`（按 voter 覆盖，空选项撤回）；投票预览显示“📊 问题”。
 - `WuppBridgeManager.sendPoll/votePoll` 调用 `nativeSendPoll`/`nativeVotePoll`；真实会话顶栏有“发起投票”按钮与问题/选项/多选对话框；投票气泡显示选项、票数、占比、参与人数并可点击投票（单选立即提交/再点撤回，多选勾选提交）。
 - 测试新增 poll options/votes/local poll；全套 15 项通过。真实账号发送/投票需用户手机联网验证。
+- **v2.5.0 正式发布**：Actions run `50280824135` 成功；官方 APK 58,955,183 bytes，SHA-256 `6db895f1eafa191d2ea138a6c274894f1a868053da194de6c602e9098e5de566`，签名与旧版一致；v2.4.0 更新器实测发现 v2.5.0。
