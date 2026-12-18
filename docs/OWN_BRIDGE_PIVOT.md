@@ -114,3 +114,4 @@
 - 新库：x86_64 23,024,688 bytes SHA-256 `f87bcf3ddbaec600ff02d809ad8d72ae6418e47881952d0f9c2d201c2a47f476`；arm64-v8a 19,697,440 bytes SHA-256 `8c7b9325d201b2e222a16700032f89aa8851f3b0bbf0a3438f581dcc406e73bf`；各新增 `nativeSendImage`（共 14 个自有 JNI 导出）。
 - 前端 `ChatDeskNativeBridge.sendImage`；`ChatDeskLine` 新增 msgType/mediaPath；`appendPendingImage` 生成带本地路径的 PENDING 图片气泡；`ChatDeskBridgeManager.sendImage` 成功后保留本地图片并 mark SENT/FAILED；`ChatDeskBridgeScreens` 图片按钮、OpenDocument image/*、`cache/chatdesk_out` 复制、caption、Bitmap 预览气泡、失败保留预览。
 - 测试：缓存新增待发图片预览/成功后保留路径/失败状态测试，全套 17 项通过。本轮不含入站图片下载，视频/语音/文件发送仍待。
+- **v4.6.0 正式发布**：Actions run `50309938348` 成功；官方 APK 54,198,718 bytes，SHA-256 `29ead873a446cd4d0f20ce8a4a9883f7cdf7ea53bc74ea1aeec0c681c983f258`（本地构建 `a9ada3f5…`）；v2/v3 签名、zipalign 通过；官方 APK lib 仅含新版自有 `libchatdesk_bridge.so`（arm64 19,697,440 / x86_64 23,024,688），`wupp|whatsbridge` 命名条目 0；v4.5.0 官方更新器实测发现 v4.6.0。

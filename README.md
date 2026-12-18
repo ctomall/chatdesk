@@ -4,7 +4,7 @@
 
 [GitHub Releases](https://github.com/ctomall/chatdesk/releases/latest) · [v4.6.0 更新说明](release-notes/v4.6.0.md) · [自有桥改造说明](docs/OWN_BRIDGE_PIVOT.md)
 
-Android 8.0 及以上 · 包名 `com.ctomall.chatdesk` · versionCode `4006000`。v4.5.0 已发布（自有桥历史同步，官方 APK 53,848,254 bytes，SHA-256 `cd6e0987f4e566b5f4e9327a820774360bbb526c44afdb4506896e576291317d`，Actions run `50308421391`）。**v4.6.0 新增真实图片发送：** Rust 用 `client.upload` 上传图片并 `media::image_message` 发送；前端图片选择器、本地预览、caption、PENDING→SENT/FAILED 状态。仍只含纯自有 `libchatdesk_bridge.so`，APK 无 Wupp `.so`/包名/资产。
+Android 8.0 及以上 · 包名 `com.ctomall.chatdesk` · versionCode `4006000`。**v4.6.0 已发布（自有桥真实图片发送）：** 官方 APK 54,198,718 bytes，SHA-256 `29ead873a446cd4d0f20ce8a4a9883f7cdf7ea53bc74ea1aeec0c681c983f258`；Actions run `50309938348` 成功；v4.5.0 官方更新器实测发现 v4.6.0。Rust 用 `client.upload` 上传图片并 `media::image_message` 发送；前端图片选择器、本地预览、caption、PENDING→SENT/FAILED 状态。仍只含纯自有 `libchatdesk_bridge.so`，APK 无 Wupp `.so`/包名/资产。
 
 ## 4.6.0 · 自有桥真实图片发送
 
