@@ -1,0 +1,89 @@
+package com.ctomall.chatdesk.bridge
+
+import org.json.JSONObject
+
+/** Immutable UI-facing state derived only from ChatDesk's own bridge event envelope. */
+data class ChatDeskBridgeSnapshot(
+    val phase: String = "idle",
+    val message: String = "",
+    val qrCode: String? = null,
+    val pairCode: String? = null,
+    val ownJid: String = "",
+    val connected: Boolean = false,
+    val loggedIn: Boolean = false,
+    val lastEventType: String = ""
+)
+
+data class ChatDeskIncomingMessage(
+    val id: String,
+    val chatJid: String,
+    val senderJid: String,
+    val senderName: String,
+    val fromMe: Boolean,
+    val timestamp: Long,
+    val text: String,
+    val msgType: String,
+    val ownJid: String
+)
+
+sealed interface ChatDeskBridgeEvent {
+    data class State(val phase: String, val message: String, val ownJid: String) : ChatDeskBridgeEvent
+    data class Qr(val code: String, val timeoutSec: Long) : ChatDeskBridgeEvent
+    data class PairCode(val code: String, val timeoutSec: Long) : ChatDeskBridgeEvent
+    data class MessageReceived(val message: ChatDeskIncomingMessage) : ChatDeskBridgeEvent
+    data class MessageSent(val id: String, val chatJid: String) : ChatDeskBridgeEvent
+    data class Failure(val message: String) : ChatDeskBridgeEvent
+}
+
+/**
+ * Parses ChatDesk's own envelope: {"schema":1,"type":"...","payload":{...}}.
+ * The package/type names are ChatDesk-owned and intentionally unrelated to Wupp.
+ */
+object ChatDeskEventEnvelope {
+    const val SCHEMA = 1
+
+    fun parse(eventType: String, envelopeJson: String): ChatDeskBridgeEvent {
+        val root = JSONObject(envelopeJson)
+        require(root.optInt("schema", 0) == SCHEMA) { "不支持的 ChatDesk 事件 schema" }
+        val type = root.optString("type")
+        require(type == eventType) { "事件 type 与回调参数不一致：$type / $eventType" }
+        val p = root.optJSONObject("payload") ?: JSONObject()
+        return when (type) {
+            "bridge.state" -> ChatDeskBridgeEvent.State(
+                p.optString("state", "idle"), p.optString("message"), p.optString("ownJid")
+            )
+            "pairing.qr" -> ChatDeskBridgeEvent.Qr(p.optString("code"), p.optLong("timeoutSec", 0L))
+            "pairing.code" -> ChatDeskBridgeEvent.PairCode(p.optString("code"), p.optLong("timeoutSec", 0L))
+            "message.received" -> ChatDeskBridgeEvent.MessageReceived(
+                ChatDeskIncomingMessage(
+                    id = p.optString("id"), chatJid = p.optString("chatJid"), senderJid = p.optString("senderJid"),
+                    senderName = p.optString("senderName"), fromMe = p.optBoolean("fromMe", false),
+                    timestamp = p.optLong("timestamp", 0L), text = p.optString("text"),
+                    msgType = p.optString("msgType", "TEXT").ifBlank { "TEXT" }, ownJid = p.optString("ownJid")
+                )
+            )
+            "message.sent" -> ChatDeskBridgeEvent.MessageSent(p.optString("id"), p.optString("chatJid"))
+            "bridge.error" -> ChatDeskBridgeEvent.Failure(p.optString("message", "协议桥错误"))
+            else -> ChatDeskBridgeEvent.Failure("未知事件：$type")
+        }
+    }
+
+    fun reduce(current: ChatDeskBridgeSnapshot, eventType: String, envelopeJson: String): ChatDeskBridgeSnapshot =
+        reduce(current, parse(eventType, envelopeJson))
+
+    fun reduce(current: ChatDeskBridgeSnapshot, event: ChatDeskBridgeEvent): ChatDeskBridgeSnapshot = when (event) {
+        is ChatDeskBridgeEvent.State -> current.copy(
+            phase = event.phase, message = event.message.ifBlank { current.message },
+            ownJid = event.ownJid.ifBlank { current.ownJid }, connected = event.phase == "connected",
+            loggedIn = if (event.phase == "connected") true else if (event.phase == "logged_out") false else current.loggedIn,
+            pairCode = if (event.phase == "connected") null else current.pairCode,
+            qrCode = if (event.phase == "connected" || event.phase == "disconnected") null else current.qrCode,
+            lastEventType = "bridge.state"
+        )
+        is ChatDeskBridgeEvent.Qr -> current.copy(qrCode = event.code, lastEventType = "pairing.qr")
+        is ChatDeskBridgeEvent.PairCode -> current.copy(pairCode = event.code, lastEventType = "pairing.code")
+        is ChatDeskBridgeEvent.MessageReceived -> current.copy(lastEventType = "message.received")
+        is ChatDeskBridgeEvent.MessageSent -> current.copy(lastEventType = "message.sent")
+        is ChatDeskBridgeEvent.Failure -> current.copy(phase = "error", message = event.message, connected = false, lastEventType = "bridge.error")
+    }
+}

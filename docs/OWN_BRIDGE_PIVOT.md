@@ -46,3 +46,14 @@
 1. 在 `chatdesk-native/rust/chatdesk-bridge` 创建自有 crate，先用 `whatsapp-rust` 的公开 `Bot`/`Client` API 实现最小连接状态机与自有 JNI 导出。
 2. 用本机 NDK 编译至少 x86_64（模拟器）与 arm64-v8a（真机）产物，检查导出符号与依赖。
 3. 前端替换 Wupp JNI 声明为自有 `ChatDeskBridge`，用自有事件信封重接连接页与文本收发；通过“APK 无 Wupp .so/包名”检查后再发布 v4.0.0。
+
+## 首轮落地进展（Round 13，尚未发布）
+
+- 新增自有 Rust crate：`rust/chatdesk-bridge`（包名 `chatdesk-bridge`，动态库 `libchatdesk_bridge.so`），仅依赖公开的 `whatsapp-rust`（MIT，`hanzalaramz/whatsapp-rust` rev `3aedaa…`）与 SQLite 存储、`tokio`、`jni`、`serde_json`；没有引用 Wupp 源码或二进制。
+- `src/lib.rs` 定义自有 JNI 包 `com.ctomall.chatdesk.bridge.ChatDeskNativeBridge` 与自有回调 `BridgeEventListener.onEvent(type, envelopeJson)`，实现首批入口：`nativeVersion`、`nativeInit`、`nativeConnect`、`nativeRequestPairCode`、`nativeDisconnect`、`nativeShutdown`、`nativeIsConnected`、`nativeIsLoggedIn`、`nativeOwnJid`、`nativeSendTextMessage`。事件信封为 `{"schema":1,"type":"...","payload":{...}}`。
+- 自有事件类型首批：`bridge.state`、`pairing.qr`、`pairing.code`、`message.received`、`message.sent`、`bridge.error`。
+- 新增 Android 侧自有契约：`app/src/main/java/com/ctomall/chatdesk/bridge/BridgeEventListener.kt`、`ChatDeskNativeBridge.kt`、`ChatDeskBridgeContract.kt`（纯 Kotlin 解析/不可变 reducer，不依赖 Wupp 类型）；尚**未**接入现有连接页/主管理类。
+- 构建脚本：`rust/chatdesk-bridge/build-android.ps1`（本机 NDK 29、Rust 1.100.0、MSYS2 MinGW 作为 Windows 宿主链接器；目标 `x86_64-linux-android`、`aarch64-linux-android`）。
+- 已验证：`cargo check --offline --target x86_64-linux-android` 通过；x86_64 release 动态库构建成功（22,224,688 bytes，SHA-256 `fd8f0a3c243441e705339cc74e99d987773405898f4e15b561a056305681f2f9`），`llvm-nm` 显示 10 个自有 JNI 符号，无 `Java_com_wa_bridge` 符号。Kotlin 契约解析/reducer 新增 3 项 Robolectric 测试通过。
+- arm64-v8a release 动态库也已构建成功（19,029,536 bytes，SHA-256 `3c599911580d1937b495b5c1f4d3e847efcf4be30e37232d2024883ac3302e0a`），`llvm-nm` 验证同一套 10 个 `Java_com_ctomall_chatdesk_bridge_ChatDeskNativeBridge_*` 导出符号、无 `Java_com_wa_bridge` 符号。两份产物暂存于本机 `rust/chatdesk-bridge/prebuilt/`（已 gitignore，尚未打进 APK）。
+- 下一步：把自有库装入新的非 Wupp 构建，重写连接与文本收发前端主链路并移除 Wupp `.so`/包名；再发布 v4.0.0。

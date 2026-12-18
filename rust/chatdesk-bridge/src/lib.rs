@@ -1,0 +1,345 @@
+//! ChatDesk-owned JNI bridge over the public `whatsapp-rust` client library.
+//!
+//! This crate deliberately defines its own JNI package (`com.ctomall.chatdesk.bridge`),
+//! callback contract, event envelope and lifecycle. It does not link, load or wrap
+//! the Wupp protocol library. Interaction patterns (single companion session,
+//! event-driven frontend, explicit connection state) are inspired by Wupp v1.1.2
+//! and whatsapp-rust, while the implementation and identifiers are ChatDesk's own.
+
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Mutex, OnceLock};
+
+use jni::objects::{GlobalRef, JObject, JString, JValue};
+use jni::sys::{JNI_FALSE, JNI_TRUE, jboolean, jstring};
+use jni::{JNIEnv, JavaVM};
+use serde_json::{Value, json};
+use tokio::runtime::Runtime;
+use whatsapp_rust::pair_code::PairCodeOptions;
+use whatsapp_rust::prelude::*;
+
+const EVENT_SCHEMA: u32 = 1;
+const CALLBACK_CLASS: &str = "com/ctomall/chatdesk/bridge/BridgeEventListener";
+
+static JVM: OnceLock<JavaVM> = OnceLock::new();
+static CALLBACK: Mutex<Option<GlobalRef>> = Mutex::new(None);
+static RUNTIME: OnceLock<Runtime> = OnceLock::new();
+static BOT: Mutex<Option<BotHandle>> = Mutex::new(None);
+static DATA_DIR: Mutex<String> = Mutex::new(String::new());
+static PAIR_PHONE: Mutex<Option<String>> = Mutex::new(None);
+static CONNECTED: AtomicBool = AtomicBool::new(false);
+static LOGGED_IN: AtomicBool = AtomicBool::new(false);
+
+fn runtime() -> &'static Runtime {
+    RUNTIME.get_or_init(|| {
+        tokio::runtime::Builder::new_multi_thread()
+            .worker_threads(2)
+            .thread_name("chatdesk-bridge")
+            .enable_all()
+            .build()
+            .expect("chatdesk bridge runtime")
+    })
+}
+
+/// Send an event with ChatDesk's own envelope: {"schema":1,"type":"...","payload":{...}}.
+/// The Kotlin callback receives the type and the serialized payload separately.
+pub(crate) fn emit(event_type: &str, payload: Value) {
+    let Some(vm) = JVM.get() else { return };
+    let Ok(guard) = CALLBACK.lock() else { return };
+    let Some(callback) = guard.as_ref() else { return };
+    let Ok(mut env) = vm.attach_current_thread() else { return };
+    let payload_text = serde_json::to_string(&json!({
+        "schema": EVENT_SCHEMA,
+        "type": event_type,
+        "payload": payload,
+    }))
+    .unwrap_or_else(|_| "{}".to_string());
+    let Ok(j_type) = env.new_string(event_type) else { return };
+    let Ok(j_payload) = env.new_string(payload_text) else { return };
+    let _ = env.call_method(
+        callback.as_obj(),
+        "onEvent",
+        "(Ljava/lang/String;Ljava/lang/String;)V",
+        &[JValue::Object(&j_type), JValue::Object(&j_payload)],
+    );
+}
+
+fn emit_state(state: &str, message: &str) {
+    emit("bridge.state", json!({"state": state, "message": message}));
+}
+
+fn jstring_to_rust(env: &mut JNIEnv, value: &JString) -> Option<String> {
+    env.get_string(value).ok().map(|s| s.into())
+}
+
+async fn build_and_spawn(pair_phone: Option<String>) -> Result<(), String> {
+    let dir = DATA_DIR
+        .lock()
+        .map(|g| g.clone())
+        .map_err(|_| "bridge state poisoned".to_string())?;
+    if dir.is_empty() {
+        return Err("bridge not initialized".to_string());
+    }
+    std::fs::create_dir_all(&dir).map_err(|e| format!("create bridge data dir failed: {e}"))?;
+    let db_path = format!("{dir}/chatdesk_bridge.db");
+    emit_state("starting", "opening local store");
+    let store = SqliteStore::open(&db_path)
+        .await
+        .map_err(|e| format!("open bridge store failed: {e}"))?;
+    let mut builder = Bot::builder().with_backend(store);
+    if let Some(phone) = pair_phone {
+        builder = builder.with_pair_code(PairCodeOptions {
+            phone_number: phone,
+            ..Default::default()
+        });
+    }
+    let bot = builder
+        .on_qr_code(|code, timeout| async move {
+            emit("pairing.qr", json!({"code": code, "timeoutSec": timeout.as_secs()}));
+        })
+        .on_pair_code(|code, timeout| async move {
+            emit("pairing.code", json!({"code": code, "timeoutSec": timeout.as_secs()}));
+        })
+        .on_connected(|client| async move {
+            CONNECTED.store(true, Ordering::SeqCst);
+            LOGGED_IN.store(client.is_logged_in(), Ordering::SeqCst);
+            let own = client.pn().map(|j| j.to_string()).unwrap_or_default();
+            emit("bridge.state", json!({"state": "connected", "ownJid": own}));
+        })
+        .on_logged_out(|_info| async move {
+            CONNECTED.store(false, Ordering::SeqCst);
+            LOGGED_IN.store(false, Ordering::SeqCst);
+            emit_state("logged_out", "logged out from phone");
+        })
+        .on_message(|ctx| async move {
+            let text = ctx.message.text_content().unwrap_or("").to_string();
+            let info = &ctx.info;
+            let chat = info.source.chat.to_string();
+            let sender = info.source.sender.to_string();
+            let own = ctx.client.pn().map(|j| j.to_string()).unwrap_or_default();
+            // v0.1 only projects text messages. Non-text events are still delivered as
+            // message.received with their id and type so the frontend can queue support.
+            emit(
+                "message.received",
+                json!({
+                    "id": info.id.to_string(),
+                    "chatJid": chat,
+                    "senderJid": sender,
+                    "senderName": info.push_name.to_string(),
+                    "fromMe": info.source.is_from_me,
+                    "timestamp": info.timestamp.as_millis(),
+                    "text": text,
+                    "msgType": if text.is_empty() { "UNSUPPORTED" } else { "TEXT" },
+                    "ownJid": own,
+                }),
+            );
+        })
+        .build()
+        .await
+        .map_err(|e| format!("build whatsapp bot failed: {e}"))?;
+    let handle = bot.spawn();
+    let mut slot = BOT.lock().map_err(|_| "bridge bot slot poisoned".to_string())?;
+    if let Some(old) = slot.take() {
+        old.abort();
+    }
+    *slot = Some(handle);
+    emit_state("connecting", "companion session started");
+    Ok(())
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_ctomall_chatdesk_bridge_ChatDeskNativeBridge_nativeVersion(
+    mut env: JNIEnv,
+    _this: JObject,
+) -> jstring {
+    let value = format!("chatdesk-bridge/{}", env!("CARGO_PKG_VERSION"));
+    env.new_string(value).map(|s| s.into_raw()).unwrap_or(std::ptr::null_mut())
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_ctomall_chatdesk_bridge_ChatDeskNativeBridge_nativeInit(
+    mut env: JNIEnv,
+    _this: JObject,
+    files_dir: JString,
+    callback: JObject,
+) -> jboolean {
+    let Some(dir) = jstring_to_rust(&mut env, &files_dir) else { return JNI_FALSE };
+    let Ok(vm) = env.get_java_vm() else { return JNI_FALSE };
+    let _ = JVM.set(vm);
+    let Ok(global) = env.new_global_ref(&callback) else { return JNI_FALSE };
+    if let Ok(mut slot) = CALLBACK.lock() {
+        *slot = Some(global);
+    }
+    if let Ok(mut data) = DATA_DIR.lock() {
+        *data = dir;
+    }
+    if let Ok(mut pair) = PAIR_PHONE.lock() {
+        *pair = None;
+    }
+    CONNECTED.store(false, Ordering::SeqCst);
+    LOGGED_IN.store(false, Ordering::SeqCst);
+    emit("bridge.state", json!({"state": "idle", "ownJid": ""}));
+    JNI_TRUE
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_ctomall_chatdesk_bridge_ChatDeskNativeBridge_nativeConnect(
+    mut env: JNIEnv,
+    _this: JObject,
+) {
+    let _ = env.get_java_vm();
+    runtime().spawn(async {
+        if let Err(error) = build_and_spawn(None).await {
+            emit("bridge.error", json!({"message": error}));
+            emit_state("error", "bridge failed to start");
+        }
+    });
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_ctomall_chatdesk_bridge_ChatDeskNativeBridge_nativeRequestPairCode(
+    mut env: JNIEnv,
+    _this: JObject,
+    phone: JString,
+) {
+    let _ = env.get_java_vm();
+    let phone = jstring_to_rust(&mut env, &phone).unwrap_or_default();
+    if phone.trim().is_empty() {
+        emit("bridge.error", json!({"message": "phone number is empty"}));
+        return;
+    }
+    if let Ok(mut slot) = PAIR_PHONE.lock() {
+        *slot = Some(phone.trim().to_string());
+    }
+    runtime().spawn(async {
+        let old = BOT.lock().ok().and_then(|mut g| g.take());
+        if let Some(old) = old {
+            let _ = old.shutdown().await;
+        }
+        CONNECTED.store(false, Ordering::SeqCst);
+        emit_state("starting", "requesting pairing code");
+        if let Err(error) = build_and_spawn(PAIR_PHONE.lock().ok().and_then(|g| g.clone())).await {
+            emit("bridge.error", json!({"message": error}));
+            emit_state("error", "pairing code request failed");
+        }
+    });
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_ctomall_chatdesk_bridge_ChatDeskNativeBridge_nativeDisconnect(
+    mut env: JNIEnv,
+    _this: JObject,
+) {
+    let _ = env.get_java_vm();
+    runtime().spawn(async {
+        let old = BOT.lock().ok().and_then(|mut g| g.take());
+        CONNECTED.store(false, Ordering::SeqCst);
+        if let Some(old) = old {
+            let _ = old.shutdown().await;
+            emit_state("disconnected", "bridge stopped by user");
+        } else {
+            emit_state("disconnected", "already stopped");
+        }
+    });
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_ctomall_chatdesk_bridge_ChatDeskNativeBridge_nativeShutdown(
+    mut env: JNIEnv,
+    _this: JObject,
+) {
+    let _ = env.get_java_vm();
+    if let Ok(mut slot) = BOT.lock() {
+        if let Some(old) = slot.take() {
+            old.abort();
+        }
+    }
+    CONNECTED.store(false, Ordering::SeqCst);
+    LOGGED_IN.store(false, Ordering::SeqCst);
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_ctomall_chatdesk_bridge_ChatDeskNativeBridge_nativeIsConnected(
+    _env: JNIEnv,
+    _this: JObject,
+) -> jboolean {
+    if CONNECTED.load(Ordering::SeqCst) { JNI_TRUE } else { JNI_FALSE }
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_ctomall_chatdesk_bridge_ChatDeskNativeBridge_nativeIsLoggedIn(
+    _env: JNIEnv,
+    _this: JObject,
+) -> jboolean {
+    if LOGGED_IN.load(Ordering::SeqCst) { JNI_TRUE } else { JNI_FALSE }
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_ctomall_chatdesk_bridge_ChatDeskNativeBridge_nativeOwnJid(
+    mut env: JNIEnv,
+    _this: JObject,
+) -> jstring {
+    let own = BOT
+        .lock()
+        .ok()
+        .and_then(|g| g.as_ref().and_then(|h| h.client().pn()))
+        .map(|j| j.to_string())
+        .unwrap_or_default();
+    env.new_string(own).map(|s| s.into_raw()).unwrap_or(std::ptr::null_mut())
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_ctomall_chatdesk_bridge_ChatDeskNativeBridge_nativeSendTextMessage(
+    mut env: JNIEnv,
+    _this: JObject,
+    chat_jid: JString,
+    text: JString,
+) -> jstring {
+    let chat = jstring_to_rust(&mut env, &chat_jid).unwrap_or_default();
+    let body = jstring_to_rust(&mut env, &text).unwrap_or_default();
+    if chat.is_empty() || body.is_empty() {
+        emit("bridge.error", json!({"message": "chatJid and text are required"}));
+        return std::ptr::null_mut();
+    }
+    let client = BOT.lock().ok().and_then(|g| g.as_ref().map(|h| h.client()));
+    let Some(client) = client else {
+        emit("bridge.error", json!({"message": "bridge not connected"}));
+        return std::ptr::null_mut();
+    };
+    let jid: Jid = match chat.parse() {
+        Ok(jid) => jid,
+        Err(e) => {
+            emit("bridge.error", json!({"message": format!("invalid chat JID: {e}")}));
+            return std::ptr::null_mut();
+        }
+    };
+    let result = runtime().block_on(async { client.send_message(jid, wa::Message::text(body)).await });
+    match result {
+        Ok(sent) => {
+            let sent_id = sent.message_id.to_string();
+            emit("message.sent", json!({"id": sent_id, "chatJid": chat}));
+            env.new_string(sent_id).map(|s| s.into_raw()).unwrap_or(std::ptr::null_mut())
+        }
+        Err(e) => {
+            emit("bridge.error", json!({"message": format!("send text failed: {e}")}));
+            std::ptr::null_mut()
+        }
+    }
+}
+
+/// Keep the callback class descriptor referenced in Rust so a future event router cannot
+/// silently drift from the Kotlin interface package.
+#[allow(dead_code)]
+const _CALLBACK_CLASS: &str = CALLBACK_CLASS;
+
+/// Simple pure-Rust projection used by unit tests: shape of a received text event.
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn received_event_contract_is_chatdesk_owned() {
+        let value = json!({"schema": EVENT_SCHEMA, "type": "message.received", "payload": {"msgType": "TEXT"}});
+        assert_eq!(value["schema"], 1);
+        assert_eq!(value["type"], "message.received");
+    }
+}

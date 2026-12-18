@@ -1,0 +1,61 @@
+package com.ctomall.chatdesk.bridge
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35])
+class ChatDeskBridgeContractTest {
+    private fun envelope(type: String, payload: String) = """{"schema":1,"type":"$type","payload":$payload}"""
+
+    @Test fun chatDeskEnvelopeParsesOwnBridgeEvents() {
+        val qr = ChatDeskEventEnvelope.parse("pairing.qr", envelope("pairing.qr", """{"code":"2@abc","timeoutSec":60}"""))
+        assertEquals(ChatDeskBridgeEvent.Qr("2@abc", 60L), qr)
+        val code = ChatDeskEventEnvelope.parse("pairing.code", envelope("pairing.code", """{"code":"ABCD1234","timeoutSec":120}"""))
+        assertEquals(ChatDeskBridgeEvent.PairCode("ABCD1234", 120L), code)
+        val msg = ChatDeskEventEnvelope.parse(
+            "message.received",
+            envelope("message.received", """{"id":"m1","chatJid":"123@s.whatsapp.net","senderJid":"123@s.whatsapp.net","senderName":"Alice","fromMe":false,"timestamp":1700000000000,"text":"你好","msgType":"TEXT","ownJid":"999@s.whatsapp.net"}""")
+        ) as ChatDeskBridgeEvent.MessageReceived
+        assertEquals("m1", msg.message.id)
+        assertEquals("你好", msg.message.text)
+        assertEquals("Alice", msg.message.senderName)
+        val sent = ChatDeskEventEnvelope.parse("message.sent", envelope("message.sent", """{"id":"s1","chatJid":"123@s.whatsapp.net"}"""))
+        assertEquals(ChatDeskBridgeEvent.MessageSent("s1", "123@s.whatsapp.net"), sent)
+        val failure = ChatDeskEventEnvelope.parse("bridge.error", envelope("bridge.error", """{"message":"offline"}"""))
+        assertEquals(ChatDeskBridgeEvent.Failure("offline"), failure)
+    }
+
+    @Test fun chatDeskEnvelopeRejectsWrongSchemaOrType() {
+        val badSchema = runCatching { ChatDeskEventEnvelope.parse("bridge.state", """{"schema":2,"type":"bridge.state","payload":{"state":"idle"}}""") }
+        assertTrue(badSchema.isFailure)
+        val mismatch = runCatching { ChatDeskEventEnvelope.parse("pairing.qr", envelope("bridge.state", """{"state":"idle"}""")) }
+        assertTrue(mismatch.isFailure)
+    }
+
+    @Test fun chatDeskReducerDrivesConnectionStateFromOwnEvents() {
+        var s = ChatDeskBridgeSnapshot()
+        s = ChatDeskEventEnvelope.reduce(s, "pairing.qr", envelope("pairing.qr", """{"code":"qr1","timeoutSec":60}"""))
+        assertEquals("qr1", s.qrCode)
+        s = ChatDeskEventEnvelope.reduce(s, "pairing.code", envelope("pairing.code", """{"code":"CODE1234","timeoutSec":120}"""))
+        assertEquals("CODE1234", s.pairCode)
+        s = ChatDeskEventEnvelope.reduce(s, "bridge.state", envelope("bridge.state", """{"state":"connected","ownJid":"999@s.whatsapp.net","message":"ready"}"""))
+        assertTrue(s.connected)
+        assertEquals("999@s.whatsapp.net", s.ownJid)
+        assertNull(s.qrCode)
+        assertNull(s.pairCode)
+        s = ChatDeskEventEnvelope.reduce(s, "bridge.error", envelope("bridge.error", """{"message":"network timeout"}"""))
+        assertEquals("error", s.phase)
+        assertEquals("network timeout", s.message)
+        assertFalse(s.connected)
+        s = ChatDeskEventEnvelope.reduce(s, "bridge.state", envelope("bridge.state", """{"state":"logged_out","message":"unlinked"}"""))
+        assertEquals("logged_out", s.phase)
+        assertFalse(s.loggedIn)
+    }
+}
