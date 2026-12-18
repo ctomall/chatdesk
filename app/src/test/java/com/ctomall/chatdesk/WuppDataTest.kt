@@ -282,4 +282,31 @@ class WuppDataTest {
         assertEquals("expired",repo.data.statuses["st3"]!!.mediaError)
         repo.reset()
     }
+
+    @Test fun chatPinMuteArchiveEventsAndLocalFlagsAreStored() {
+        var d = data("MESSAGE_UPSERT" to """{"id":"m1","chatJid":"123@s.whatsapp.net","senderName":"Alice","isFromMe":false,"timestamp":1700000000000,"body":"hello","msgType":"TEXT"}""")
+        d = reduceWuppData(d,"CHAT_META_UPDATE", """{"kind":"PIN","jid":"123@s.whatsapp.net","pinned":true}""")
+        assertEquals(1,d.chats.single().pinned)
+        d = reduceWuppData(d,"CHAT_META_UPDATE", """{"kind":"MUTE","jid":"123@s.whatsapp.net","muted":true}""")
+        assertTrue(d.chats.single().muted)
+        d = reduceWuppData(d,"CHAT_META_UPDATE", """{"kind":"ARCHIVE","jid":"123@s.whatsapp.net","archived":true}""")
+        assertTrue(d.chats.single().archived)
+        d = reduceWuppData(d,"CHAT_META_UPDATE", """{"kind":"PIN","jid":"123@s.whatsapp.net","pinned":false}""")
+        assertEquals(0,d.chats.single().pinned)
+        d = reduceWuppData(d,"CHAT_META_UPDATE", """{"kind":"MUTE","jid":"123@s.whatsapp.net","muted":false}""")
+        assertFalse(d.chats.single().muted)
+        d = reduceWuppData(d,"CHAT_META_UPDATE", """{"kind":"ARCHIVE","jid":"123@s.whatsapp.net","archived":false}""")
+        assertFalse(d.chats.single().archived)
+        val context: Context = ApplicationProvider.getApplicationContext()
+        val repo = WuppDataStore.get(context)
+        repo.reset()
+        repo.ingest("MESSAGE_UPSERT", """{"id":"m1","chatJid":"123@s.whatsapp.net","senderName":"Alice","isFromMe":false,"timestamp":1700000000000,"body":"hello","msgType":"TEXT"}""")
+        repo.applyChatFlags("123@s.whatsapp.net", archived = true, pinned = 1, muted = true)
+        val chat = repo.data.chats.single()
+        assertTrue(chat.archived); assertEquals(1, chat.pinned); assertTrue(chat.muted)
+        repo.applyChatFlags("123@s.whatsapp.net", pinned = 0)
+        assertEquals(0, repo.data.chats.single().pinned)
+        assertTrue(repo.data.chats.single().muted)
+        repo.reset()
+    }
 }

@@ -559,6 +559,36 @@ class WuppBridgeManager private constructor(context: Context) {
         }
     }
 
+    fun setPinned(chatJid: String, pinned: Boolean) {
+        if (state.phase != "connected" || !initialized) { toast("尚未连接 WhatsApp，无法修改置顶"); return }
+        scope.launch {
+            try {
+                Whatsbridge.pinChat(chatJid, pinned)
+                main.post { WuppDataStore.get(app).applyChatFlags(chatJid, pinned = if (pinned) 1 else 0); toast(if (pinned) "已置顶会话" else "已取消置顶") }
+            } catch (t: Throwable) { toast("置顶操作失败：${t.message ?: t.javaClass.simpleName}") }
+        }
+    }
+
+    fun setMuted(chatJid: String, muted: Boolean) {
+        if (state.phase != "connected" || !initialized) { toast("尚未连接 WhatsApp，无法修改静音"); return }
+        scope.launch {
+            try {
+                Whatsbridge.muteChat(chatJid, muted)
+                main.post { WuppDataStore.get(app).applyChatFlags(chatJid, muted = muted); toast(if (muted) "已静音会话" else "已取消静音") }
+            } catch (t: Throwable) { toast("静音操作失败：${t.message ?: t.javaClass.simpleName}") }
+        }
+    }
+
+    fun setArchived(chatJid: String, archived: Boolean) {
+        if (state.phase != "connected" || !initialized) { toast("尚未连接 WhatsApp，无法修改归档"); return }
+        scope.launch {
+            try {
+                Whatsbridge.archiveChat(chatJid, archived)
+                main.post { WuppDataStore.get(app).applyChatFlags(chatJid, archived = archived); toast(if (archived) "已归档会话" else "已取消归档") }
+            } catch (t: Throwable) { toast("归档操作失败：${t.message ?: t.javaClass.simpleName}") }
+        }
+    }
+
     /** Explicitly opening a chat marks recent incoming messages read and sends Wupp's manual read receipt when connected. */
     fun markChatRead(chatJid: String) {
         val repo = WuppDataStore.get(app)

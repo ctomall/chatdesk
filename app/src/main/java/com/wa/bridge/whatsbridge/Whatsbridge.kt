@@ -62,6 +62,9 @@ internal object Whatsbridge {
     private external fun nativeGetGroupParticipantsJson(groupJid: String): String?
     private external fun nativeSendStatusReply(authorJid: String, statusId: String, replyText: String, origType: String, origBody: String, isFromMe: Boolean)
     private external fun nativeSendStatusReaction(authorJid: String, statusId: String, emoji: String)
+    private external fun nativeArchiveChat(chatJid: String, archived: Boolean)
+    private external fun nativePinChat(chatJid: String, pinned: Boolean)
+    private external fun nativeMuteChat(chatJid: String, muted: Boolean)
 
     fun initialize(filesDir: String, callback: NativeBridgeCallback) {
         check(isNativeLoaded) { nativeLoadError?.message ?: "原生协议桥未加载" }
@@ -184,6 +187,18 @@ internal object Whatsbridge {
 
     fun sendStatusReaction(authorJid: String, statusId: String, emoji: String) {
         if (isNativeLoaded) nativeSendStatusReaction(authorJid, statusId, emoji)
+    }
+
+    fun archiveChat(chatJid: String, archived: Boolean) {
+        if (isNativeLoaded) nativeArchiveChat(chatJid, archived)
+    }
+
+    fun pinChat(chatJid: String, pinned: Boolean) {
+        if (isNativeLoaded) nativePinChat(chatJid, pinned)
+    }
+
+    fun muteChat(chatJid: String, muted: Boolean) {
+        if (isNativeLoaded) nativeMuteChat(chatJid, muted)
     }
 
     /**

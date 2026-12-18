@@ -163,3 +163,11 @@
 - 测试：新增 status upsert/media download/reaction/mark viewed 测试，全套 19 项通过。
 - P5c2 仍待：通过官方 WhatsApp 发布状态与状态查看者列表（Wupp 发布状态本身走官方分享入口，不是桥发送）；真实状态收发/回执需本人手机验证。
 - **v2.9.0 正式发布**：Actions run `50286292792` 成功；官方 APK 59,037,195 bytes，SHA-256 `d8347d76225b77b58b230bb72c56de8513afe19ea37eaa882917b4c99af11096`，签名与旧版一致；v2.8.0 更新器实测发现 v2.9.0。
+
+**P6a 真实会话置顶/静音/归档已实现（v3.0.0，2026-12-18）**
+
+- JNI 新增 `nativePinChat`、`nativeMuteChat`、`nativeArchiveChat`；`WuppBridgeManager.setPinned/setMuted/setArchived` 在 IO 线程调用，成功后才通过 `WuppDataStore.applyChatFlags` 更新本机并 Toast 成功，失败提示。
+- `wuppApplyChatMeta` 新增处理 `PIN`、`MUTE`、`ARCHIVE`（bool 转 pinned Int），在聊天不存在时按名字/JID 建立最小会话记录以保留事件状态。
+- `WuppChatDetailScreen` 已连接时显示会话操作条（置顶/静音/归档），操作结果反映到 `WuppChatsScreen` 的排序与图标。
+- 测试：PIN/MUTE/ARCHIVE 事件与本地 applyChatFlags 测试新增，全套 20 项通过。真实会话管理需在本人手机联网验证。
+- P6b 仍待：隐藏已读/输入状态、幽灵在线、离线模式；P6c：草稿/常用语/定时消息/搜索/备份/多账号等。

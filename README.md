@@ -1,8 +1,14 @@
-# ChatDesk 2.9.0 · 真实协议桥：消息、媒体、联系人、群组、频道与状态
+# ChatDesk 3.0.0 · 真实协议桥：消息、媒体、联系人、群组、频道、状态与会话管理
 
-[GitHub Releases](https://github.com/ctomall/chatdesk/releases/latest) · [v2.9.0 更新说明](release-notes/v2.9.0.md) · [Wupp 功能与协议桥审计](docs/WUPP_PARITY_AUDIT.md)
+[GitHub Releases](https://github.com/ctomall/chatdesk/releases/latest) · [v3.0.0 更新说明](release-notes/v3.0.0.md) · [Wupp 功能与协议桥审计](docs/WUPP_PARITY_AUDIT.md)
 
-Android 8.0 及以上 · 包名 `com.ctomall.chatdesk` · versionCode `2009000`。**v2.9.0 已发布**（真实状态查看/回复/反应 P5c）：官方 APK 59,037,195 bytes，SHA-256 `d8347d76225b77b58b230bb72c56de8513afe19ea37eaa882917b4c99af11096`；v2.8.0 更新器实测发现 v2.9.0。
+Android 8.0 及以上 · 包名 `com.ctomall.chatdesk` · versionCode `3000000`。v2.9.0 已发布（APK 59,037,195 bytes，SHA-256 `d8347d76225b77b58b230bb72c56de8513afe19ea37eaa882917b4c99af11096`，v2.8.0 更新器实测发现 v2.9.0）。**v3.0.0 新增真实会话置顶/静音/归档（P6a）**，作为本步独立版本发布。
+
+## 3.0.0 · 真实会话管理（P6a）
+
+- 真实会话详情新增操作条：置顶/取消置顶、静音/取消静音、归档/取消归档；调用 `nativePinChat`/`nativeMuteChat`/`nativeArchiveChat`，只在成功后更新本机；失败提示原因。
+- 解析 `CHAT_META_UPDATE` 的 `PIN`/`MUTE`/`ARCHIVE` 事件；会话列表读取本机置顶排序、静音/归档标记。
+- P6b/P6c 仍待：隐藏已读/输入状态、幽灵在线、草稿/常用语接入真实会话、定时消息、搜索、备份、多账号等。全套 20 项 JVM/Robolectric 测试通过；真实操作需本人手机联网验证。
 
 ## 2.9.0 · 真实状态查看、回复与反应（P5c）
 

@@ -185,6 +185,16 @@ fun WuppChatDetailScreen(store: ChatDeskStore, chatJid: String) {
             if (connected) DsChip("已连接", background = c.accentSoft, foreground = c.accentInk)
             if (connected) DsIconButton("list", "发起投票", { showPoll = true })
         }
+        if (connected) {
+            val pinned = (chat?.pinned ?: 0) > 0
+            val muted = chat?.muted == true
+            val archived = chat?.archived == true
+            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 10.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                DsButton(if (pinned) "取消置顶" else "置顶", { manager.setPinned(chatJid, !pinned) }, kind = ButtonKind.Soft, icon = "pin", small = true)
+                DsButton(if (muted) "取消静音" else "静音", { manager.setMuted(chatJid, !muted) }, kind = ButtonKind.Soft, icon = if (muted) "bell" else "bell-off", small = true)
+                DsButton(if (archived) "取消归档" else "归档", { manager.setArchived(chatJid, !archived) }, kind = ButtonKind.Soft, icon = "archive", small = true)
+            }
+        }
         if (messages.isEmpty()) {
             Column(Modifier.weight(1f).fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
                 Spacer(Modifier.height(36.dp))

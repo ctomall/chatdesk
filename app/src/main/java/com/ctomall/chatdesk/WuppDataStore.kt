@@ -463,6 +463,21 @@ private fun wuppApplyChatMeta(data: WuppData, obj: JSONObject): WuppData {
             val locked = obj.optBoolean("locked", false)
             data.copy(groups = data.groups + (jid to group.copy(isAnnounce = locked, isLocked = locked)), eventCount = data.eventCount + 1, lastEventAt = System.currentTimeMillis())
         }
+        "PIN" -> {
+            val pinned = if (obj.optBoolean("pinned", false)) 1 else 0
+            val old = data.chats.firstOrNull { it.jid == jid } ?: WuppChat(jid = jid, name = data.names[jid].orEmpty().ifBlank { wuppShortJid(jid) })
+            data.copy(chats = (data.chats.filterNot { it.jid == jid } + old.copy(pinned = pinned)).sortedByDescending { it.lastTimestamp }, eventCount = data.eventCount + 1, lastEventAt = System.currentTimeMillis())
+        }
+        "MUTE" -> {
+            val muted = obj.optBoolean("muted", false)
+            val old = data.chats.firstOrNull { it.jid == jid } ?: WuppChat(jid = jid, name = data.names[jid].orEmpty().ifBlank { wuppShortJid(jid) })
+            data.copy(chats = data.chats.filterNot { it.jid == jid } + old.copy(muted = muted), eventCount = data.eventCount + 1, lastEventAt = System.currentTimeMillis())
+        }
+        "ARCHIVE" -> {
+            val archived = obj.optBoolean("archived", false)
+            val old = data.chats.firstOrNull { it.jid == jid } ?: WuppChat(jid = jid, name = data.names[jid].orEmpty().ifBlank { wuppShortJid(jid) })
+            data.copy(chats = data.chats.filterNot { it.jid == jid } + old.copy(archived = archived), eventCount = data.eventCount + 1, lastEventAt = System.currentTimeMillis())
+        }
         else -> data
     }
 }
@@ -828,6 +843,18 @@ class WuppDataStore private constructor(context: Context) {
         val old = data.statuses[statusId] ?: return
         val next = data.copy(statuses = data.statuses + (statusId to old.copy(mediaStatus = status, mediaError = error)), eventCount = data.eventCount + 1, lastEventAt = System.currentTimeMillis())
         data = next; save(next)
+    }
+
+    fun applyChatFlags(chatJid: String, archived: Boolean? = null, pinned: Int? = null, muted: Boolean? = null) {
+        val old = data.chats.firstOrNull { it.jid == chatJid } ?: return
+        val next = old.copy(
+            archived = archived ?: old.archived,
+            pinned = pinned ?: old.pinned,
+            muted = muted ?: old.muted
+        )
+        if (next == old) return
+        val snapshot = data.copy(chats = data.chats.map { if (it.jid == chatJid) next else it }, eventCount = data.eventCount + 1, lastEventAt = System.currentTimeMillis())
+        data = snapshot; save(snapshot)
     }
 
     /** Clears the local unread badge without sending a network read receipt. */
