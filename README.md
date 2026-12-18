@@ -4,7 +4,7 @@
 
 [GitHub Releases](https://github.com/ctomall/chatdesk/releases/latest) · [v4.28.0 更新说明](release-notes/v4.28.0.md) · [自有桥改造说明](docs/OWN_BRIDGE_PIVOT.md)
 
-Android 8.0 及以上 · 包名 `com.ctomall.chatdesk` · versionCode `4028000`。v4.27.0 已发布（历史媒体可下载，官方 APK 55,490,382 bytes，SHA-256 `6e2c27c79bb5d7b3b59cf5640d2bebff7507f20747bc5a62a8fca2e414af48fa`，Actions run `50348014968`）。**v4.28.0 新增群聊已读回执（不改原型视觉）：** Rust 新 JNI `nativeMarkGroupRead(chatJid, entriesText)` 接收 `id|senderJid` 每行一条，逐条 `client.mark_as_read(&group,Some(&sender),&[id])`，返回成功数、发 `message.read_sent` 与失败 `bridge.error`，共 27 个自有 JNI；前端 `readReceiptEntries` 从缓存解析对方未读消息发送者（排除自发/撤回/缺失/local），`sendReadReceipts` 对群聊最多取 100 条调用原生，部分失败 Toast，不谎报；打开群聊/正在查看群聊时触发，状态仍不发。纯自有库，无 Wupp 条目。
+Android 8.0 及以上 · 包名 `com.ctomall.chatdesk` · versionCode `4028000`。**v4.28.0 已发布（群聊已读回执，不改原型视觉）：** 官方 APK 55,498,190 bytes，SHA-256 `9a2d5aa5374f59e0bff40d9246fc71e0ab91119b9c05365fdddb7629dc0f67c8`；Actions run `50349816498`（attempt 1 Build 卡住，取消后 attempt 2 重跑成功）；v4.27.0 免 API 更新器实测发现 v4.28.0。Rust 新 JNI `nativeMarkGroupRead(chatJid, entriesText)` 接收 `id|senderJid` 每行一条，逐条 `client.mark_as_read(&group,Some(&sender),&[id])`，返回成功数、发 `message.read_sent` 与失败 `bridge.error`，共 27 个自有 JNI；前端 `readReceiptEntries` 从缓存解析对方未读消息发送者（排除自发/撤回/缺失/local），`sendReadReceipts` 对群聊最多取 100 条调用原生，部分失败 Toast，不谎报；打开群聊/正在查看群聊时触发，状态仍不发。纯自有库，无 Wupp 条目。
 
 ## 4.28.0 · 群聊已读回执（不改原型视觉）
 
