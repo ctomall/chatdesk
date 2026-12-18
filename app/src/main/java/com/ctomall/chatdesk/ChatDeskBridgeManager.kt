@@ -135,6 +135,10 @@ class ChatDeskBridgeManager private constructor(context: Context) {
             is ChatDeskBridgeEvent.HistoryProgress -> {
                 historyProgress = if (event.progress in 1..99) "历史同步 ${event.progress}% · ${event.syncType}" else if (event.progress >= 100) "历史同步完成" else ""
             }
+            is ChatDeskBridgeEvent.MediaDownloaded -> {
+                val next = ChatDeskBridgeCacheOps.applyMediaDownloaded(cache, event.chatJid, event.messageId, event.localPath)
+                if (next != cache) { cache = next; save() }
+            }
             is ChatDeskBridgeEvent.Failure -> toast(event.message)
             else -> Unit
         }
@@ -173,6 +177,27 @@ class ChatDeskBridgeManager private constructor(context: Context) {
                 cache = if (serverId.isNullOrBlank()) ChatDeskBridgeCacheOps.mark(cache, chatJid, localId, "FAILED", failure = "图片上传或发送失败")
                 else ChatDeskBridgeCacheOps.mark(cache, chatJid, localId, "SENT", serverId = serverId)
                 save()
+            }
+        }
+    }
+
+    fun downloadImage(chatJid: String, line: ChatDeskLine) {
+        if (state.phase != "connected" || !initialized) { toast("尚未连接 WhatsApp，无法下载图片"); return }
+        if (line.msgType.uppercase() != "IMAGE") { toast("这条消息不是图片"); return }
+        if (line.mediaPath.isNotBlank() && File(line.mediaPath).isFile) return
+        if (line.id.startsWith("local-")) { toast("本地图片无需下载"); return }
+        val dir = File(app.filesDir, "chatdesk_media").apply { mkdirs() }
+        val out = File(dir, "img_${line.id.hashCode()}_${System.currentTimeMillis()}.jpg")
+        scope.launch {
+            val ok = ChatDeskNativeBridge.downloadImage(chatJid, line.id, out.absolutePath)
+            main.post {
+                if (ok) {
+                    val next = ChatDeskBridgeCacheOps.applyMediaDownloaded(cache, chatJid, line.id, out.absolutePath)
+                    if (next != cache) { cache = next; save() }
+                } else {
+                    runCatching { out.delete() }
+                    toast("图片下载失败")
+                }
             }
         }
     }

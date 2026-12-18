@@ -129,3 +129,10 @@
 - 修复：`ChatsTab` 去掉“真实 WhatsApp”/“本机工作台”分区标题和 `BridgeThreadRow` 的“真实”chip；真实桥线程使用与原 `ChatRow` 一致的视觉行自然排入；空状态回归原标题/按钮；底部说明改“本机存储 · 本机记录不会发送到网络 · WhatsApp 消息经自有协议桥收发”。主列表过滤 `[暂不支持的旧消息]` 占位线程（真实会话子页保留）；`shortBridgeJid` 与 `ingest` 对无名称 `@lid` 使用“联系人 …后6位”回退（如“联系人 …740145”）。
 - 测试：新增 LID 友好回退名测试，全套 18 项通过。Rust/桥库与 v4.7.0 更新器未改。
 - **v4.8.0 正式发布**：Actions run `50313497335` 成功；官方 APK 54,198,718 bytes，SHA-256 `a76c39eedc83ead549a46984844a54ce315dd4970f0c915c719fd65e3dd8bd2a`（本地构建 `be6ee7f9…`）；v2/v3 签名、zipalign 通过；APK `wupp|whatsbridge` 命名条目 0；v4.7.0 官方更新器（免 API 直连 manifest）实测发现 v4.8.0。
+
+## Round 23：自有桥入站图片下载与预览（v4.9.0）
+
+- 前端与桥同版本成对实现：Rust 在图片 `on_message` 中把原始 `wa::Message` 存入 `MEDIA_MESSAGES`（最多 300 条，按消息 ID）；新增 `nativeDownloadImage(chatJid,messageId,outPath)`：读取 `image_message` 的 direct_path/media_key/file_sha256/file_enc_sha256/file_length → `DownloadParams::encrypted(... MediaType::Image)` → `client.download(&params, DownloadLimits::default())` → 写文件 → 发自有 `media.downloaded`；失败发 `bridge.error`。
+- 新库：x86_64 23,413,552 bytes SHA-256 `c5dc2358aacb9ef9acc1310b197ca342e643779d20c6e8179d5d349a53bb80fa`；arm64-v8a 20,022,560 bytes SHA-256 `913bb34b4b4476a165a68e62231671a3246dd371fe5c1385bcaded5ab3acb79c`；新增 `nativeDownloadImage`（共 15 个自有 JNI 导出）。
+- 前端：契约新增 `MediaDownloaded` 与解析；缓存 `applyMediaDownloaded` 为图片行附加 `mediaPath`；Manager `downloadImage` 生成 `chatdesk_media/img_<hash>_<ts>.jpg` 调用原生、成功后保存缓存、失败删临时文件并 Toast；气泡在未下载图片上提示“点按可下载图片”，操作对话框增加“下载图片”；下载成功后已有 `BitmapFactory` 本地预览直接显示。
+- 测试：新增 `media.downloaded` 解析与下载路径附加/未知消息忽略测试，全套 19 项通过。只支持入站本会话图片；历史图片（未缓存原消息）及其他媒体待后续。

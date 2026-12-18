@@ -169,4 +169,18 @@ class ChatDeskBridgeCacheTest {
         assertEquals("联系人 …740145", cache.threads.single().name)
         assertEquals("你好", cache.threads.single().lastText)
     }
+
+    @Test fun downloadedIncomingImageAttachesLocalPathToExistingLine() {
+        val incoming = ChatDeskIncomingMessage("img-in-1", "123@s.whatsapp.net", "123@s.whatsapp.net", "Alice", false, 1000L, "", "IMAGE", "999@s.whatsapp.net")
+        var cache = ChatDeskBridgeCacheOps.ingest(ChatDeskBridgeCache(), incoming)
+        assertEquals("[图片]", cache.messages["123@s.whatsapp.net"]!!.single().text)
+        assertEquals("", cache.messages["123@s.whatsapp.net"]!!.single().mediaPath)
+        cache = ChatDeskBridgeCacheOps.applyMediaDownloaded(cache, "123@s.whatsapp.net", "img-in-1", "/files/chatdesk_media/img-in-1.jpg")
+        val line = cache.messages["123@s.whatsapp.net"]!!.single()
+        assertEquals("IMAGE", line.msgType)
+        assertEquals("/files/chatdesk_media/img-in-1.jpg", line.mediaPath)
+        assertEquals("[图片]", line.text)
+        val unchanged = ChatDeskBridgeCacheOps.applyMediaDownloaded(cache, "123@s.whatsapp.net", "unknown", "/tmp/x.jpg")
+        assertEquals(cache, unchanged)
+    }
 }

@@ -186,6 +186,13 @@ object ChatDeskBridgeCacheOps {
         return next
     }
 
+    fun applyMediaDownloaded(cache: ChatDeskBridgeCache, chatJid: String, messageId: String, localPath: String): ChatDeskBridgeCache {
+        if (localPath.isBlank()) return cache
+        return updateLine(cache, chatJid, messageId) { line ->
+            line.copy(mediaPath = localPath, msgType = line.msgType.ifBlank { "IMAGE" }, text = line.text.ifBlank { "[图片]" })
+        }
+    }
+
     fun applyHistory(
         cache: ChatDeskBridgeCache, chatJid: String, name: String, archived: Boolean, pinned: Int, unread: Int,
         lastTimestamp: Long, messages: List<ChatDeskIncomingMessage>

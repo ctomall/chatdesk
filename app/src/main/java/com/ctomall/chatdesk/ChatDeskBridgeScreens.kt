@@ -306,6 +306,9 @@ fun ChatDeskBridgeChatDetailScreen(store: ChatDeskStore, chatJid: String) {
                                 } else Text(line.text.ifBlank { "[图片]" }, color = c.text, fontSize = 15.sp, lineHeight = 21.sp)
                             }
                             else Text(line.text, color = c.text, fontSize = 15.sp, lineHeight = 21.sp)
+                            if (line.msgType.uppercase() == "IMAGE" && line.mediaPath.isBlank() && !line.deleted) {
+                                Text("点按可下载图片", color = c.text3, fontSize = 10.sp, modifier = Modifier.padding(top = 2.dp))
+                            }
                             if (line.reaction.isNotBlank()) Text(line.reaction, color = c.text, fontSize = 17.sp, modifier = Modifier.padding(top = 2.dp))
                             Row(Modifier.padding(top = 3.dp), horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
                                 Text(bridgeTime(line.timestamp), color = c.text3, fontSize = 10.sp)
@@ -358,6 +361,10 @@ fun ChatDeskBridgeChatDetailScreen(store: ChatDeskStore, chatJid: String) {
                                     actionTargetId = null
                                 }).padding(4.dp))
                             }
+                        }
+                        if (target.msgType.uppercase() == "IMAGE" && target.mediaPath.isBlank()) {
+                            Spacer(Modifier.height(9.dp))
+                            DsButton("下载图片", { manager.downloadImage(chatJid, target); actionTargetId = null }, kind = ButtonKind.Soft, icon = "download", small = true)
                         }
                         if (target.fromMe) {
                             Spacer(Modifier.height(9.dp))

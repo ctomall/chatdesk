@@ -1,10 +1,16 @@
-# ChatDesk 4.8.0 · 自有 Rust 协议桥 + 统一主列表视觉
+# ChatDesk 4.9.0 · 自有 Rust 协议桥：入站图片下载与预览
 
 > v4.0.0 是方向纠正后的第一个 ChatDesk 自有协议桥版本：使用 ChatDesk 自己的 Rust crate（基于 MIT `whatsapp-rust`）、自有 JNI 与自有事件信封，移除 Wupp 预编译库、JNI 包、Wupp 前端文件与资产。当前自有桥范围：连接、二维码/配对码与文本收发；更多能力在后续版本逐项迁移。详见 [自有 Rust 桥改造说明](docs/OWN_BRIDGE_PIVOT.md)。
 
-[GitHub Releases](https://github.com/ctomall/chatdesk/releases/latest) · [v4.8.0 更新说明](release-notes/v4.8.0.md) · [自有桥改造说明](docs/OWN_BRIDGE_PIVOT.md)
+[GitHub Releases](https://github.com/ctomall/chatdesk/releases/latest) · [v4.9.0 更新说明](release-notes/v4.9.0.md) · [自有桥改造说明](docs/OWN_BRIDGE_PIVOT.md)
 
-Android 8.0 及以上 · 包名 `com.ctomall.chatdesk` · versionCode `4008000`。**v4.8.0 已发布（恢复主聊天列表原样式）：** 官方 APK 54,198,718 bytes，SHA-256 `a76c39eedc83ead549a46984844a54ce315dd4970f0c915c719fd65e3dd8bd2a`；Actions run `50313497335` 成功；v4.7.0 免 API 更新器实测发现 v4.8.0。移除“真实 WhatsApp”分区标题与每行“真实”标签，真实桥会话自然排入主列表；隐藏旧版 `[暂不支持的旧消息]` 占位主列表条目（仍保留在真实会话子页）；未解析 LID 显示为“联系人 …后6位”。纯自有 Rust 桥未改，APK 无 Wupp 条目。
+Android 8.0 及以上 · 包名 `com.ctomall.chatdesk` · versionCode `4009000`。v4.8.0 已发布（恢复主聊天列表原样式，官方 APK 54,198,718 bytes，SHA-256 `a76c39eedc83ead549a46984844a54ce315dd4970f0c915c719fd65e3dd8bd2a`，Actions run `50313497335`）。**v4.9.0 新增入站图片下载与预览：** Rust 暂存图片原始消息并通过 `DownloadParams::encrypted` + `client.download` 保存到应用目录，发出 `media.downloaded`；前端图片气泡“点按可下载图片”→“下载图片”按钮→成功后本地解码预览。纯自有库，无 Wupp 条目。
+
+## 4.9.0 · 入站图片下载与气泡预览
+
+- Rust：图片消息入站时按 ID 暂存 `wa::Message`（最多 300 条）；新增 JNI `nativeDownloadImage(chatJid,messageId,outPath)` 使用 `DownloadParams::encrypted(...MediaType::Image)`、`client.download(&params, DownloadLimits::default())` 下载解密并写入 `filesDir/chatdesk_media`，成功发 `media.downloaded`（含 localPath/fileSize），失败发 `bridge.error`。
+- 前端：契约新增 `MediaDownloaded`；缓存新增 `applyMediaDownloaded`；`ChatDeskBridgeManager.downloadImage` 成功后更新缓存并显示本地图片；图片占位气泡显示“点按可下载图片”，操作面板增加“下载图片”。
+- 全套 19 项 JVM/Robolectric 测试通过（新增 `media.downloaded` 解析与图片本地路径附加测试）。真实下载需本人手机与网络验证；仅支持本会话入站图片，旧历史图片和视频/语音/文件下载待后续。
 
 ## 4.8.0 · 主聊天列表回归原样式
 

@@ -41,6 +41,7 @@ sealed interface ChatDeskBridgeEvent {
         val lastTimestamp: Long, val messages: List<ChatDeskIncomingMessage>
     ) : ChatDeskBridgeEvent
     data class HistoryProgress(val syncType: String, val progress: Int, val conversations: Int) : ChatDeskBridgeEvent
+    data class MediaDownloaded(val chatJid: String, val messageId: String, val localPath: String, val fileSize: Long) : ChatDeskBridgeEvent
     data class Failure(val message: String) : ChatDeskBridgeEvent
 }
 
@@ -107,6 +108,9 @@ object ChatDeskEventEnvelope {
             "history.progress" -> ChatDeskBridgeEvent.HistoryProgress(
                 p.optString("syncType"), p.optInt("progress", 0), p.optInt("conversations", 0)
             )
+            "media.downloaded" -> ChatDeskBridgeEvent.MediaDownloaded(
+                p.optString("chatJid"), p.optString("messageId"), p.optString("localPath"), p.optLong("fileSize", 0L)
+            )
             "bridge.error" -> ChatDeskBridgeEvent.Failure(p.optString("message", "协议桥错误"))
             else -> ChatDeskBridgeEvent.Failure("未知事件：$type")
         }
@@ -134,6 +138,7 @@ object ChatDeskEventEnvelope {
         is ChatDeskBridgeEvent.Revoked -> current.copy(lastEventType = "message.revoked")
         is ChatDeskBridgeEvent.ChatHistory -> current.copy(lastEventType = "chat.history")
         is ChatDeskBridgeEvent.HistoryProgress -> current.copy(lastEventType = "history.progress")
+        is ChatDeskBridgeEvent.MediaDownloaded -> current.copy(lastEventType = "media.downloaded")
         is ChatDeskBridgeEvent.Failure -> current.copy(phase = "error", message = event.message, connected = false, lastEventType = "bridge.error")
     }
 }
