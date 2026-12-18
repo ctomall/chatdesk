@@ -4,7 +4,7 @@
 
 [GitHub Releases](https://github.com/ctomall/chatdesk/releases/latest) · [v4.14.0 更新说明](release-notes/v4.14.0.md) · [自有桥改造说明](docs/OWN_BRIDGE_PIVOT.md)
 
-Android 8.0 及以上 · 包名 `com.ctomall.chatdesk` · versionCode `4014000`。v4.13.0 已发布（LID/PN 重复线程修复，官方 APK 55,006,658 bytes，SHA-256 `438ae2dd64836a52a419fb7007a0c98efabf3318cd03bce5faeff6df1abec20f`，Actions run `50321735609`）。**v4.14.0 新增语音录制与音频发送（不改原型视觉）：** 原麦克风按钮请求 `RECORD_AUDIO`，`MediaRecorder` 录 MPEG_4/AAC 到 `cache/chatdesk_out/voice_*.m4a`，再点击停止；Rust `nativeSendAudio` 使用 `MediaType::Audio` + `media::audio_message` 上传发送；前端保存时长/路径并 mark SENT/FAILED；语音气泡用原气泡几何/配色。普通 audio/mp4 音频而非 OGG/Opus PTT。纯自有库，无 Wupp 条目。
+Android 8.0 及以上 · 包名 `com.ctomall.chatdesk` · versionCode `4014000`。**v4.14.0 已发布（语音录制与音频发送，不改原型视觉）：** 官方 APK 55,027,930 bytes，SHA-256 `7e0edc24c1c6c6383666de26a88617ac5fd56a655e200f87961886b76ea3e615`；Actions run `50323423977` 成功；v4.13.0 免 API 更新器实测发现 v4.14.0。原麦克风按钮请求 `RECORD_AUDIO`，`MediaRecorder` 录 MPEG_4/AAC 到 `cache/chatdesk_out/voice_*.m4a`，再点击停止；Rust `nativeSendAudio` 使用 `MediaType::Audio` + `media::audio_message` 上传发送；前端保存时长/路径并 mark SENT/FAILED；语音气泡用原气泡几何/配色。普通 audio/mp4 音频而非 OGG/Opus PTT。纯自有库，无 Wupp 条目。
 
 ## 4.14.0 · 语音录制与音频发送（不改原型视觉）
 
