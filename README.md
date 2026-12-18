@@ -4,7 +4,7 @@
 
 [GitHub Releases](https://github.com/ctomall/chatdesk/releases/latest) · [v4.23.0 更新说明](release-notes/v4.23.0.md) · [自有桥改造说明](docs/OWN_BRIDGE_PIVOT.md)
 
-Android 8.0 及以上 · 包名 `com.ctomall.chatdesk` · versionCode `4023000`。v4.22.0 已发布（失败消息手动重发，官方 APK 55,203,862 bytes，SHA-256 `5656eb302146578773a9cebb1226563fc7b919499f394851a1dbff9a324a0ac3`，Actions run `50340065026`）。**v4.23.0 新增发送当前位置（不改原型视觉）：** 原右上角“更多”→会话选项对话框（连接状态/发送当前位置）；运行时申请 FINE/COARSE 定位权限，API30+ `LocationManager.getCurrentLocation`，旧/不可用回退 last known；Rust 新 JNI `nativeSendLocation` 构造 `wa::message::LocationMessage` 并用 `client.send_message` 发送（kind=LOCATION，23 JNI）；前端 `appendPendingLocation`/`sendLocation` 生成本地位置卡片、SENT/FAILED，可重发；接收方/己方位置卡片点按 `geo:` 打开地图。纯自有库，无 Wupp 条目。
+Android 8.0 及以上 · 包名 `com.ctomall.chatdesk` · versionCode `4023000`。**v4.23.0 已发布（发送当前位置，不改原型视觉）：** 官方 APK 55,227,338 bytes，SHA-256 `215bc0a647e9123b2daee75134aaf51dfbc790fb3dd773f39e641736fc7fefe4`；Actions run `50341733848` 成功；v4.22.0 免 API 更新器实测发现 v4.23.0。原右上角“更多”→会话选项对话框（连接状态/发送当前位置）；运行时申请 FINE/COARSE 定位权限，API30+ `LocationManager.getCurrentLocation`，旧/不可用回退 last known；Rust 新 JNI `nativeSendLocation` 构造 `wa::message::LocationMessage` 并用 `client.send_message` 发送（kind=LOCATION，23 JNI）；前端 `appendPendingLocation`/`sendLocation` 生成本地位置卡片、SENT/FAILED，可重发；接收方/己方位置卡片点按 `geo:` 打开地图。纯自有库，无 Wupp 条目。
 
 ## 4.23.0 · 发送当前位置（不改原型视觉）
 
