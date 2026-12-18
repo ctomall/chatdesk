@@ -2,7 +2,7 @@
 
 [GitHub Releases](https://github.com/ctomall/chatdesk/releases/latest) · [v3.0.0 更新说明](release-notes/v3.0.0.md) · [Wupp 功能与协议桥审计](docs/WUPP_PARITY_AUDIT.md)
 
-Android 8.0 及以上 · 包名 `com.ctomall.chatdesk` · versionCode `3000000`。v2.9.0 已发布（APK 59,037,195 bytes，SHA-256 `d8347d76225b77b58b230bb72c56de8513afe19ea37eaa882917b4c99af11096`，v2.8.0 更新器实测发现 v2.9.0）。**v3.0.0 新增真实会话置顶/静音/归档（P6a）**，作为本步独立版本发布。
+Android 8.0 及以上 · 包名 `com.ctomall.chatdesk` · versionCode `3000000`。**v3.0.0 已发布**（真实会话置顶/静音/归档 P6a）：官方 APK 59,037,195 bytes，SHA-256 `470553f0c4c7c44dcd2424cb06135ce311bba30f7e45c436edcf2335d491d58f`；v2.9.0 更新器实测发现 v3.0.0。
 
 ## 3.0.0 · 真实会话管理（P6a）
 

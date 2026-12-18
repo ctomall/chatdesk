@@ -171,3 +171,4 @@
 - `WuppChatDetailScreen` 已连接时显示会话操作条（置顶/静音/归档），操作结果反映到 `WuppChatsScreen` 的排序与图标。
 - 测试：PIN/MUTE/ARCHIVE 事件与本地 applyChatFlags 测试新增，全套 20 项通过。真实会话管理需在本人手机联网验证。
 - P6b 仍待：隐藏已读/输入状态、幽灵在线、离线模式；P6c：草稿/常用语/定时消息/搜索/备份/多账号等。
+- **v3.0.0 正式发布**：Actions run `50287410069` 成功；官方 APK 59,037,195 bytes，SHA-256 `470553f0c4c7c44dcd2424cb06135ce311bba30f7e45c436edcf2335d491d58f`，签名与旧版一致；v2.9.0 更新器实测发现 v3.0.0。
