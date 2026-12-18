@@ -178,6 +178,14 @@ async fn build_and_spawn(pair_phone: Option<String>) -> Result<(), String> {
                 "progress": sync.progress.unwrap_or(0),
                 "conversations": sync.conversations.len(),
             }));
+            let mappings: Vec<serde_json::Value> = sync.phone_number_to_lid_mappings.iter().filter_map(|m| {
+                let pn = m.pn_jid.clone().unwrap_or_default().trim().to_string();
+                let lid = m.lid_jid.clone().unwrap_or_default().trim().to_string();
+                if pn.is_empty() || lid.is_empty() || pn == lid { None } else { Some(json!({"jid": pn, "altJid": lid})) }
+            }).collect();
+            if !mappings.is_empty() {
+                emit("identity.mappings", json!({"mappings": mappings}));
+            }
             let names: Vec<serde_json::Value> = sync.pushnames.iter().filter_map(|p| {
                 let jid = p.id.clone().unwrap_or_default().trim().to_string();
                 let name = p.pushname.clone().unwrap_or_default().trim().to_string();
@@ -237,6 +245,13 @@ async fn build_and_spawn(pair_phone: Option<String>) -> Result<(), String> {
             let info = &ctx.info;
             let chat = info.source.chat.to_string();
             let sender = info.source.sender.to_string();
+            let chat_alt = if info.source.is_group {
+                String::new()
+            } else if info.source.is_from_me {
+                info.source.recipient_alt.as_ref().map(|j| j.to_string()).unwrap_or_default()
+            } else {
+                info.source.sender_alt.as_ref().map(|j| j.to_string()).unwrap_or_default()
+            };
             let own = ctx.client.pn().map(|j| j.to_string()).unwrap_or_default();
             let ts = info.timestamp.as_millis();
             let base = ctx.message.get_base_message();
@@ -294,6 +309,7 @@ async fn build_and_spawn(pair_phone: Option<String>) -> Result<(), String> {
                 json!({
                     "id": info.id.to_string(),
                     "chatJid": chat,
+                    "chatAltJid": chat_alt,
                     "senderJid": sender,
                     "senderName": info.push_name.to_string(),
                     "fromMe": info.source.is_from_me,

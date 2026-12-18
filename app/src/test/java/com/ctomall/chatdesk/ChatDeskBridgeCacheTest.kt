@@ -246,4 +246,50 @@ class ChatDeskBridgeCacheTest {
         val unchanged = ChatDeskBridgeCacheOps.applyContactNames(cache, emptyList())
         assertEquals(cache, unchanged)
     }
+
+    @Test fun identityMappingsMergePnAndLidThreadsWithoutLosingMessages() {
+        val pn = "8613800000001@s.whatsapp.net"
+        val lid = "70760223740145@lid"
+        var cache = ChatDeskBridgeCacheOps.ingest(ChatDeskBridgeCache(), ChatDeskIncomingMessage("pn-1", pn, pn, "Ctomall", false, 1000L, "更早", "TEXT", "999@s.whatsapp.net"))
+        cache = ChatDeskBridgeCacheOps.ingest(cache, ChatDeskIncomingMessage("lid-1", lid, lid, "Ctomall", false, 2000L, "388999", "TEXT", "999@s.whatsapp.net"))
+        assertEquals(2, cache.threads.size)
+        cache = ChatDeskBridgeCacheOps.applyIdentityMappings(cache, listOf(ChatDeskBridgeEvent.JidAlias(pn, lid)))
+        val thread = cache.threads.single()
+        assertEquals(pn, thread.jid)
+        assertEquals("Ctomall", thread.name)
+        assertEquals("388999", thread.lastText)
+        assertEquals(2000L, thread.lastTimestamp)
+        assertEquals(2, thread.unread)
+        assertEquals(listOf("pn-1", "lid-1"), cache.messages[pn]!!.map { it.id })
+        assertTrue(cache.messages[pn]!!.all { it.chatJid == pn })
+        assertFalse(cache.messages.containsKey(lid))
+        assertEquals(pn, ChatDeskBridgeCacheOps.canonical(cache, lid))
+        // Incoming, receipt and edit events using the old LID key still resolve to the merged PN thread.
+        cache = ChatDeskBridgeCacheOps.ingest(cache, ChatDeskIncomingMessage("lid-2", lid, lid, "Ctomall", false, 3000L, "新消息", "TEXT", "999@s.whatsapp.net"))
+        assertEquals(pn, cache.threads.single().jid)
+        assertEquals(3, cache.messages[pn]!!.size)
+        val outgoing = ChatDeskIncomingMessage("out-1", lid, lid, "我", true, 4000L, "已送达测试", "TEXT", "999@s.whatsapp.net")
+        cache = ChatDeskBridgeCacheOps.ingest(cache, outgoing)
+        cache = ChatDeskBridgeCacheOps.applyReceipt(cache, lid, listOf("out-1"), "DELIVERED")
+        assertEquals("DELIVERED", cache.messages[pn]!!.first { it.id == "out-1" }.status)
+        cache = ChatDeskBridgeCacheOps.applyRemoteEdit(cache, lid, "lid-1", "编辑后的内容")
+        assertEquals("编辑后的内容", cache.messages[pn]!!.first { it.id == "lid-1" }.text)
+    }
+
+    @Test fun legacyDuplicateThreadsWithSameRealNameAreReconciled() {
+        val pn = "8613800000002@s.whatsapp.net"
+        val lid = "70760223740146@lid"
+        var cache = ChatDeskBridgeCacheOps.ingest(ChatDeskBridgeCache(), ChatDeskIncomingMessage("a-1", lid, lid, "Ctomall", false, 1000L, "6688896", "TEXT", "999@s.whatsapp.net"))
+        cache = ChatDeskBridgeCacheOps.ingest(cache, ChatDeskIncomingMessage("a-2", pn, pn, "Ctomall", false, 2000L, "388999", "TEXT", "999@s.whatsapp.net"))
+        assertEquals(2, cache.threads.size)
+        val reconciled = ChatDeskBridgeCacheOps.reconcileSameNameDirectThreads(cache)
+        assertEquals(1, reconciled.threads.size)
+        assertEquals(pn, reconciled.threads.single().jid)
+        assertEquals("388999", reconciled.threads.single().lastText)
+        assertEquals(2, reconciled.threads.single().unread)
+        assertEquals(listOf("a-1", "a-2"), reconciled.messages[pn]!!.map { it.id })
+        // Different real names are never merged by the fallback heuristic.
+        val other = ChatDeskBridgeCacheOps.ingest(ChatDeskBridgeCache(), ChatDeskIncomingMessage("b-1", "70760223740147@lid", "70760223740147@lid", "Bob", false, 1000L, "hi", "TEXT", "999@s.whatsapp.net"))
+        assertEquals(2, ChatDeskBridgeCacheOps.reconcileSameNameDirectThreads(reconciled.copy(threads = reconciled.threads + other.threads, messages = reconciled.messages + other.messages)).threads.size)
+    }
 }

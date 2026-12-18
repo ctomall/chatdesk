@@ -1,10 +1,17 @@
-# ChatDesk 4.12.0 · 自有 Rust 协议桥：联系人姓名回填（不改视觉）
+# ChatDesk 4.13.0 · 自有 Rust 协议桥：LID/PN 身份合并（不改视觉）
 
 > v4.0.0 是方向纠正后的第一个 ChatDesk 自有协议桥版本：使用 ChatDesk 自己的 Rust crate（基于 MIT `whatsapp-rust`）、自有 JNI 与自有事件信封，移除 Wupp 预编译库、JNI 包、Wupp 前端文件与资产。当前自有桥范围：连接、二维码/配对码与文本收发；更多能力在后续版本逐项迁移。详见 [自有 Rust 桥改造说明](docs/OWN_BRIDGE_PIVOT.md)。
 
-[GitHub Releases](https://github.com/ctomall/chatdesk/releases/latest) · [v4.12.0 更新说明](release-notes/v4.12.0.md) · [自有桥改造说明](docs/OWN_BRIDGE_PIVOT.md)
+[GitHub Releases](https://github.com/ctomall/chatdesk/releases/latest) · [v4.13.0 更新说明](release-notes/v4.13.0.md) · [自有桥改造说明](docs/OWN_BRIDGE_PIVOT.md)
 
-Android 8.0 及以上 · 包名 `com.ctomall.chatdesk` · versionCode `4012000`。**v4.12.0 已发布（联系人姓名回填，不改视觉）：** 官方 APK 54,972,098 bytes，SHA-256 `4c47d9ff16b90d0ee140f4fbeff5af6dc8916dfcc3df286d81932ba202ff44b4`；Actions run `50319959175` 成功；v4.11.0 免 API 更新器实测发现 v4.12.0。Rust `HistorySync.pushnames` → 自有 `contacts.names`；前端持久化 `contactNames`，升级回退名线程/旧消息发送者姓名，入站 `push_name` 同样升级回退名；列表/聊天页视觉保持 v4.11.0 原原型设计系统。纯自有库，无 Wupp 条目。
+Android 8.0 及以上 · 包名 `com.ctomall.chatdesk` · versionCode `4013000`。v4.12.0 已发布（联系人姓名回填，官方 APK 54,972,098 bytes，SHA-256 `4c47d9ff16b90d0ee140f4fbeff5af6dc8916dfcc3df286d81932ba202ff44b4`，Actions run `50319959175`）。**v4.13.0 修复同一联系人出现两个会话（不改视觉）：** Rust `HistorySync.phone_number_to_lid_mappings` → 自有 `identity.mappings`，`message.received` 新增 `chatAltJid`；前端持久化 `jidAliases`，合并 LID/PN 双线程、保留/去重消息与未读，旧别名事件仍可回执/编辑/撤回/下载；启动迁移对同名 PN+LID 旧重复线程自动去重。纯自有库，无 Wupp 条目。
+
+## 4.13.0 · LID/PN 身份合并与重复会话自动去重（不改视觉）
+
+- 原因：同一联系人在新版 WhatsApp 可能分别以 `@lid` 与 `@s.whatsapp.net` 身份出现，主列表按 `chatJid` 建线程导致截图中的两个 Ctomall。
+- Rust：`HistorySync` 新增读 `phone_number_to_lid_mappings` 发 `identity.mappings`；`message.received` 新增 `chatAltJid`（私聊 from-me 用 `recipient_alt`、收到的用 `sender_alt`，群聊不带）；JNI 仍 16 个。
+- 前端：契约 `JidAlias`/`IdentityMappings` 与 `ChatDeskIncomingMessage.chatAltJid`；缓存 `jidAliases`、`canonical()`、`applyIdentityMappings()`（优先 PN 主键合并线程、消息 re-key+按 ID 去重+按时间排序+每会话 800 条、未读相加、保留最新预览/时间/真实名/置顶归档、保留姓名映射）；`applyContactNames`/`ingest`/`loadCache` 接入同名回退归并 `reconcileSameNameDirectThreads`（仅同名真实姓名且一个 PN 一个 LID）；`mark`/`replace`/`updateLine`/`applyReceipt`/`applyLocalEdit|Revoke`/`applyRemoteEdit|Revoke`/`applyHistory` 均按 `canonical()` 解析别名。
+- 测试：新增 `identity.mappings` 与 `chatAltJid` 契约解析；新增 PN+LID 合并（消息保留/去重、未读相加、旧 LID 入站/回执/编辑仍生效）与旧同名重复线程归并/异名不合并测试；全套 24 项通过。UI 未改。
 
 ## 4.12.0 · 联系人姓名回填（不改视觉）
 

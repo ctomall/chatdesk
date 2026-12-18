@@ -159,3 +159,10 @@
 - 前端：契约 `ContactName/ContactNames` 解析；`ChatDeskBridgeCache.contactNames`（带默认值，兼容旧缓存）；`applyContactNames` 更新映射/线程回退名/旧消息 senderName；`isFallbackName` 识别空/“联系人 …”/“群组 ”/“+号码”/含@/“等待消息…”；`ingest` 对已有回退名优先用新入站 `senderName` 升级、已有真实名不覆盖、已知映射补 senderName；`applyHistory` 优先非回退的真实会话名与已知映射；Manager 消费 `ContactNames` 保存缓存。
 - 测试：新增 `contacts.names` 解析、入站真实 push_name 升级回退名、映射回填 LID 线程/旧消息/后续消息 3 项，全套 22 项通过。不含头像/资料页/业务名。
 - **v4.12.0 正式发布**：Actions run `50319959175` 成功；官方 APK 54,972,098 bytes，SHA-256 `4c47d9ff16b90d0ee140f4fbeff5af6dc8916dfcc3df286d81932ba202ff44b4`（本地构建 `7e2c300b…`）；v2/v3 签名、zipalign 通过；官方 APK lib 仅含新版自有 `libchatdesk_bridge.so`（arm64 20,038,176 / x86_64 23,421,232），`wupp|whatsbridge` 命名条目 0；v4.11.0 免 API 更新器实测发现 v4.12.0。
+
+## Round 27：修复同一联系人双会话 LID/PN 分裂（v4.13.0，不改视觉）
+
+- 用户真机截图：主列表出现两个同名 Ctomall（388999 / 6688896，各自未读 1；蓝/紫头像），聊天页只显示其中一个。诊断：同一联系人有 `@lid` 与 `@s.whatsapp.net` 两个 JID，前端 cache 按 `chatJid` 分线程；v4.12 用 pushname 将两条都命名为 Ctomall 后暴露。
+- Rust：`HistorySync` 读 `phone_number_to_lid_mappings`（pn_jid/lid_jid）发 `identity.mappings` `{mappings:[{jid:PN,altJid:LID}]}`；`on_message` 计算 `chatAltJid`（私聊 fromMe=`source.recipient_alt`，入站=`source.sender_alt`，群聊空）并放进 `message.received`。新库：x86_64 23,439,408 bytes SHA-256 `627240766d4d992cfe418ab506dd7516c408ae410c455e25e615d97a8118f21a`；arm64-v8a 20,045,728 bytes SHA-256 `8d9cf83c15948a1a309466fd70004e6d0e5b457f7ee9cc3aa53b97c36cdc21f2`；JNI 仍 16 个。
+- 前端：`ChatDeskBridgeCache.jidAliases`；`canonical()`；`applyIdentityMappings()` 以 PN 为主键归并线程（旧 alias/已有映射优先），合并消息按 id 去重、按时间排序、takeLast(800)、改 chatJid 主键；未读相加、置顶/归档/最新预览/时间及真实姓名保留，联系人名映射同步；`reconcileSameNameDirectThreads()` 仅合并“真实姓名完全相同 + 一个 PN + 一个 LID”的旧重复线程，`loadCache()`、`ingest`、`applyContactNames` 调用；`mark/updateLine/applyReceipt/applyLocal* /applyRemote* /applyHistory` 用 canonical 解析，旧 LID 的回执/编辑/撤回/下载仍命中合并后消息。
+- 测试：contract 扩展 identity.mappings + chatAltJid 解析；cache 新增 2 项（PN+LID 合并/未读/旧 LID 事件；旧同名双线程归并、异名不合并），全套 24 项通过。视觉零改动。限制：同名回退仅处理 PN+LID 同名一对，极端同名不同人可能需后续联系人资料确认；显式映射优先。

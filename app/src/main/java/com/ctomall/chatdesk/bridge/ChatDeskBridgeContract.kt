@@ -23,7 +23,8 @@ data class ChatDeskIncomingMessage(
     val timestamp: Long,
     val text: String,
     val msgType: String,
-    val ownJid: String
+    val ownJid: String,
+    val chatAltJid: String = ""
 )
 
 sealed interface ChatDeskBridgeEvent {
@@ -43,6 +44,8 @@ sealed interface ChatDeskBridgeEvent {
     data class HistoryProgress(val syncType: String, val progress: Int, val conversations: Int) : ChatDeskBridgeEvent
     data class ContactName(val jid: String, val name: String)
     data class ContactNames(val names: List<ContactName>) : ChatDeskBridgeEvent
+    data class JidAlias(val jid: String, val altJid: String)
+    data class IdentityMappings(val mappings: List<JidAlias>) : ChatDeskBridgeEvent
     data class MediaDownloaded(val chatJid: String, val messageId: String, val localPath: String, val fileSize: Long) : ChatDeskBridgeEvent
     data class Failure(val message: String) : ChatDeskBridgeEvent
 }
@@ -71,7 +74,8 @@ object ChatDeskEventEnvelope {
                     id = p.optString("id"), chatJid = p.optString("chatJid"), senderJid = p.optString("senderJid"),
                     senderName = p.optString("senderName"), fromMe = p.optBoolean("fromMe", false),
                     timestamp = p.optLong("timestamp", 0L), text = p.optString("text"),
-                    msgType = p.optString("msgType", "TEXT").ifBlank { "TEXT" }, ownJid = p.optString("ownJid")
+                    msgType = p.optString("msgType", "TEXT").ifBlank { "TEXT" }, ownJid = p.optString("ownJid"),
+                    chatAltJid = p.optString("chatAltJid")
                 )
             )
             "message.sent" -> ChatDeskBridgeEvent.MessageSent(p.optString("id"), p.optString("chatJid"))
@@ -120,6 +124,16 @@ object ChatDeskEventEnvelope {
                 }
                 ChatDeskBridgeEvent.ContactNames(names)
             }
+            "identity.mappings" -> {
+                val arr = p.optJSONArray("mappings")
+                val mappings = (0 until (arr?.length() ?: 0)).mapNotNull { i ->
+                    val m = arr?.optJSONObject(i) ?: return@mapNotNull null
+                    val jid = m.optString("jid").trim()
+                    val altJid = m.optString("altJid").trim()
+                    if (jid.isEmpty() || altJid.isEmpty() || jid == altJid) null else ChatDeskBridgeEvent.JidAlias(jid, altJid)
+                }
+                ChatDeskBridgeEvent.IdentityMappings(mappings)
+            }
             "media.downloaded" -> ChatDeskBridgeEvent.MediaDownloaded(
                 p.optString("chatJid"), p.optString("messageId"), p.optString("localPath"), p.optLong("fileSize", 0L)
             )
@@ -151,6 +165,7 @@ object ChatDeskEventEnvelope {
         is ChatDeskBridgeEvent.ChatHistory -> current.copy(lastEventType = "chat.history")
         is ChatDeskBridgeEvent.HistoryProgress -> current.copy(lastEventType = "history.progress")
         is ChatDeskBridgeEvent.ContactNames -> current.copy(lastEventType = "contacts.names")
+        is ChatDeskBridgeEvent.IdentityMappings -> current.copy(lastEventType = "identity.mappings")
         is ChatDeskBridgeEvent.MediaDownloaded -> current.copy(lastEventType = "media.downloaded")
         is ChatDeskBridgeEvent.Failure -> current.copy(phase = "error", message = event.message, connected = false, lastEventType = "bridge.error")
     }

@@ -46,10 +46,10 @@ class ChatDeskBridgeManager private constructor(context: Context) {
         if (!file.isFile) ChatDeskBridgeCache() else {
             val raw = json.decodeFromString(ChatDeskBridgeCache.serializer(), file.readText())
             // Migrate legacy v4.0-v4.3 placeholders where non-text/wrapped messages had blank text.
-            raw.copy(
-                threads = raw.threads.map { if (it.lastText == "[UNSUPPORTED]") it.copy(lastText = "[暂不支持的旧消息]") else it },
-                messages = raw.messages.mapValues { (_, lines) -> lines.map { line -> if (line.text.isBlank() && !line.fromMe) line.copy(text = "[暂不支持的旧消息]") else line } }
-            )
+        ChatDeskBridgeCacheOps.reconcileSameNameDirectThreads(raw.copy(
+            threads = raw.threads.map { if (it.lastText == "[UNSUPPORTED]") it.copy(lastText = "[暂不支持的旧消息]") else it },
+            messages = raw.messages.mapValues { (_, lines) -> lines.map { line -> if (line.text.isBlank() && !line.fromMe) line.copy(text = "[暂不支持的旧消息]") else line } }
+        ))
         }
     }.getOrDefault(ChatDeskBridgeCache())
 
@@ -103,7 +103,7 @@ class ChatDeskBridgeManager private constructor(context: Context) {
         state = ChatDeskEventEnvelope.reduce(state, event)
         when (event) {
             is ChatDeskBridgeEvent.MessageReceived -> {
-                cache = ChatDeskBridgeCacheOps.ingest(cache, event.message)
+                cache = ChatDeskBridgeCacheOps.reconcileSameNameDirectThreads(ChatDeskBridgeCacheOps.ingest(cache, event.message))
                 save()
             }
             is ChatDeskBridgeEvent.State -> if (event.ownJid.isNotBlank() && cache.ownJid != event.ownJid) {
@@ -137,6 +137,10 @@ class ChatDeskBridgeManager private constructor(context: Context) {
             }
             is ChatDeskBridgeEvent.ContactNames -> {
                 val next = ChatDeskBridgeCacheOps.applyContactNames(cache, event.names)
+                if (next != cache) { cache = next; save() }
+            }
+            is ChatDeskBridgeEvent.IdentityMappings -> {
+                val next = ChatDeskBridgeCacheOps.applyIdentityMappings(cache, event.mappings)
                 if (next != cache) { cache = next; save() }
             }
             is ChatDeskBridgeEvent.MediaDownloaded -> {
