@@ -1,4 +1,5 @@
 import java.util.Properties
+import java.io.File
 
 plugins {
     id("com.android.application")
@@ -133,7 +134,7 @@ dependencies {
 }
 val robolectricDepsDir = layout.buildDirectory.dir("robolectric-deps")
 val prepareRobolectricDeps = tasks.register<Copy>("prepareRobolectricDeps") {
-    onlyIf { !java.io.File(robolectricDepsDir.get().asFile, "android-all-instrumented-15-robolectric-12650502-i7.jar").isFile }
+    onlyIf { !File(robolectricDepsDir.get().asFile, "android-all-instrumented-15-robolectric-12650502-i7.jar").isFile }
     from(robolectricDeps15)
     into(robolectricDepsDir)
 }
