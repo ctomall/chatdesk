@@ -421,4 +421,26 @@ class ChatDeskBridgeCacheTest {
         assertEquals(65, hist.messages["456@s.whatsapp.net"]!!.first { it.id == "video-hist-1" }.durationSeconds)
         assertEquals("[视频]", hist.messages["456@s.whatsapp.net"]!!.first { it.id == "video-hist-2" }.text)
     }
+
+    @Test fun openingChatClearsOnlyThatThreadsLocalUnreadAndResolvesAliases() {
+        var cache = ChatDeskBridgeCacheOps.ingest(ChatDeskBridgeCache(), incoming("u-1", "123@s.whatsapp.net", "一", 1000L))
+        cache = ChatDeskBridgeCacheOps.ingest(cache, incoming("u-2", "123@s.whatsapp.net", "二", 2000L))
+        cache = ChatDeskBridgeCacheOps.ingest(cache, incoming("u-3", "456@s.whatsapp.net", "别处", 3000L))
+        assertEquals(2, cache.threads.first { it.jid == "123@s.whatsapp.net" }.unread)
+        assertEquals(1, cache.threads.first { it.jid == "456@s.whatsapp.net" }.unread)
+        val unchanged = ChatDeskBridgeCacheOps.markThreadRead(cache, "123@s.whatsapp.net")
+        assertEquals(0, unchanged.threads.first { it.jid == "123@s.whatsapp.net" }.unread)
+        assertEquals(1, unchanged.threads.first { it.jid == "456@s.whatsapp.net" }.unread)
+        // A subsequent local read of the same thread is a no-op (no needless cache write).
+        assertEquals(unchanged, ChatDeskBridgeCacheOps.markThreadRead(unchanged, "123@s.whatsapp.net"))
+        // Unread clear works through a LID alias to the merged PN thread key.
+        val pn = "8613800000003@s.whatsapp.net"
+        val lid = "70760223740148@lid"
+        var merged = ChatDeskBridgeCacheOps.ingest(ChatDeskBridgeCache(), incoming("m-1", lid, "未读", 1000L))
+        merged = ChatDeskBridgeCacheOps.applyIdentityMappings(merged, listOf(ChatDeskBridgeEvent.JidAlias(pn, lid)))
+        assertEquals(1, merged.threads.single().unread)
+        val read = ChatDeskBridgeCacheOps.markThreadRead(merged, lid)
+        assertEquals(0, read.threads.single().unread)
+        assertEquals(pn, read.threads.single().jid)
+    }
 }

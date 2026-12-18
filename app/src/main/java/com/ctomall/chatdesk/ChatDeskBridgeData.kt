@@ -286,6 +286,13 @@ object ChatDeskBridgeCacheOps {
         }
     }
 
+    fun markThreadRead(cache: ChatDeskBridgeCache, chatJid: String): ChatDeskBridgeCache {
+        val key = canonical(cache, chatJid)
+        val thread = cache.threads.firstOrNull { it.jid == key } ?: return cache
+        if (thread.unread == 0) return cache
+        return cache.copy(threads = cache.threads.map { if (it.jid == key) it.copy(unread = 0) else it })
+    }
+
     fun isFallbackName(name: String): Boolean {
         val n = name.trim()
         return n.isEmpty() || n.startsWith("联系人 …") || n.startsWith("群组 ") || n.startsWith("+") || n.contains("@") || n == "等待消息…"

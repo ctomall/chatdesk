@@ -203,3 +203,9 @@
 - 前端：ingest/history 预览 VIDEO 时长 `[视频] m:ss`；Manager `downloadVideo` 输出 `chatdesk_media/video_<hash>_<ts>.mp4`、成功 `applyMediaDownloaded`/失败清理 Toast；未下载视频气泡显示“点按可下载视频”、操作面板加“下载视频”；下载后有媒体路径即走既有 VIDEO 卡片（沿用气泡样式 + openBridgeDocument 的 FileProvider/ACTION_VIEW 外部播放）。
 - 测试：cache 新增入站视频时长/预览/下载路径附加/历史视频时长/无时长兜底，全套 29 项通过。限制：仅本会话暂存视频可下载；历史视频/GIF/缩略图/转码/内置播放器未做；真实下载外部播放待手机验证。
 - **v4.18.0 正式发布**：Actions run `50329903808` 成功；官方 APK 55,180,690 bytes，SHA-256 `8e61ab566d18520c1dd38e55271e4aa1f206323c2ff78b821b7f3ad07b515d04`（本地构建 `81f8ef21…`）；v2/v3 签名、zipalign 通过；官方 APK lib 仅含新版自有 `libchatdesk_bridge.so`（arm64 20,110,752 / x86_64 23,531,440），`wupp|whatsbridge` 命名条目 0；v4.17.0 免 API 更新器实测发现 v4.18.0。
+
+## Round 33：本地未读徽标修复（v4.19.0，不改原型视觉）
+
+- 现象：此前已点开 Ctomall 真实聊天后，主列表仍显示未读数字（v4.12 截图两个 Ctomall 各 unread 1；此前未读只增不清）。
+- 修复：`ChatDeskBridgeCacheOps.markThreadRead`（canonical 别名 → 目标线程 unread=0，其它线程不变，幂等）；`ChatDeskBridgeManager.activeChatJid` + `setActiveChat/clearActiveChat`；`MessageReceived` 入站后若聊天页正在查看该 canonical 会话则清除本地未读（仍保留消息/预览/回执逻辑）；`ChatDeskBridgeStyledChatDetailScreen` 用 `DisposableEffect(chatJid)` 进入 `setActiveChat`、离开 `clearActiveChat`。
+- 仅清本机未读徽标，不发送 WhatsApp 已读回执；无任何视觉样式改动；Rust 库未改（21 JNI）。测试：cache 新增 1 项（清零/其它线程保留/重复读取幂等/LID 别名清零），全套 30 项通过。

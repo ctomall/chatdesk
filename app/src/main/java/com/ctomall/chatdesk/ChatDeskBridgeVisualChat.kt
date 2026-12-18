@@ -336,6 +336,10 @@ fun ChatDeskBridgeStyledChatDetailScreen(store: ChatDeskStore, chatJid: String) 
             activeRecording?.let { runCatching { it.recorder.stop() }; runCatching { it.recorder.release() }; runCatching { it.file.delete() } }
         }
     }
+    DisposableEffect(chatJid) {
+        manager.setActiveChat(chatJid)
+        onDispose { manager.clearActiveChat(chatJid) }
+    }
     val actionTarget = actionTargetId?.let { id -> lines.firstOrNull { it.id == id } }
     val editTarget = editTargetId?.let { id -> lines.firstOrNull { it.id == id } }
     val revokeTarget = revokeTargetId?.let { id -> lines.firstOrNull { it.id == id } }

@@ -1,10 +1,16 @@
-# ChatDesk 4.18.0 · 自有 Rust 协议桥：视频收发与入站视频播放（不改原型视觉）
+# ChatDesk 4.19.0 · 自有 Rust 协议桥：本地未读状态修复（不改原型视觉）
 
 > v4.0.0 是方向纠正后的第一个 ChatDesk 自有协议桥版本：使用 ChatDesk 自己的 Rust crate（基于 MIT `whatsapp-rust`）、自有 JNI 与自有事件信封，移除 Wupp 预编译库、JNI 包、Wupp 前端文件与资产。当前自有桥范围：连接、二维码/配对码与文本收发；更多能力在后续版本逐项迁移。详见 [自有 Rust 桥改造说明](docs/OWN_BRIDGE_PIVOT.md)。
 
-[GitHub Releases](https://github.com/ctomall/chatdesk/releases/latest) · [v4.18.0 更新说明](release-notes/v4.18.0.md) · [自有桥改造说明](docs/OWN_BRIDGE_PIVOT.md)
+[GitHub Releases](https://github.com/ctomall/chatdesk/releases/latest) · [v4.19.0 更新说明](release-notes/v4.19.0.md) · [自有桥改造说明](docs/OWN_BRIDGE_PIVOT.md)
 
-Android 8.0 及以上 · 包名 `com.ctomall.chatdesk` · versionCode `4018000`。**v4.18.0 已发布（入站视频下载与外部播放，不改原型视觉）：** 官方 APK 55,180,690 bytes，SHA-256 `8e61ab566d18520c1dd38e55271e4aa1f206323c2ff78b821b7f3ad07b515d04`；Actions run `50329903808` 成功；v4.17.0 免 API 更新器实测发现 v4.18.0。Rust 暂存视频原消息，`durationSec` 取 `video_message.seconds`；新 JNI `nativeDownloadVideo` 用 `DownloadParams::encrypted(...MediaType::Video)` + `client.download` 下载解密到 `filesDir/chatdesk_media`，发 `media.downloaded(kind=VIDEO)`；前端 `[视频] m:ss` 预览、未下载提示“点按可下载视频”、操作面板“下载视频”、下载后点按视频卡片用 FileProvider + ACTION_VIEW 交系统应用播放。纯自有库，无 Wupp 条目。
+Android 8.0 及以上 · 包名 `com.ctomall.chatdesk` · versionCode `4019000`。v4.18.0 已发布（入站视频下载与外部播放，官方 APK 55,180,690 bytes，SHA-256 `8e61ab566d18520c1dd38e55271e4aa1f206323c2ff78b821b7f3ad07b515d04`，Actions run `50329903808`）。**v4.19.0 修复本地未读徽标（不改原型视觉）：** 打开真实桥聊天页自动把该线程本机未读清零（经 `canonical()` 解析 LID/PN 别名）；正在查看的会话新入站消息不累计未读；离开后新消息恢复累计；仅本机未读，不向 WhatsApp 发送已读回执。Rust 库未改（21 个自有 JNI）。
+
+## 4.19.0 · 本地未读状态修复（不改原型视觉）
+
+- 缓存 `ChatDeskBridgeCacheOps.markThreadRead(cache, chatJid)`：canonical 别名解析 → 目标线程 unread=0，其它线程不变，已为 0 时幂等返回原 cache。
+- Manager 新增 `activeChatJid`、`setActiveChat(jid)`、`clearActiveChat(jid)`；`MessageReceived` 对本会话入站消息在入站后清除本地未读；聊天页进入 `DisposableEffect(chatJid)` 调用 `setActiveChat`，离开清除追踪。
+- 只改本地未读徽标，不发送 WhatsApp 已读回执；全套 30 项 JVM/Robolectric 测试通过（新增本地未读清零/别名/其它线程不受影响/幂等测试）。Rust 库未改。
 
 ## 4.18.0 · 入站视频下载与外部播放（不改原型视觉）
 

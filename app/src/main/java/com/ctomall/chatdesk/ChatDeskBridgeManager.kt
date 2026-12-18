@@ -30,6 +30,7 @@ class ChatDeskBridgeManager private constructor(context: Context) {
     private val file = File(app.filesDir, "chatdesk_bridge_ui.json")
     private val lock = Any()
     @Volatile private var initialized = false
+    private var activeChatJid: String? = null
 
     var state by mutableStateOf(ChatDeskBridgeSnapshot())
         private set
@@ -76,6 +77,18 @@ class ChatDeskBridgeManager private constructor(context: Context) {
         scope.launch { ChatDeskNativeBridge.connect() }
     }
 
+    fun setActiveChat(chatJid: String?) {
+        activeChatJid = chatJid
+        if (chatJid != null) {
+            val next = ChatDeskBridgeCacheOps.markThreadRead(cache, chatJid)
+            if (next != cache) { cache = next; save() }
+        }
+    }
+
+    fun clearActiveChat(chatJid: String) {
+        if (activeChatJid == chatJid) activeChatJid = null
+    }
+
     fun connect() {
         if (!initialized) { start(); return }
         state = state.copy(phase = "starting", message = "正在连接 WhatsApp…", connected = false)
@@ -103,7 +116,14 @@ class ChatDeskBridgeManager private constructor(context: Context) {
         state = ChatDeskEventEnvelope.reduce(state, event)
         when (event) {
             is ChatDeskBridgeEvent.MessageReceived -> {
-                cache = ChatDeskBridgeCacheOps.reconcileSameNameDirectThreads(ChatDeskBridgeCacheOps.ingest(cache, event.message))
+                var next = ChatDeskBridgeCacheOps.reconcileSameNameDirectThreads(ChatDeskBridgeCacheOps.ingest(cache, event.message))
+                val active = activeChatJid
+                if (active != null && !event.message.fromMe) {
+                    val incomingChat = ChatDeskBridgeCacheOps.canonical(next, event.message.chatJid)
+                    val activeKey = ChatDeskBridgeCacheOps.canonical(next, active)
+                    if (incomingChat == activeKey) next = ChatDeskBridgeCacheOps.markThreadRead(next, activeKey)
+                }
+                cache = next
                 save()
             }
             is ChatDeskBridgeEvent.State -> if (event.ownJid.isNotBlank() && cache.ownJid != event.ownJid) {
