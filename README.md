@@ -4,7 +4,7 @@
 
 [GitHub Releases](https://github.com/ctomall/chatdesk/releases/latest) · [v4.25.0 更新说明](release-notes/v4.25.0.md) · [自有桥改造说明](docs/OWN_BRIDGE_PIVOT.md)
 
-Android 8.0 及以上 · 包名 `com.ctomall.chatdesk` · versionCode `4025000`。v4.24.0 已发布（发送联系人名片，官方 APK 55,278,158 bytes，SHA-256 `3255b7174852b1362ef32c2fb6c06c75405fd7f4dd4d29a55e832178acc85047`，Actions run `50343171948`）。**v4.25.0 新增创建投票与投票卡片（不改原型视觉）：** 会话选项新增“创建投票”→ 问题/选项（每行一个，至少两个）/单选或多选（最多两项）对话框；Rust 新 JNI `nativeSendPoll` 调 `client.polls().create(&jid,&question,&options,selectable)`（kind=POLL，25 JNI），不从 Rust 暴露投票密钥；Rust 实时/历史投射 pollQuestion/pollOptions/pollSelectable，前端 `[投票] 问题` 预览、投票卡片展示编号选项并在面板注明暂不支持在 ChatDesk 投票；发送状态 SENT/FAILED、可重发。纯自有库，无 Wupp 条目。
+Android 8.0 及以上 · 包名 `com.ctomall.chatdesk` · versionCode `4025000`。**v4.25.0 已发布（创建投票与投票卡片，不改原型视觉）：** 官方 APK 55,329,870 bytes，SHA-256 `c717c64ee4c6bed5b25dd6ea0c15347db7f32c821684495c7e94eb30edbfa034`；Actions run `50344809798` 成功；v4.24.0 免 API 更新器实测发现 v4.25.0。会话选项新增“创建投票”→ 问题/选项（每行一个，至少两个）/单选或多选（最多两项）对话框；Rust 新 JNI `nativeSendPoll` 调 `client.polls().create(&jid,&question,&options,selectable)`（kind=POLL，25 JNI），不从 Rust 暴露投票密钥；Rust 实时/历史投射 pollQuestion/pollOptions/pollSelectable，前端 `[投票] 问题` 预览、投票卡片展示编号选项并在面板注明暂不支持在 ChatDesk 投票；发送状态 SENT/FAILED、可重发。纯自有库，无 Wupp 条目。
 
 ## 4.25.0 · 创建投票与投票卡片（不改原型视觉）
 
