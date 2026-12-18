@@ -1,4 +1,6 @@
-# ChatDesk 3.4.0 · 真实协议桥：消息、媒体、联系人、群组、频道、状态、会话管理、隐私、输入辅助、全局搜索与备份
+# ChatDesk · 当前稳定版 v2.3.0（纯本机工作台）
+
+> **方向纠正（2026-12-18）**：v2.4.0–v3.4.0 是打包 Wupp v1.1.2 预编译桥的**交互参照原型**，已全部转为 prerelease 并取消 Latest，不再作为正式升级目标。ChatDesk 下一阶段将用 `whatsapp-rust` 构建**自己的 Rust 协议桥与自有 JNI/事件契约**，再改造前端交互；不接入/打包 Wupp。详见 [自有 Rust 桥改造说明](docs/OWN_BRIDGE_PIVOT.md)。以下 v3.4.0 段仅保留为参照原型记录。
 
 [GitHub Releases](https://github.com/ctomall/chatdesk/releases/latest) · [v3.4.0 更新说明](release-notes/v3.4.0.md) · [Wupp 功能与协议桥审计](docs/WUPP_PARITY_AUDIT.md)
 
