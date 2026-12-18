@@ -4,7 +4,7 @@
 
 [GitHub Releases](https://github.com/ctomall/chatdesk/releases/latest) · [v4.4.0 更新说明](release-notes/v4.4.0.md) · [自有桥改造说明](docs/OWN_BRIDGE_PIVOT.md)
 
-Android 8.0 及以上 · 包名 `com.ctomall.chatdesk` · versionCode `4004000`。v4.3.0 已发布（成对交付入站表情/编辑/撤回，Actions run 50305346159）。**v4.4.0 修复真机会话不显示/UNSUPPORTED：** 主 ChatDesk 聊天列表直接合并显示自有桥真实会话（不再只有“真实会话”子页面可见）；Rust 改用解包后的 base message 提取文本；非文本消息显示中文类型预览；协议控制消息不再生成空会话；旧缓存 `[UNSUPPORTED]` 迁移为中文标记。仍使用纯自有 `libchatdesk_bridge.so`、自有 JNI/事件，APK 无 Wupp `.so`/包名/资产。历史同步未接入，只能显示连接后新到消息与旧缓存。
+Android 8.0 及以上 · 包名 `com.ctomall.chatdesk` · versionCode `4004000`。**v4.4.0 已发布（修复真机会话不显示/UNSUPPORTED）：** 官方 APK 53,616,190 bytes，SHA-256 `14b13c6683b6a5d3c13a7cdd05af2dd981048f67a719369fcc82cf1bfaa25c7d`；Actions run `50306737018` 成功；v4.3.0 官方更新器实测发现 v4.4.0。主 ChatDesk 聊天列表直接合并显示自有桥真实会话；Rust 改用解包后的 base message 提取文本；非文本消息显示中文类型预览；协议控制消息不再生成空会话；旧缓存 `[UNSUPPORTED]` 迁移为中文标记。仍使用纯自有 `libchatdesk_bridge.so`、自有 JNI/事件，APK 无 Wupp `.so`/包名/资产。历史同步未接入，只能显示连接后新到消息与旧缓存。
 
 ## 4.4.0 · 主界面接入真实会话、文本解包与类型预览
 
