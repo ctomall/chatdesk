@@ -274,3 +274,9 @@
 - 前端：`ChatDeskNativeBridge.markGroupRead(chatJid,List<Pair<id,sender>>)`；`readReceiptEntries` 以 canonical 缓存中的入站未撤回消息解析 sender（过滤 local/缺失/自发）；Manager sendReadReceipts 群聊 entries.take(100) 异步调用，sent<size 时 Toast 部分失败；setActiveChat/活跃入站触发沿用既有路径；状态不发送。
 - 测试：cache 新增群聊回执条目解析/去重/忽略 local 缺失/排除自发与撤回/DM自发为空，全套 39 项通过。限制：逐条发送每次最多100；旧无ID/无sender不补发；played未做；真实群已读待验证。
 - **v4.28.0 正式发布**：Actions run `50349816498`（attempt 1 Build 再次卡住，取消后 rerun attempt 2 成功）；官方 APK 55,498,190 bytes，SHA-256 `9a2d5aa5374f59e0bff40d9246fc71e0ab91119b9c05365fdddb7629dc0f67c8`（本地构建 `1efcbdfc…`，55,514,574 bytes）；v2/v3 签名、zipalign 通过；官方 APK lib 仅含新版自有 `libchatdesk_bridge.so`（arm64 20,247,968 / x86_64 23,701,424），`wupp|whatsbridge` 命名条目 0；v4.27.0 免 API 更新器实测发现 v4.28.0。
+
+## Round 43：语音已播放回执（v4.29.0，不改原型视觉）
+
+- Rust `nativeMarkPlayed(chatJid,messageId,senderJid)`：校验 id 非空；sender 空 None / 非空 parse Jid；`client.mark_as_played(&jid,sender_opt.as_ref(),&[id.as_str()]).await`；Ok `message.played_sent {chatJid,messageId}` JNI_TRUE；Err bridge.error JNI_FALSE。新库：x86_64 23,717,936 bytes SHA-256 `d46f9b1638154f6881ca8766cc2f31347c43606ab3a2e133861a217f2cb35ecc`；arm64-v8a 20,265,760 bytes SHA-256 `82ec4273b13ecfd4de3c5d0fc9f38d5c3edd650cdea00de723fd31b5b3803b34`；JNI 28 个。
+- 前端：`ChatDeskLine.playedSent`；`playedReceiptTarget(cache,chatJid,id)`（canonical；排除空/local/缺失/fromMe/deleted/playedSent/msgType!=AUDIO；群聊要求 sender，私聊 sender=""）；`markPlayedSent`（updateLine 幂等设 true）；Manager `markPlayed` 连接时取 target，异步 Native.markPlayed，成功 markPlayedSent+save，失败 Toast；`VisualAudioContent(...,onPlayed)` OnCompletionListener 完整结束调用 onPlayed，VisualBridgeBubble 增 onAudioPlayed，screen 传 manager.markPlayed(chatJid,it)。
+- 测试：cache 新增 played 资格/群 sender/幂等/排除自发local缺失图片/重试不影响 playedSent，全套 40 项通过。限制：仅 App 内完整播放对方语音；视频不外发 played；超时重播可能重发；真机待验证。

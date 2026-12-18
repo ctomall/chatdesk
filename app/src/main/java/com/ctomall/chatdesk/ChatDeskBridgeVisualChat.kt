@@ -221,7 +221,7 @@ private fun visualVideoDurationSeconds(file: File): Int {
 }
 
 @Composable
-private fun VisualAudioContent(c: DsColors, line: ChatDeskLine, mine: Boolean, textColor: Color, metaColor: Color) {
+private fun VisualAudioContent(c: DsColors, line: ChatDeskLine, mine: Boolean, textColor: Color, metaColor: Color, onPlayed: () -> Unit) {
     val path = line.mediaPath
     val hasFile = path.isNotBlank() && File(path).isFile
     var playing by remember(path) { mutableStateOf(false) }
@@ -240,7 +240,7 @@ private fun VisualAudioContent(c: DsColors, line: ChatDeskLine, mine: Boolean, t
                     val mp = player ?: MediaPlayer().also {
                         it.setDataSource(path)
                         it.prepare()
-                        it.setOnCompletionListener { done -> playing = false; runCatching { done.seekTo(0) } }
+                        it.setOnCompletionListener { done -> playing = false; runCatching { done.seekTo(0) }; onPlayed() }
                         it.setOnErrorListener { _, _, _ -> playing = false; failed = true; true }
                         player = it
                     }
@@ -285,7 +285,7 @@ private fun VisualAudioContent(c: DsColors, line: ChatDeskLine, mine: Boolean, t
 @Composable
 private fun VisualBridgeBubble(
     c: DsColors, line: ChatDeskLine, onTap: () -> Unit, onOpenDocument: (ChatDeskLine) -> Unit,
-    onOpenLocation: (ChatDeskLine) -> Unit, onOpenContact: (ChatDeskLine) -> Unit
+    onOpenLocation: (ChatDeskLine) -> Unit, onOpenContact: (ChatDeskLine) -> Unit, onAudioPlayed: (ChatDeskLine) -> Unit
 ) {
     val mine = line.fromMe
     val shape = RoundedCornerShape(17.dp, 17.dp, if (mine) 4.dp else 17.dp, if (mine) 17.dp else 4.dp)
@@ -399,7 +399,7 @@ private fun VisualBridgeBubble(
                         Text(if (docReady) "已下载 · 点按用其他应用打开" else "点按可下载文件", color = metaColor, fontSize = 10.sp, modifier = Modifier.padding(top = 3.dp))
                     }
                 } else if (line.msgType.uppercase() == "AUDIO") {
-                    VisualAudioContent(c, line, mine, textColor, metaColor)
+                    VisualAudioContent(c, line, mine, textColor, metaColor, onPlayed = { onAudioPlayed(line) })
                 } else if (line.msgType.uppercase() == "VIDEO" && line.mediaPath.isNotBlank() && File(line.mediaPath).isFile) {
                     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(c.field.copy(alpha = if (mine) .55f else .85f)).padding(8.dp).pressClickable(scaleDown = 0.985f, onClick = { onOpenDocument(line) })) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -628,7 +628,8 @@ fun ChatDeskBridgeStyledChatDetailScreen(store: ChatDeskStore, chatJid: String) 
                     c, line, onTap = { actionTargetId = line.id },
                     onOpenDocument = { openBridgeDocument(context, it, store) },
                     onOpenLocation = { openBridgeLocation(context, it, store) },
-                    onOpenContact = { openBridgeContactDialer(context, it, store) }
+                    onOpenContact = { openBridgeContactDialer(context, it, store) },
+                    onAudioPlayed = { manager.markPlayed(chatJid, it) }
                 )
             }
             if (lines.isEmpty()) item { DsEmptyState("chat", "还没有消息", "连接后输入文字发送第一条真实消息。") }

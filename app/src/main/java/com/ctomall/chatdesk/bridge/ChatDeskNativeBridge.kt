@@ -49,6 +49,7 @@ object ChatDeskNativeBridge {
     private external fun nativeSendPoll(chatJid: String, question: String, optionsText: String, selectableCount: Int): String?
     private external fun nativeMarkRead(chatJid: String, idsText: String): Boolean
     private external fun nativeMarkGroupRead(chatJid: String, entriesText: String): Int
+    private external fun nativeMarkPlayed(chatJid: String, messageId: String, senderJid: String): Boolean
 
     fun version(): String = if (isLoaded) runCatching { nativeVersion() }.getOrDefault("") else ""
     fun init(filesDir: String, listener: BridgeEventListener): Boolean =
@@ -96,4 +97,6 @@ object ChatDeskNativeBridge {
         isLoaded && ids.isNotEmpty() && runCatching { nativeMarkRead(chatJid, ids.joinToString("\n")) }.getOrDefault(false)
     fun markGroupRead(chatJid: String, entries: List<Pair<String, String>>): Int =
         if (!isLoaded || entries.isEmpty()) 0 else runCatching { nativeMarkGroupRead(chatJid, entries.joinToString("\n") { "${it.first}|${it.second}" }) }.getOrDefault(0)
+    fun markPlayed(chatJid: String, messageId: String, senderJid: String): Boolean =
+        isLoaded && messageId.isNotBlank() && runCatching { nativeMarkPlayed(chatJid, messageId, senderJid) }.getOrDefault(false)
 }

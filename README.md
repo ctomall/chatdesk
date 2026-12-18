@@ -1,10 +1,16 @@
-# ChatDesk 4.28.0 · 自有 Rust 协议桥：群聊已读回执（不改原型视觉）
+# ChatDesk 4.29.0 · 自有 Rust 协议桥：语音已播放回执（不改原型视觉）
 
 > v4.0.0 是方向纠正后的第一个 ChatDesk 自有协议桥版本：使用 ChatDesk 自己的 Rust crate（基于 MIT `whatsapp-rust`）、自有 JNI 与自有事件信封，移除 Wupp 预编译库、JNI 包、Wupp 前端文件与资产。当前自有桥范围：连接、二维码/配对码与文本收发；更多能力在后续版本逐项迁移。详见 [自有 Rust 桥改造说明](docs/OWN_BRIDGE_PIVOT.md)。
 
-[GitHub Releases](https://github.com/ctomall/chatdesk/releases/latest) · [v4.28.0 更新说明](release-notes/v4.28.0.md) · [自有桥改造说明](docs/OWN_BRIDGE_PIVOT.md)
+[GitHub Releases](https://github.com/ctomall/chatdesk/releases/latest) · [v4.29.0 更新说明](release-notes/v4.29.0.md) · [自有桥改造说明](docs/OWN_BRIDGE_PIVOT.md)
 
-Android 8.0 及以上 · 包名 `com.ctomall.chatdesk` · versionCode `4028000`。**v4.28.0 已发布（群聊已读回执，不改原型视觉）：** 官方 APK 55,498,190 bytes，SHA-256 `9a2d5aa5374f59e0bff40d9246fc71e0ab91119b9c05365fdddb7629dc0f67c8`；Actions run `50349816498`（attempt 1 Build 卡住，取消后 attempt 2 重跑成功）；v4.27.0 免 API 更新器实测发现 v4.28.0。Rust 新 JNI `nativeMarkGroupRead(chatJid, entriesText)` 接收 `id|senderJid` 每行一条，逐条 `client.mark_as_read(&group,Some(&sender),&[id])`，返回成功数、发 `message.read_sent` 与失败 `bridge.error`，共 27 个自有 JNI；前端 `readReceiptEntries` 从缓存解析对方未读消息发送者（排除自发/撤回/缺失/local），`sendReadReceipts` 对群聊最多取 100 条调用原生，部分失败 Toast，不谎报；打开群聊/正在查看群聊时触发，状态仍不发。纯自有库，无 Wupp 条目。
+Android 8.0 及以上 · 包名 `com.ctomall.chatdesk` · versionCode `4029000`。v4.28.0 已发布（群聊已读回执，官方 APK 55,498,190 bytes，SHA-256 `9a2d5aa5374f59e0bff40d9246fc71e0ab91119b9c05365fdddb7629dc0f67c8`，Actions run `50349816498` attempt 2）。**v4.29.0 新增语音已播放回执（不改原型视觉）：** Rust 新 JNI `nativeMarkPlayed(chatJid,messageId,senderJid)` 调 `client.mark_as_played(&chat,sender_opt,&[id])`，成功发 `message.played_sent`，共28个自有 JNI；前端 `ChatDeskLine.playedSent`、`playedReceiptTarget`/`markPlayedSent`、Manager `markPlayed`；本地 MediaPlayer 完整播放收到的语音到结束后触发，已发送则幂等，自发/图片/本地/缺失/群缺 sender 不触发；失败 Toast 不置位。纯自有库，无 Wupp 条目。
+
+## 4.29.0 · 语音已播放回执（不改原型视觉）
+
+- Rust `nativeMarkPlayed(chatJid,messageId,senderJid)`：messageId 空 false；sender 空 → None，否则解析 Jid（非法 bridge.error/false）；`client.mark_as_played(&jid,sender_opt.as_ref(),&[id]).await`（库内隐私规则）；成功 `message.played_sent {chatJid,messageId}` 返回 true，失败 `bridge.error` 返回 false。共28个 JNI。
+- 前端：`ChatDeskLine.playedSent`；`playedReceiptTarget` 仅对方/未撤回/AUDIO/未 played/非 local；群聊 sender 必须非空、私聊 sender 空；`markPlayedSent` 幂等只改合格 AUDIO；Manager `markPlayed` 连接时异步调用，成功置 playedSent 保存、失败 Toast；`VisualAudioContent` 新增 onPlayed 回调，`OnCompletionListener` 完整播放结束时调用，screen 传 `{ manager.markPlayed(chatJid,it) }`；暂停/手动停止/离开不触发。
+- 全套 40 项 JVM/Robolectric 测试通过（新增资格/群sender/幂等/排除自发local缺失图片/与重试互不影响测试）。限制：仅 App 内完整播放的对方语音；视频不外发 played；超时重播可能重发；真机待验证。
 
 ## 4.28.0 · 群聊已读回执（不改原型视觉）
 

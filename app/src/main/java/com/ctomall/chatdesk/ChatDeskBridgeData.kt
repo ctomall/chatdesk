@@ -44,7 +44,8 @@ data class ChatDeskLine(
     val contactPhone: String = "",
     val pollQuestion: String = "",
     val pollOptions: List<String> = emptyList(),
-    val pollSelectable: Int = 0
+    val pollSelectable: Int = 0,
+    val playedSent: Boolean = false
 )
 
 @Serializable
@@ -391,6 +392,25 @@ object ChatDeskBridgeCacheOps {
             val line = lines.firstOrNull { it.id == id } ?: return@mapNotNull null
             if (line.fromMe || line.deleted || line.senderJid.isBlank()) null else id to line.senderJid
         }
+    }
+
+    /** Returns (messageId, senderJidForGroupOrEmptyForDm) when a received audio message is eligible for a played receipt. */
+    fun playedReceiptTarget(cache: ChatDeskBridgeCache, chatJid: String, id: String): Pair<String, String>? {
+        if (id.isBlank() || id.startsWith("local-")) return null
+        val key = canonical(cache, chatJid)
+        val line = cache.messages[key]?.firstOrNull { it.id == id } ?: return null
+        if (line.fromMe || line.deleted || line.playedSent || line.msgType.uppercase() != "AUDIO") return null
+        val sender = if (key.endsWith("@g.us")) line.senderJid else ""
+        if (key.endsWith("@g.us") && sender.isBlank()) return null
+        return id to sender
+    }
+
+    fun markPlayedSent(cache: ChatDeskBridgeCache, chatJid: String, id: String): ChatDeskBridgeCache {
+        if (id.isBlank()) return cache
+        val key = canonical(cache, chatJid)
+        val line = cache.messages[key]?.firstOrNull { it.id == id } ?: return cache
+        if (line.fromMe || line.deleted || line.playedSent || line.msgType.uppercase() != "AUDIO") return cache
+        return updateLine(cache, key, id) { it.copy(playedSent = true) }
     }
 
     /** Moves a failed outgoing line back to SENDING so a manual retry can reuse it in place. */

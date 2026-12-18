@@ -503,6 +503,23 @@ class ChatDeskBridgeManager private constructor(context: Context) {
         }
     }
 
+    fun markPlayed(chatJid: String, line: ChatDeskLine) {
+        if (state.phase != "connected" || !initialized) return
+        val key = ChatDeskBridgeCacheOps.canonical(cache, chatJid)
+        val target = ChatDeskBridgeCacheOps.playedReceiptTarget(cache, key, line.id) ?: return
+        scope.launch {
+            val ok = ChatDeskNativeBridge.markPlayed(key, target.first, target.second)
+            main.post {
+                if (ok) {
+                    val next = ChatDeskBridgeCacheOps.markPlayedSent(cache, key, target.first)
+                    if (next != cache) { cache = next; save() }
+                } else {
+                    toast("已播放回执发送失败")
+                }
+            }
+        }
+    }
+
     fun sendReaction(chatJid: String, line: ChatDeskLine, emoji: String) {
         if (state.phase != "connected" || !initialized) { toast("尚未连接 WhatsApp，无法发送表情"); return }
         if (line.id.startsWith("local-")) { toast("消息尚未发送完成，稍后再试"); return }

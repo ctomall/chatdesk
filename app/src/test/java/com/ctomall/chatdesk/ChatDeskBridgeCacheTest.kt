@@ -684,4 +684,34 @@ class ChatDeskBridgeCacheTest {
         val dm = ChatDeskBridgeCacheOps.ingest(ChatDeskBridgeCache(), incoming("dm-1", "123@s.whatsapp.net", "hi", 4000L, fromMe = true))
         assertTrue(ChatDeskBridgeCacheOps.readReceiptEntries(dm, "123@s.whatsapp.net", listOf("dm-1")).isEmpty())
     }
+
+    @Test fun playedReceiptTargetsReceivedAudioOnceAndCarriesGroupSender() {
+        val dm = "123@s.whatsapp.net"
+        val incomingAudio = ChatDeskIncomingMessage("voice-dm-1", dm, dm, "Alice", false, 50000L, "", "AUDIO", "999@s.whatsapp.net", durationSeconds = 8)
+        var cache = ChatDeskBridgeCacheOps.ingest(ChatDeskBridgeCache(), incomingAudio)
+        assertEquals("voice-dm-1" to "", ChatDeskBridgeCacheOps.playedReceiptTarget(cache, dm, "voice-dm-1"))
+        val sent = ChatDeskBridgeCacheOps.markPlayedSent(cache, dm, "voice-dm-1")
+        assertTrue(sent.messages[dm]!!.single().playedSent)
+        assertTrue(ChatDeskBridgeCacheOps.playedReceiptTarget(sent, dm, "voice-dm-1") == null)
+        assertEquals(sent, ChatDeskBridgeCacheOps.markPlayedSent(sent, dm, "voice-dm-1"))
+        // Outgoing audio, images, local ids and unknown ids are not eligible.
+        cache = ChatDeskBridgeCacheOps.appendPendingAudio(cache, dm, "local-audio-1", "/tmp/a.m4a", 3, 51000L)
+        assertTrue(ChatDeskBridgeCacheOps.playedReceiptTarget(cache, dm, "local-audio-1") == null)
+        assertTrue(ChatDeskBridgeCacheOps.markPlayedSent(cache, dm, "local-audio-1").messages[dm]!!.first { it.id == "local-audio-1" }.playedSent.not())
+        assertTrue(ChatDeskBridgeCacheOps.playedReceiptTarget(cache, dm, "missing") == null)
+        val image = ChatDeskIncomingMessage("img-dm-1", dm, dm, "Alice", false, 52000L, "", "IMAGE", "999@s.whatsapp.net")
+        cache = ChatDeskBridgeCacheOps.ingest(cache, image)
+        assertTrue(ChatDeskBridgeCacheOps.playedReceiptTarget(cache, dm, "img-dm-1") == null)
+        // Group audio uses the sender JID as participant; missing sender is not eligible.
+        val group = "120363000000002@g.us"
+        val groupAudio = ChatDeskIncomingMessage("voice-g-1", group, "222@s.whatsapp.net", "Bob", false, 53000L, "", "AUDIO", "999@s.whatsapp.net", durationSeconds = 4)
+        var groupCache = ChatDeskBridgeCacheOps.ingest(ChatDeskBridgeCache(), groupAudio)
+        assertEquals("voice-g-1" to "222@s.whatsapp.net", ChatDeskBridgeCacheOps.playedReceiptTarget(groupCache, group, "voice-g-1"))
+        val noSender = ChatDeskIncomingMessage("voice-g-2", group, "", "未知", false, 54000L, "", "AUDIO", "999@s.whatsapp.net", durationSeconds = 4)
+        groupCache = ChatDeskBridgeCacheOps.ingest(groupCache, noSender)
+        assertTrue(ChatDeskBridgeCacheOps.playedReceiptTarget(groupCache, group, "voice-g-2") == null)
+        // Retry reset and mark SENT keep playedSent untouched (false until actually played).
+        val retried = ChatDeskBridgeCacheOps.markRetrying(cache, dm, "local-audio-1")
+        assertFalse(retried.messages[dm]!!.first { it.id == "local-audio-1" }.playedSent)
+    }
 }

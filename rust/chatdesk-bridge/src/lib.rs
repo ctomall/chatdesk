@@ -1369,6 +1369,47 @@ pub extern "system" fn Java_com_ctomall_chatdesk_bridge_ChatDeskNativeBridge_nat
     sent as jint
 }
 
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_ctomall_chatdesk_bridge_ChatDeskNativeBridge_nativeMarkPlayed(
+    mut env: JNIEnv,
+    _this: JObject,
+    chat_jid: JString,
+    message_id: JString,
+    sender_jid: JString,
+) -> jboolean {
+    let chat = jstring_to_rust(&mut env, &chat_jid).unwrap_or_default();
+    let message_id = jstring_to_rust(&mut env, &message_id).unwrap_or_default().trim().to_string();
+    let sender_raw = jstring_to_rust(&mut env, &sender_jid).unwrap_or_default().trim().to_string();
+    if message_id.is_empty() { return JNI_FALSE; }
+    let client = match BOT.lock().ok().and_then(|g| g.as_ref().map(|h| h.client())) {
+        Some(c) => c,
+        None => { emit("bridge.error", json!({"message": "bridge not connected"})); return JNI_FALSE; }
+    };
+    let jid: Jid = match chat.parse() {
+        Ok(j) => j,
+        Err(e) => { emit("bridge.error", json!({"message": format!("invalid chat JID: {e}")})); return JNI_FALSE; }
+    };
+    let sender_opt: Option<Jid> = if sender_raw.is_empty() {
+        None
+    } else {
+        match sender_raw.parse::<Jid>() {
+            Ok(j) => Some(j),
+            Err(e) => { emit("bridge.error", json!({"message": format!("invalid sender JID: {e}")})); return JNI_FALSE; }
+        }
+    };
+    let result = runtime().block_on(async { client.mark_as_played(&jid, sender_opt.as_ref(), &[message_id.as_str()]).await });
+    match result {
+        Ok(()) => {
+            emit("message.played_sent", json!({"chatJid": chat, "messageId": message_id}));
+            JNI_TRUE
+        }
+        Err(e) => {
+            emit("bridge.error", json!({"message": format!("mark played failed: {e}")}));
+            JNI_FALSE
+        }
+    }
+}
+
 /// Keep the callback class descriptor referenced in Rust so a future event router cannot
 /// silently drift from the Kotlin interface package.
 #[allow(dead_code)]
