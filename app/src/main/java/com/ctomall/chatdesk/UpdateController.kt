@@ -65,8 +65,8 @@ private class UpdateCancelled : IOException("cancelled")
 /**
  * Native GitHub Releases updater for ChatDesk.
  *
- * Flow: GET /repos/{owner}/{repo}/releases/latest -> read update.json + *.apk
- * -> download to cacheDir/updates -> SHA-256, package, versionCode and signer
+ * Flow: GET releases/latest/download/update.json (API-free primary; API fallback)
+ * -> read update.json + tag-pinned *.apk -> download to cacheDir/updates -> SHA-256, package, versionCode and signer
  * certificate verification -> system package installer. Android still requires
  * the user to confirm the install; there is no silent-install path.
  */
@@ -280,7 +280,62 @@ class UpdateController(context: Context) {
 
     private fun apiUrl(): String = "https://api.github.com/repos/${BuildConfig.OTA_OWNER}/${BuildConfig.OTA_REPO}/releases/latest"
 
+    private fun releaseLatestDownloadBase(): String =
+        "https://github.com/${BuildConfig.OTA_OWNER}/${BuildConfig.OTA_REPO}/releases/latest/download"
+
+    private fun releaseTagDownloadBase(tag: String): String =
+        "https://github.com/${BuildConfig.OTA_OWNER}/${BuildConfig.OTA_REPO}/releases/download/$tag"
+
+    /**
+     * Primary path avoids api.github.com entirely (shared-IP API quotas often return 403/429).
+     * GitHub's public `releases/latest/download/update.json` redirects to the latest release asset;
+     * the manifest contains APK name, size, SHA-256 and notes. Tag-pinned APK URL is used so a
+     * concurrent newer release cannot redirect us to a different APK after verification.
+     */
     private fun fetchLatest(): UpdateRelease {
+        return try {
+            fetchLatestFromManifest()
+        } catch (direct: Exception) {
+            try {
+                fetchLatestViaApi()
+            } catch (api: Exception) {
+                throw IOException(
+                    "更新检查失败：直连 Release 资产失败（${direct.message ?: "未知错误"}）；" +
+                        "GitHub API 回退也失败（${api.message ?: "未知错误"}）"
+                )
+            }
+        }
+    }
+
+    private fun fetchLatestFromManifest(): UpdateRelease {
+        val manifest = JSONObject(httpGetText("${releaseLatestDownloadBase()}/update.json", "application/octet-stream"))
+        val name = manifest.optString("versionName", "").trim()
+        val code = manifest.optLong("versionCode", 0L)
+        if (code <= 0 || name.isEmpty()) throw IOException("更新清单缺少有效的版本信息")
+        if (manifest.optString("packageName") != BuildConfig.APPLICATION_ID) throw IOException("更新清单的包名不匹配")
+        val sha = manifest.optString("sha256", "").lowercase(Locale.ROOT)
+        if (!sha.matches(Regex("[0-9a-f]{64}"))) throw IOException("更新清单缺少有效的 SHA-256 校验值")
+        val size = manifest.optLong("sizeBytes", 0L)
+        if (size <= 0L) throw IOException("更新清单缺少有效的文件大小")
+        val apkName = manifest.optString("apkAsset", "chatdesk-v$name.apk").trim()
+        if (!apkName.matches(Regex("[A-Za-z0-9._-]+")) || !apkName.endsWith(".apk")) throw IOException("更新清单的 APK 文件名无效")
+        val tag = "v$name"
+        return UpdateRelease(
+            tagName = tag,
+            versionName = name,
+            versionCode = code,
+            notes = manifest.optString("notes", ""),
+            apkUrl = "${releaseTagDownloadBase(tag)}/$apkName",
+            apkFileName = apkName,
+            sha256 = sha,
+            sizeBytes = size,
+            htmlUrl = "https://github.com/${BuildConfig.OTA_OWNER}/${BuildConfig.OTA_REPO}/releases/tag/$tag",
+            publishedAt = manifest.optString("publishedAt", "")
+        )
+    }
+
+    /** Fallback for environments where the direct release asset redirect is unavailable. */
+    private fun fetchLatestViaApi(): UpdateRelease {
         val release = JSONObject(httpGetText(apiUrl(), "application/vnd.github+json"))
         val tag = release.optString("tag_name", "").trim()
         val assets = release.optJSONArray("assets") ?: JSONArray()
@@ -356,7 +411,7 @@ class UpdateController(context: Context) {
             if (code !in 200..299) {
                 throw IOException(when (code) {
                     404 -> "未找到公开的 Release"
-                    403, 429 -> "GitHub API 暂时受限（HTTP $code）"
+                    403, 429 -> "GitHub 暂时限流（HTTP $code）"
                     else -> "GitHub 返回 HTTP $code"
                 })
             }

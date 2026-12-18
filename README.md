@@ -1,10 +1,16 @@
-# ChatDesk 4.6.0 · 自有 Rust 协议桥：历史同步 + 真实图片发送
+# ChatDesk 4.7.0 · 自有 Rust 协议桥 + 免 API 在线更新
 
 > v4.0.0 是方向纠正后的第一个 ChatDesk 自有协议桥版本：使用 ChatDesk 自己的 Rust crate（基于 MIT `whatsapp-rust`）、自有 JNI 与自有事件信封，移除 Wupp 预编译库、JNI 包、Wupp 前端文件与资产。当前自有桥范围：连接、二维码/配对码与文本收发；更多能力在后续版本逐项迁移。详见 [自有 Rust 桥改造说明](docs/OWN_BRIDGE_PIVOT.md)。
 
-[GitHub Releases](https://github.com/ctomall/chatdesk/releases/latest) · [v4.6.0 更新说明](release-notes/v4.6.0.md) · [自有桥改造说明](docs/OWN_BRIDGE_PIVOT.md)
+[GitHub Releases](https://github.com/ctomall/chatdesk/releases/latest) · [v4.7.0 更新说明](release-notes/v4.7.0.md) · [自有桥改造说明](docs/OWN_BRIDGE_PIVOT.md)
 
-Android 8.0 及以上 · 包名 `com.ctomall.chatdesk` · versionCode `4006000`。**v4.6.0 已发布（自有桥真实图片发送）：** 官方 APK 54,198,718 bytes，SHA-256 `29ead873a446cd4d0f20ce8a4a9883f7cdf7ea53bc74ea1aeec0c681c983f258`；Actions run `50309938348` 成功；v4.5.0 官方更新器实测发现 v4.6.0。Rust 用 `client.upload` 上传图片并 `media::image_message` 发送；前端图片选择器、本地预览、caption、PENDING→SENT/FAILED 状态。仍只含纯自有 `libchatdesk_bridge.so`，APK 无 Wupp `.so`/包名/资产。
+Android 8.0 及以上 · 包名 `com.ctomall.chatdesk` · versionCode `4007000`。v4.6.0 已发布（自有桥真实图片发送，官方 APK 54,198,718 bytes，SHA-256 `29ead873a446cd4d0f20ce8a4a9883f7cdf7ea53bc74ea1aeec0c681c983f258`，Actions run `50309938348`）。**v4.7.0 修复真机在线更新 HTTP 403：** 更新检查改为直连 `releases/latest/download/update.json`，不再依赖容易限流的 GitHub API；APK 使用标签固定 URL，失败才回退 API。
+
+## 4.7.0 · 在线更新免 GitHub API
+
+- `UpdateController.fetchLatest` 主路径：GET `releases/latest/download/update.json` → 读取清单 versionName/versionCode/packageName/apkAsset/sha256/sizeBytes/notes/publishedAt → APK URL 固定为 `releases/download/v{versionName}/{apkAsset}`；校验逻辑保持不变；直连失败才回退旧 API 路径，并合并两者错误信息。
+- 真机 v4.4.0 显示 403 是因为旧更新器请求 `api.github.com` 被共享出口限流；升级到 v4.7.0 后主路径不访问该 API。仍用旧版遇到 403 的用户需先从浏览器手动安装一次 v4.7.0。
+- 更新页说明文案同步更新。全套 17 项 JVM/Robolectric 测试通过。
 
 ## 4.6.0 · 自有桥真实图片发送
 

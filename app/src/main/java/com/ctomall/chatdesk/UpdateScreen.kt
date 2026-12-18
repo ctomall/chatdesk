@@ -367,7 +367,7 @@ private fun UpdateSourceCard(store: ChatDeskStore, context: android.content.Cont
             DsChip("HTTPS", background = c.accentSoft, foreground = c.accentInk)
         }
         Text(
-            "应用只请求 releases/latest，读取其中的 update.json 与 APK 资产。下载完成后再在本机做 SHA-256、包名、版本号和签名证书校验。",
+                    "应用优先直连 releases/latest/download/update.json 读取清单与 APK 资产（不依赖容易限流的 GitHub API），失败时才回退 API；下载完成后再在本机做 SHA-256、包名、版本号和签名证书校验。",
             color = c.text2, fontSize = 12.5.sp, lineHeight = 19.sp, modifier = Modifier.padding(top = 11.dp)
         )
         Row(Modifier.padding(top = 5.dp), horizontalArrangement = Arrangement.spacedBy(3.dp)) {

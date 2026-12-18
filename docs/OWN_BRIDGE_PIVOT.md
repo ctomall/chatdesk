@@ -115,3 +115,9 @@
 - 前端 `ChatDeskNativeBridge.sendImage`；`ChatDeskLine` 新增 msgType/mediaPath；`appendPendingImage` 生成带本地路径的 PENDING 图片气泡；`ChatDeskBridgeManager.sendImage` 成功后保留本地图片并 mark SENT/FAILED；`ChatDeskBridgeScreens` 图片按钮、OpenDocument image/*、`cache/chatdesk_out` 复制、caption、Bitmap 预览气泡、失败保留预览。
 - 测试：缓存新增待发图片预览/成功后保留路径/失败状态测试，全套 17 项通过。本轮不含入站图片下载，视频/语音/文件发送仍待。
 - **v4.6.0 正式发布**：Actions run `50309938348` 成功；官方 APK 54,198,718 bytes，SHA-256 `29ead873a446cd4d0f20ce8a4a9883f7cdf7ea53bc74ea1aeec0c681c983f258`（本地构建 `a9ada3f5…`）；v2/v3 签名、zipalign 通过；官方 APK lib 仅含新版自有 `libchatdesk_bridge.so`（arm64 19,697,440 / x86_64 23,024,688），`wupp|whatsbridge` 命名条目 0；v4.5.0 官方更新器实测发现 v4.6.0。
+
+## Round 21：在线更新免 GitHub API 修复（v4.7.0）
+
+- 真机反馈截图：ChatDesk v4.4.0 build 4004000 在线更新显示“GitHub API 暂时受限（HTTP 403）”。原因：旧 `UpdateController.fetchLatest` 直接 GET `api.github.com/repos/.../releases/latest`，共享出口 IP 被 GitHub 未认证 API 限流，与 Release 是否存在无关。
+- 修复：新增 `fetchLatestFromManifest` 为主路径，从 `https://github.com/ctomall/chatdesk/releases/latest/download/update.json` 取清单（已含 versionName/versionCode/packageName/apkAsset/sha256/sizeBytes/notes/publishedAt），APK 直链固定为 `https://github.com/ctomall/chatdesk/releases/download/v{name}/{apkAsset}`；旧 API 逻辑重命名 `fetchLatestViaApi` 仅作回退；403/429 文案改为“GitHub 暂时限流”；更新页说明同步。
+- 运行不涉及 Rust 库改动；全套 17 项测试通过。旧版 v4.4.0–v4.6.0 更新器仍是 API 路径，遇 403 时需从浏览器/Release 页手动覆盖安装一次 v4.7.0。
