@@ -94,7 +94,16 @@ class ChatDeskBridgeManager private constructor(context: Context) {
 
     private fun sendReadReceipts(chatJid: String, ids: List<String>) {
         if (state.phase != "connected" || !initialized) return
-        if (chatJid.endsWith("@g.us") || chatJid == "status@broadcast") return
+        if (chatJid.endsWith("@g.us")) {
+            val entries = ChatDeskBridgeCacheOps.readReceiptEntries(cache, chatJid, ids).take(100)
+            if (entries.isEmpty()) return
+            scope.launch {
+                val sent = ChatDeskNativeBridge.markGroupRead(chatJid, entries)
+                if (sent < entries.size) main.post { toast("部分群聊已读回执发送失败（$sent/${entries.size}）") }
+            }
+            return
+        }
+        if (chatJid == "status@broadcast") return
         val clean = ids.filter { it.isNotBlank() && !it.startsWith("local-") }.distinct().take(200)
         if (clean.isEmpty()) return
         scope.launch {

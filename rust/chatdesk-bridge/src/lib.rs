@@ -1322,6 +1322,53 @@ pub extern "system" fn Java_com_ctomall_chatdesk_bridge_ChatDeskNativeBridge_nat
     }
 }
 
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_ctomall_chatdesk_bridge_ChatDeskNativeBridge_nativeMarkGroupRead(
+    mut env: JNIEnv,
+    _this: JObject,
+    chat_jid: JString,
+    entries_text: JString,
+) -> jint {
+    let chat = jstring_to_rust(&mut env, &chat_jid).unwrap_or_default();
+    let raw = jstring_to_rust(&mut env, &entries_text).unwrap_or_default();
+    if !chat.ends_with("@g.us") {
+        emit("bridge.error", json!({"message": "group read receipts require a group chat JID"}));
+        return 0;
+    }
+    let entries: Vec<(String, Jid)> = raw.lines().filter_map(|line| {
+        let (id, sender) = line.trim().split_once('|')?;
+        let id = id.trim();
+        if id.is_empty() || id.contains('@') { return None; }
+        let sender = sender.trim().parse::<Jid>().ok()?;
+        Some((id.to_string(), sender))
+    }).collect();
+    if entries.is_empty() { return 0; }
+    let client = match BOT.lock().ok().and_then(|g| g.as_ref().map(|h| h.client())) {
+        Some(c) => c,
+        None => { emit("bridge.error", json!({"message": "bridge not connected"})); return 0; }
+    };
+    let jid: Jid = match chat.parse() {
+        Ok(j) => j,
+        Err(e) => { emit("bridge.error", json!({"message": format!("invalid chat JID: {e}")})); return 0; }
+    };
+    let mut sent: i32 = 0;
+    let mut last_error = String::new();
+    for (id, sender) in &entries {
+        let result = runtime().block_on(async { client.mark_as_read(&jid, Some(sender), &[id.as_str()]).await });
+        match result {
+            Ok(()) => sent += 1,
+            Err(e) => last_error = e.to_string(),
+        }
+    }
+    if sent > 0 {
+        emit("message.read_sent", json!({"chatJid": chat, "count": sent}));
+    }
+    if !last_error.is_empty() {
+        emit("bridge.error", json!({"message": format!("group mark read partial failure: sent {sent}/{}: {last_error}", entries.len())}));
+    }
+    sent as jint
+}
+
 /// Keep the callback class descriptor referenced in Rust so a future event router cannot
 /// silently drift from the Kotlin interface package.
 #[allow(dead_code)]

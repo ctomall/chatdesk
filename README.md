@@ -1,10 +1,16 @@
-# ChatDesk 4.27.0 · 自有 Rust 协议桥：历史媒体也可下载（不改原型视觉）
+# ChatDesk 4.28.0 · 自有 Rust 协议桥：群聊已读回执（不改原型视觉）
 
 > v4.0.0 是方向纠正后的第一个 ChatDesk 自有协议桥版本：使用 ChatDesk 自己的 Rust crate（基于 MIT `whatsapp-rust`）、自有 JNI 与自有事件信封，移除 Wupp 预编译库、JNI 包、Wupp 前端文件与资产。当前自有桥范围：连接、二维码/配对码与文本收发；更多能力在后续版本逐项迁移。详见 [自有 Rust 桥改造说明](docs/OWN_BRIDGE_PIVOT.md)。
 
-[GitHub Releases](https://github.com/ctomall/chatdesk/releases/latest) · [v4.27.0 更新说明](release-notes/v4.27.0.md) · [自有桥改造说明](docs/OWN_BRIDGE_PIVOT.md)
+[GitHub Releases](https://github.com/ctomall/chatdesk/releases/latest) · [v4.28.0 更新说明](release-notes/v4.28.0.md) · [自有桥改造说明](docs/OWN_BRIDGE_PIVOT.md)
 
-Android 8.0 及以上 · 包名 `com.ctomall.chatdesk` · versionCode `4027000`。**v4.27.0 已发布（修复历史媒体不可下载，不改原型视觉）：** 官方 APK 55,490,382 bytes，SHA-256 `6e2c27c79bb5d7b3b59cf5640d2bebff7507f20747bc5a62a8fca2e414af48fa`；Actions run `50348014968` 成功；v4.26.0 免 API 更新器实测发现 v4.27.0。Rust `HistorySync` 遍历消息时把图片/音频/文件/视频/贴纸的原始 `wa::Message` 也按消息 ID 暂存到 `MEDIA_MESSAGES`（历史上限 500，已存在同 ID 覆盖；实时阈值由 300 提高到 500）；前端无需改动，历史媒体占位上的下载按钮即可调用既有 `nativeDownload*` 下载解密并展示/播放/打开。无新增 JNI（仍 26 个）。纯自有库，无 Wupp 条目。
+Android 8.0 及以上 · 包名 `com.ctomall.chatdesk` · versionCode `4028000`。v4.27.0 已发布（历史媒体可下载，官方 APK 55,490,382 bytes，SHA-256 `6e2c27c79bb5d7b3b59cf5640d2bebff7507f20747bc5a62a8fca2e414af48fa`，Actions run `50348014968`）。**v4.28.0 新增群聊已读回执（不改原型视觉）：** Rust 新 JNI `nativeMarkGroupRead(chatJid, entriesText)` 接收 `id|senderJid` 每行一条，逐条 `client.mark_as_read(&group,Some(&sender),&[id])`，返回成功数、发 `message.read_sent` 与失败 `bridge.error`，共 27 个自有 JNI；前端 `readReceiptEntries` 从缓存解析对方未读消息发送者（排除自发/撤回/缺失/local），`sendReadReceipts` 对群聊最多取 100 条调用原生，部分失败 Toast，不谎报；打开群聊/正在查看群聊时触发，状态仍不发。纯自有库，无 Wupp 条目。
+
+## 4.28.0 · 群聊已读回执（不改原型视觉）
+
+- Rust `nativeMarkGroupRead(chatJid, entriesText) -> jint`：仅 `@g.us`；每行 `messageId|senderJid`（过滤空/异常 ID/无效 sender）；逐条 `client.mark_as_read(&jid,Some(&sender),&[id]).await`；统计成功数，成功>0 发 `message.read_sent {chatJid,count}`，有失败发 `bridge.error("group mark read partial failure: sent n/total: err")`；返回 sent。共 27 个 JNI。
+- 前端 `readReceiptEntries(cache,chatJid,ids)`：canonical、distinct、过滤 local/缺失、仅 fromMe=false && !deleted && senderJid 非空 → pairs；Manager `sendReadReceipts` 群聊分支取 entries.take(100) 调 `markGroupRead`，sent<entries.size 时 Toast 部分失败；私聊仍 `markRead`；状态不发送；`setActiveChat`/活跃消息触发路径不变。
+- 全套 39 项 JVM/Robolectric 测试通过（新增群聊回执条目解析/排除自发撤回缺失/local/DM 自发测试）。限制：逐条、每次最多 100；旧无 ID/无 sender 不补发；played 未做；真实群已读需手机验证。
 
 ## 4.27.0 · 历史媒体可下载（不改原型视觉）
 

@@ -663,4 +663,25 @@ class ChatDeskBridgeCacheTest {
         assertTrue(mergedRead.threads.single().unreadIds.isEmpty())
         assertEquals(0, mergedRead.threads.single().unread)
     }
+
+    @Test fun groupReadReceiptEntriesResolveIncomingSendersOnly() {
+        val group = "120363000000001@g.us"
+        val alice = ChatDeskIncomingMessage("g-1", group, "111@s.whatsapp.net", "Alice", false, 1000L, "大家好", "TEXT", "999@s.whatsapp.net")
+        val bob = ChatDeskIncomingMessage("g-2", group, "222@s.whatsapp.net", "Bob", false, 2000L, "收到", "TEXT", "999@s.whatsapp.net")
+        val mine = ChatDeskIncomingMessage("g-me", group, "999@s.whatsapp.net", "我", true, 3000L, "我发的", "TEXT", "999@s.whatsapp.net")
+        var cache = ChatDeskBridgeCacheOps.ingest(ChatDeskBridgeCache(), alice)
+        cache = ChatDeskBridgeCacheOps.ingest(cache, bob)
+        cache = ChatDeskBridgeCacheOps.ingest(cache, mine)
+        val thread = cache.threads.single()
+        assertEquals(listOf("g-1", "g-2"), thread.unreadIds)
+        val entries = ChatDeskBridgeCacheOps.readReceiptEntries(cache, group, thread.unreadIds + listOf("local-x", "missing", "g-me", "g-1"))
+        assertEquals(listOf("g-1" to "111@s.whatsapp.net", "g-2" to "222@s.whatsapp.net"), entries)
+        // Deleted/revoked incoming lines are not included; outgoing lines are never included.
+        val revoked = ChatDeskBridgeCacheOps.applyRemoteRevoke(cache, group, "g-2")
+        assertEquals(listOf("g-1" to "111@s.whatsapp.net"), ChatDeskBridgeCacheOps.readReceiptEntries(revoked, group, listOf("g-1", "g-2", "g-me")))
+        // Empty/whitespace-only ids and DM threads produce no group entries for outgoing messages.
+        assertTrue(ChatDeskBridgeCacheOps.readReceiptEntries(cache, group, listOf(" ", "local-1")).isEmpty())
+        val dm = ChatDeskBridgeCacheOps.ingest(ChatDeskBridgeCache(), incoming("dm-1", "123@s.whatsapp.net", "hi", 4000L, fromMe = true))
+        assertTrue(ChatDeskBridgeCacheOps.readReceiptEntries(dm, "123@s.whatsapp.net", listOf("dm-1")).isEmpty())
+    }
 }

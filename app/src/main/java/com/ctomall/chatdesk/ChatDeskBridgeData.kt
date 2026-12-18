@@ -383,6 +383,16 @@ object ChatDeskBridgeCacheOps {
         return cache.copy(threads = cache.threads.map { if (it.jid == key) it.copy(unread = 0, unreadIds = emptyList()) else it })
     }
 
+    /** Resolves each pending incoming id to its sender JID for group read receipts (participant required). */
+    fun readReceiptEntries(cache: ChatDeskBridgeCache, chatJid: String, ids: List<String>): List<Pair<String, String>> {
+        val key = canonical(cache, chatJid)
+        val lines = cache.messages[key].orEmpty()
+        return ids.distinct().filter { it.isNotBlank() && !it.startsWith("local-") }.mapNotNull { id ->
+            val line = lines.firstOrNull { it.id == id } ?: return@mapNotNull null
+            if (line.fromMe || line.deleted || line.senderJid.isBlank()) null else id to line.senderJid
+        }
+    }
+
     /** Moves a failed outgoing line back to SENDING so a manual retry can reuse it in place. */
     fun markRetrying(cache: ChatDeskBridgeCache, chatJid: String, id: String): ChatDeskBridgeCache {
         if (id.isBlank()) return cache
