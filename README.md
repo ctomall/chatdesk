@@ -4,7 +4,7 @@
 
 [GitHub Releases](https://github.com/ctomall/chatdesk/releases/latest) · [v4.19.0 更新说明](release-notes/v4.19.0.md) · [自有桥改造说明](docs/OWN_BRIDGE_PIVOT.md)
 
-Android 8.0 及以上 · 包名 `com.ctomall.chatdesk` · versionCode `4019000`。v4.18.0 已发布（入站视频下载与外部播放，官方 APK 55,180,690 bytes，SHA-256 `8e61ab566d18520c1dd38e55271e4aa1f206323c2ff78b821b7f3ad07b515d04`，Actions run `50329903808`）。**v4.19.0 修复本地未读徽标（不改原型视觉）：** 打开真实桥聊天页自动把该线程本机未读清零（经 `canonical()` 解析 LID/PN 别名）；正在查看的会话新入站消息不累计未读；离开后新消息恢复累计；仅本机未读，不向 WhatsApp 发送已读回执。Rust 库未改（21 个自有 JNI）。
+Android 8.0 及以上 · 包名 `com.ctomall.chatdesk` · versionCode `4019000`。**v4.19.0 已发布（本地未读徽标修复，不改原型视觉）：** 官方 APK 55,180,694 bytes，SHA-256 `b6b8f88e9c64d0d0008f8af8e8eabfec0eeee53425287c3a2efb040741403dce`；Actions run `50331210950` 成功；v4.18.0 免 API 更新器实测发现 v4.19.0。打开真实桥聊天页自动把该线程本机未读清零（经 `canonical()` 解析 LID/PN 别名）；正在查看的会话新入站消息不累计未读；离开后新消息恢复累计；仅本机未读，不向 WhatsApp 发送已读回执。Rust 库未改（21 个自有 JNI）。
 
 ## 4.19.0 · 本地未读状态修复（不改原型视觉）
 

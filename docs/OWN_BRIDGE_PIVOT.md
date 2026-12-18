@@ -209,3 +209,4 @@
 - 现象：此前已点开 Ctomall 真实聊天后，主列表仍显示未读数字（v4.12 截图两个 Ctomall 各 unread 1；此前未读只增不清）。
 - 修复：`ChatDeskBridgeCacheOps.markThreadRead`（canonical 别名 → 目标线程 unread=0，其它线程不变，幂等）；`ChatDeskBridgeManager.activeChatJid` + `setActiveChat/clearActiveChat`；`MessageReceived` 入站后若聊天页正在查看该 canonical 会话则清除本地未读（仍保留消息/预览/回执逻辑）；`ChatDeskBridgeStyledChatDetailScreen` 用 `DisposableEffect(chatJid)` 进入 `setActiveChat`、离开 `clearActiveChat`。
 - 仅清本机未读徽标，不发送 WhatsApp 已读回执；无任何视觉样式改动；Rust 库未改（21 JNI）。测试：cache 新增 1 项（清零/其它线程保留/重复读取幂等/LID 别名清零），全套 30 项通过。
+- **v4.19.0 正式发布**：Actions run `50331210950` 成功；官方 APK 55,180,694 bytes，SHA-256 `b6b8f88e9c64d0d0008f8af8e8eabfec0eeee53425287c3a2efb040741403dce`（本地构建 `d4ab66c9…`）；v2/v3 签名、zipalign 通过；官方 APK lib 仅含自有 `libchatdesk_bridge.so`（arm64 20,110,752 / x86_64 23,531,440），`wupp|whatsbridge` 命名条目 0；v4.18.0 免 API 更新器实测发现 v4.19.0。
