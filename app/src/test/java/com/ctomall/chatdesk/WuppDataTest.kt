@@ -355,4 +355,26 @@ class WuppDataTest {
         assertEquals(2, WuppLocalTools.searchMessages(list, d, "").size)
         assertEquals(0, WuppLocalTools.searchMessages(list, d, "不存在").size)
     }
+
+    @Test fun statusViewerReceiptsAndOfficialShareIntentsWork() {
+        var d = data("STATUS_UPSERT" to """{"id":"own1","chatJid":"status@broadcast","senderJid":"999@s.whatsapp.net","senderName":"我","isFromMe":true,"timestamp":1700000000000,"body":"我的状态","msgType":"TEXT"}""")
+        assertTrue(d.statuses["own1"]!!.viewers.isEmpty())
+        d = reduceWuppData(d,"RECEIPT", """{"chatJid":"status@broadcast","receiptType":"READ","senderJid":"123@s.whatsapp.net","messageIds":["own1"],"timestamp":1700000005000}""")
+        assertEquals(1700000005000L,d.statuses["own1"]!!.viewers["123@s.whatsapp.net"])
+        d = reduceWuppData(d,"RECEIPT", """{"chatJid":"status@broadcast","receiptType":"PLAYED","senderJid":"456@s.whatsapp.net","messageIds":["own1"],"timestamp":1700000006000}""")
+        assertEquals(2,d.statuses["own1"]!!.viewers.size)
+        d = reduceWuppData(d,"RECEIPT", """{"chatJid":"status@broadcast","receiptType":"READ","senderJid":"123@s.whatsapp.net","messageIds":["other"],"timestamp":1700000007000}""")
+        assertEquals(2,d.statuses["own1"]!!.viewers.size)
+        val ti = WuppStatusShare.textStatusIntent("今天好")
+        assertEquals(android.content.Intent.ACTION_SEND, ti.action)
+        assertEquals("text/plain", ti.type)
+        assertEquals("今天好", ti.getStringExtra(android.content.Intent.EXTRA_TEXT))
+        val uri = android.net.Uri.parse("content://com.ctomall.chatdesk.fileprovider/wupp_cache/x.jpg")
+        val mi = WuppStatusShare.mediaStatusIntent(uri,"image/jpeg","海边")
+        assertEquals(android.content.Intent.ACTION_SEND, mi.action)
+        assertEquals("image/jpeg", mi.type)
+        assertEquals(uri, mi.extras?.get(android.content.Intent.EXTRA_STREAM))
+        assertEquals("海边", mi.getStringExtra(android.content.Intent.EXTRA_TEXT))
+        assertTrue(mi.flags and android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION != 0)
+    }
 }

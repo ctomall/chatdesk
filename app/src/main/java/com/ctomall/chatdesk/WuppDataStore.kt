@@ -134,7 +134,8 @@ data class WuppStatus(
     val mediaStatus: String = "",
     val mediaError: String = "",
     val viewed: Boolean = false,
-    val reactions: Map<String, String> = emptyMap()
+    val reactions: Map<String, String> = emptyMap(),
+    val viewers: Map<String, Long> = emptyMap()
 )
 
 @Serializable
@@ -336,12 +337,25 @@ private fun wuppApplyReceipt(data: WuppData, obj: JSONObject): WuppData {
             } else m
         }
     }
-    if (!changed) return data
+    val viewer = (wuppNormJid(obj.optString("senderJid")).ifBlank { wuppNormJid(obj.optString("altSenderJid")) })
+    val viewerTs = wuppTimestamp(obj.optLong("timestamp", System.currentTimeMillis()))
+    val statusViewers = data.statuses.toMutableMap()
+    var statusChanged = false
+    if (chatHint == "status@broadcast" && receipt in setOf("READ", "PLAYED") && viewer.isNotBlank()) {
+        for (id in messageIds) {
+            val old = statusViewers[id] ?: continue
+            if (!old.isFromMe) continue
+            if (old.viewers[viewer] == viewerTs) continue
+            statusViewers[id] = old.copy(viewers = old.viewers + (viewer to viewerTs))
+            statusChanged = true
+        }
+    }
+    if (!changed && !statusChanged) return data
     val chats = data.chats.map { c ->
         val newList = newMessages[c.jid] ?: return@map c
         if (c.lastMessage.isNotBlank() || newList.isEmpty()) c else c
     }
-    return data.copy(messages = newMessages, chats = chats, eventCount = data.eventCount + 1, lastEventAt = System.currentTimeMillis())
+    return data.copy(messages = newMessages, chats = chats, statuses = statusViewers, eventCount = data.eventCount + 1, lastEventAt = System.currentTimeMillis())
 }
 
 private fun wuppApplyContacts(data: WuppData, obj: JSONObject): WuppData {
@@ -501,7 +515,7 @@ private fun wuppApplyStatus(data: WuppData, obj: JSONObject): WuppData {
         mediaPath = obj.optString("mediaPath").ifBlank { old?.mediaPath.orEmpty() },
         durationSec = obj.optInt("durationSec", old?.durationSec ?: 0), fileSize = obj.optLong("fileSize", old?.fileSize ?: 0L),
         mediaStatus = old?.mediaStatus.orEmpty(), mediaError = old?.mediaError.orEmpty(),
-        viewed = old?.viewed ?: false, reactions = old?.reactions ?: emptyMap()
+        viewed = old?.viewed ?: false, reactions = old?.reactions ?: emptyMap(), viewers = old?.viewers ?: emptyMap()
     )
     return data.copy(statuses = data.statuses + (id to status), eventCount = data.eventCount + 1, lastEventAt = System.currentTimeMillis())
 }

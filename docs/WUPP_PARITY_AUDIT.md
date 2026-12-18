@@ -190,3 +190,10 @@
 - 测试：新增草稿/常用语/搜索纯函数测试，全套 22 项通过。本步只做本地辅助，不新增网络请求。
 - P6c-b 仍待：定时消息、全局搜索、备份/导入、多账号、输入状态发送。
 - **v3.2.0 正式发布**：Actions run `50290747872` 成功；官方 APK 59,053,579 bytes，SHA-256 `329159778302096155fb5708fa5bd96e16ee82971d5a70d0c66f9c05a35aa917`，签名与旧版一致；v3.1.0 更新器实测发现 v3.2.0（探针也更新为 Robolectric SDK 35）。
+
+**P5c2 官方 WhatsApp 分享发布状态与查看者回执已实现（v3.3.0，2026-12-18）**
+
+- 新增 `WuppStatusShare`：与 Wupp v1.1.2 的 `StatusComposerSheet` 一致，文字用 `ACTION_SEND`+`text/plain`+`EXTRA_TEXT`，媒体先复制到 `cache/status_share_*` 并用 FileProvider URI，`ACTION_SEND`+`EXTRA_STREAM`+`EXTRA_TEXT`，按 `com.whatsapp`→`com.whatsapp.w4b`→系统选择器顺序交给官方应用；不通过协议桥直接发布。
+- 新增 `WuppStatusComposeScreen`：文字状态输入/分享、图片视频选择（`OpenDocument` image/* video/*）与说明/分享；真实状态列表页与空状态页增加入口。
+- `WuppStatus` 新增 `viewers: Map<String, Long>`；`wuppApplyReceipt` 对 `status@broadcast` 的 `READ`/`PLAYED` 回执按发送者与 `messageIds` 记录查看者；自己的状态全屏查看器显示查看者人数、姓名、时间。
+- 测试：新增查看者回执与文字/媒体分享 Intent 结构测试，全套 23 项通过。真实分享发布/查看回执需在装有官方 WhatsApp 的本人手机验证。

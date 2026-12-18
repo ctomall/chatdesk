@@ -1,8 +1,14 @@
-# ChatDesk 3.2.0 · 真实协议桥：消息、媒体、联系人、群组、频道、状态、会话管理、隐私与输入辅助
+# ChatDesk 3.3.0 · 真实协议桥：消息、媒体、联系人、群组、频道、状态与官方分享发布、会话管理、隐私与输入辅助
 
-[GitHub Releases](https://github.com/ctomall/chatdesk/releases/latest) · [v3.2.0 更新说明](release-notes/v3.2.0.md) · [Wupp 功能与协议桥审计](docs/WUPP_PARITY_AUDIT.md)
+[GitHub Releases](https://github.com/ctomall/chatdesk/releases/latest) · [v3.3.0 更新说明](release-notes/v3.3.0.md) · [Wupp 功能与协议桥审计](docs/WUPP_PARITY_AUDIT.md)
 
-Android 8.0 及以上 · 包名 `com.ctomall.chatdesk` · versionCode `3002000`。**v3.2.0 已发布**（真实会话内搜索、草稿与常用语 P6c-a）：官方 APK 59,053,579 bytes，SHA-256 `329159778302096155fb5708fa5bd96e16ee82971d5a70d0c66f9c05a35aa917`；v3.1.0 更新器实测发现 v3.2.0。
+Android 8.0 及以上 · 包名 `com.ctomall.chatdesk` · versionCode `3003000`。v3.2.0 已发布（APK 59,053,579 bytes，SHA-256 `329159778302096155fb5708fa5bd96e16ee82971d5a70d0c66f9c05a35aa917`，v3.1.0 更新器实测发现 v3.2.0）。**v3.3.0 新增官方 WhatsApp 分享发布状态与状态查看者回执（P5c2）**，作为本步独立版本发布。
+
+## 3.3.0 · 官方分享发布状态与状态查看者（P5c2）
+
+- 真实状态页新增“发布新状态”：文字与图片/视频通过 `ACTION_SEND` 交给官方 WhatsApp（`com.whatsapp` → `com.whatsapp.w4b` → 系统选择器）；媒体复制到 `cache/status_share_*` 经 FileProvider 临时授权；与 Wupp v1.1.2 一样不通过协议桥直接发状态，实际发布需在官方 App 确认。
+- 解析 `RECEIPT` 中 `status@broadcast` 的 `READ`/`PLAYED` 查看回执，记录 `viewers: viewerJid → timestamp`；自己的状态查看器显示查看者列表/时间/人数。
+- 全套 23 项 JVM/Robolectric 测试通过；真实分享发布与查看者回执需在装有官方 WhatsApp 的本人手机验证。
 
 ## 3.2.0 · 会话内搜索、草稿与常用语（P6c-a）
 
