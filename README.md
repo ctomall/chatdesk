@@ -4,7 +4,7 @@
 
 [GitHub Releases](https://github.com/ctomall/chatdesk/releases/latest) · [v4.30.0 更新说明](release-notes/v4.30.0.md) · [自有桥改造说明](docs/OWN_BRIDGE_PIVOT.md)
 
-Android 8.0 及以上 · 包名 `com.ctomall.chatdesk` · versionCode `4030000`。v4.29.0 已发布（语音已播放回执，官方 APK 55,547,470 bytes，SHA-256 `006da6dd39350e7e11a897f3c812ce54bd2a311a9c3bee94ece27124142e7a13`，Actions run `50352742170`）。**v4.30.0 新增真实聊天草稿本地保留（不改原型视觉）：** `ChatDeskBridgeCache.drafts` 持久化；`setDraft` canonical（LID/PN 共键）、空白清除、4000 字上限、同值幂等；Manager `saveDraft`；聊天页从 `cache.drafts` 初始化输入框，`DisposableEffect` 离开时保存最新输入；发送后输入清空→离开清除草稿；仅文字草稿。Rust 未改（28 JNI）。纯自有库，无 Wupp 条目。
+Android 8.0 及以上 · 包名 `com.ctomall.chatdesk` · versionCode `4030000`。**v4.30.0 已发布（真实聊天草稿本地保留，不改原型视觉）：** 官方 APK 55,547,470 bytes，SHA-256 `9c31c2d096b5d220e6bfc63e1c68e7a6f8390a0dadebadd913f346c959e3222a`；Actions run `50354352059` 成功；v4.29.0 免 API 更新器实测发现 v4.30.0。`ChatDeskBridgeCache.drafts` 持久化；`setDraft` canonical（LID/PN 共键）、空白清除、4000 字上限、同值幂等；Manager `saveDraft`；聊天页从 `cache.drafts` 初始化输入框，`DisposableEffect` 离开时保存最新输入；发送后输入清空→离开清除草稿；仅文字草稿。Rust 未改（28 JNI）。纯自有库，无 Wupp 条目。
 
 ## 4.30.0 · 真实聊天草稿本地保留（不改原型视觉）
 

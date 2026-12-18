@@ -287,3 +287,4 @@
 - 缓存 `ChatDeskBridgeCache.drafts`（默认 emptyMap）；`setDraft(cache,chatJid,text)`：canonical key；existing；value=text.take(4000)；同值返回原 cache；value.isBlank() 且 existing 非空→remove；空白且本来为空→原 cache；不同会话独立。
 - Manager `saveDraft`；VisualChat draft `rememberSaveable(chatJid)` 初始取 `manager.cache.drafts[canonical]`；`latestDraft by rememberUpdatedState(draft)`；现有 `DisposableEffect(chatJid)` onDispose 增加 `manager.saveDraft(chatJid,latestDraft)`；发送文字/选择图片文件后 draft 清空，离开即清除草稿；其余模态不影响文字草稿。
 - 测试：cache 新增 1 项草稿分会话保存/更新/同值幂等/LID-PN canonical 共享/空白清除/清除不影响其它会话/4000 上限，全套 41 项通过。限制：仅离开聊天页时落盘（进程在聊天页被杀可能丢最后输入）；只存文字；无草稿列表/搜索/同步；Rust 未改（28 JNI）。
+- **v4.30.0 正式发布**：Actions run `50354352059` attempt 1 成功；官方 APK 55,547,470 bytes，SHA-256 `9c31c2d096b5d220e6bfc63e1c68e7a6f8390a0dadebadd913f346c959e3222a`（本地构建 `1802ca01…`）；v2/v3 签名、zipalign 通过；官方 APK lib 仅含新版自有 `libchatdesk_bridge.so`（arm64 20,265,760 / x86_64 23,717,936），`wupp|whatsbridge` 命名条目 0；v4.29.0 免 API 更新器实测发现 v4.30.0。
