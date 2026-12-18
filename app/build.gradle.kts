@@ -95,11 +95,6 @@ android {
     testOptions {
         unitTests {
             isIncludeAndroidResources = true
-            all {
-                // CI runners can reach Maven Central through Gradle but repo1 may time out for
-                // Robolectric's direct artifact fetch. Point the fetcher at the working endpoint.
-                it.systemProperty("robolectric.dependency.repo.url", "https://repo.maven.apache.org/maven2")
-            }
         }
     }
     packaging {
@@ -127,4 +122,23 @@ dependencies {
     testImplementation("org.robolectric:robolectric:4.14.1")
     testImplementation("androidx.test:core-ktx:1.6.1")
     testImplementation("androidx.compose.ui:ui-test-junit4")
+}
+
+// Robolectric normally downloads android-all directly at test runtime, which is unreliable on
+// CI. Resolve the exact instrumented SDK through Gradle's configured Maven repositories and
+// hand Robolectric a local offline directory instead.
+val robolectricDeps = configurations.create("robolectricDeps")
+dependencies {
+    add("robolectricDeps", "org.robolectric:android-all-instrumented:14-robolectric-10818077-i7")
+    add("robolectricDeps", "org.robolectric:android-all-instrumented:15-robolectric-12650502-i7")
+}
+val robolectricDepsDir = layout.buildDirectory.dir("robolectric-deps")
+val prepareRobolectricDeps = tasks.register<Copy>("prepareRobolectricDeps") {
+    from(robolectricDeps)
+    into(robolectricDepsDir)
+}
+tasks.withType<Test>().configureEach {
+    dependsOn(prepareRobolectricDeps)
+    systemProperty("robolectric.offline", "true")
+    systemProperty("robolectric.dependency.dir", robolectricDepsDir.get().asFile.absolutePath)
 }
