@@ -224,3 +224,9 @@
 - 前端：`ChatDeskIncomingMessage` 新增 6 个字段及解析；`ChatDeskLine` 新增对应字段；`ingest/applyHistory` 位置/联系人预览带名字；VisualBridgeBubble 新增 LOCATION/CONTACT 卡片（沿用 field 底色/圆角/accent 图标）；`openBridgeLocation` 用 `geo:lat,lng?q=lat,lng(label)` ACTION_VIEW；`openBridgeContactDialer` 用 `tel:` ACTION_DIAL（仅打开拨号盘，不拨出）；失败 Toast。父气泡点击仍打开原消息操作面板（空白处）。
 - 测试：contract 位置/联系人解析；cache 入站位置/联系人预览、无名称兜底、坐标/电话保留、历史预览；全套 33 项通过。限制：仅入站显示，不支持发送位置/联系人；不读通讯录；vCard 只取首个 TEL；地图/拨号依赖系统应用。
 - **v4.21.0 正式发布**：Actions run `50336398286`（attempt 1 Build 步骤再次卡住，取消后 rerun attempt 2 成功）；官方 APK 55,203,862 bytes，SHA-256 `66433f8ec4fede34d89e0af1f93b213122a1d19d619d51a794f79c919324a32e`（本地构建 `9fbafab3…`）；v2/v3 签名、zipalign 通过；官方 APK lib 仅含新版自有 `libchatdesk_bridge.so`（arm64 20,108,960 / x86_64 23,554,608），`wupp|whatsbridge` 命名条目 0；v4.20.0 免 API 更新器实测发现 v4.21.0。
+
+## Round 36：失败消息手动重发（v4.22.0，不改原型视觉）
+
+- 缓存新增 `markRetrying(cache,chatJid,id)`：canonical 解析；只允许 fromMe、!deleted、status=FAILED → SENDING、failure=""；保留 id/正文/本地路径/MIME/时长/fileName；其它返回原 cache。
+- Manager `retryMessage(chatJid,line)`：要求 connected；支持 TEXT/IMAGE/DOCUMENT/VIDEO/AUDIO；markRetrying 无变化则直接返回；媒体原文件不存在 Toast 拒绝；根据 msgType 调既有 `ChatDeskNativeBridge.sendTextMessage/sendImage/sendDocument/sendVideo/sendAudio`，媒体 caption 排除占位文本；成功 `mark(...SENT,serverId)`（替换 local id），失败 `mark(...FAILED,failure="重发失败")`+Toast。
+- 气泡操作面板：`target.fromMe && status==FAILED && !deleted` 显示“重发”按钮；无其他视觉改动；Rust 库未改（22 JNI）。测试：cache 新增 1 项（失败→SENDING 清 failure、保留 id 与媒体字段、成功后替换服务器 ID、非 FAILED/入站消息不可重试），全套 34 项通过。限制：服务器已收到但客户端超时的情况下重发可能重复；不做服务端去重。

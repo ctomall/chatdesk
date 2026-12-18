@@ -374,6 +374,41 @@ class ChatDeskBridgeManager private constructor(context: Context) {
         }
     }
 
+    fun retryMessage(chatJid: String, line: ChatDeskLine) {
+        if (state.phase != "connected" || !initialized) { toast("尚未连接 WhatsApp，无法重发"); return }
+        if (!line.fromMe || line.deleted || line.status.uppercase() != "FAILED") { toast("只有发送失败的消息可以重发"); return }
+        val type = line.msgType.uppercase()
+        if (type !in setOf("TEXT", "IMAGE", "DOCUMENT", "VIDEO", "AUDIO")) { toast("暂不支持重发此类消息"); return }
+        val key = ChatDeskBridgeCacheOps.canonical(cache, chatJid)
+        if (type != "TEXT" && (line.mediaPath.isBlank() || !File(line.mediaPath).isFile)) { toast("原始媒体文件已不存在，无法重发"); return }
+        val next = ChatDeskBridgeCacheOps.markRetrying(cache, key, line.id)
+        if (next == cache) return
+        cache = next
+        save()
+        val caption = when (type) {
+            "IMAGE" -> line.text.takeUnless { it == "[图片]" }.orEmpty()
+            "DOCUMENT" -> line.text.takeUnless { it.startsWith("[文件]") }.orEmpty()
+            "VIDEO" -> line.text.takeUnless { it.startsWith("[视频]") }.orEmpty()
+            else -> ""
+        }
+        scope.launch {
+            val serverId: String? = when (type) {
+                "TEXT" -> ChatDeskNativeBridge.sendTextMessage(key, line.text)
+                "IMAGE" -> ChatDeskNativeBridge.sendImage(key, line.mediaPath, caption, line.mimeType.ifBlank { "image/jpeg" })
+                "DOCUMENT" -> ChatDeskNativeBridge.sendDocument(key, line.mediaPath, line.fileName.ifBlank { File(line.mediaPath).name }, line.mimeType.ifBlank { "application/octet-stream" }, caption)
+                "VIDEO" -> ChatDeskNativeBridge.sendVideo(key, line.mediaPath, caption, line.mimeType.ifBlank { "video/mp4" }, line.durationSeconds.coerceAtLeast(1))
+                "AUDIO" -> ChatDeskNativeBridge.sendAudio(key, line.mediaPath, line.mimeType.ifBlank { "audio/mp4" }, line.durationSeconds.coerceAtLeast(1))
+                else -> null
+            }
+            main.post {
+                cache = if (serverId.isNullOrBlank()) ChatDeskBridgeCacheOps.mark(cache, key, line.id, "FAILED", failure = "重发失败")
+                else ChatDeskBridgeCacheOps.mark(cache, key, line.id, "SENT", serverId = serverId)
+                save()
+                if (serverId.isNullOrBlank()) toast("重发失败")
+            }
+        }
+    }
+
     fun sendReaction(chatJid: String, line: ChatDeskLine, emoji: String) {
         if (state.phase != "connected" || !initialized) { toast("尚未连接 WhatsApp，无法发送表情"); return }
         if (line.id.startsWith("local-")) { toast("消息尚未发送完成，稍后再试"); return }

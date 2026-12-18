@@ -597,6 +597,10 @@ fun ChatDeskBridgeStyledChatDetailScreen(store: ChatDeskStore, chatJid: String) 
                             Spacer(Modifier.height(9.dp))
                             DsButton("下载贴纸", { manager.downloadSticker(chatJid, target); actionTargetId = null }, kind = ButtonKind.Soft, icon = "download", small = true)
                         }
+                        if (target.fromMe && target.status.uppercase() == "FAILED" && !target.deleted) {
+                            Spacer(Modifier.height(9.dp))
+                            DsButton("重发", { manager.retryMessage(chatJid, target); actionTargetId = null }, kind = ButtonKind.Soft, icon = "send", small = true)
+                        }
                         if (target.fromMe) {
                             Spacer(Modifier.height(9.dp))
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

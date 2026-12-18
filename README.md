@@ -1,10 +1,17 @@
-# ChatDesk 4.21.0 · 自有 Rust 协议桥：位置/联系人卡片（不改原型视觉）
+# ChatDesk 4.22.0 · 自有 Rust 协议桥：失败消息手动重发（不改原型视觉）
 
 > v4.0.0 是方向纠正后的第一个 ChatDesk 自有协议桥版本：使用 ChatDesk 自己的 Rust crate（基于 MIT `whatsapp-rust`）、自有 JNI 与自有事件信封，移除 Wupp 预编译库、JNI 包、Wupp 前端文件与资产。当前自有桥范围：连接、二维码/配对码与文本收发；更多能力在后续版本逐项迁移。详见 [自有 Rust 桥改造说明](docs/OWN_BRIDGE_PIVOT.md)。
 
-[GitHub Releases](https://github.com/ctomall/chatdesk/releases/latest) · [v4.21.0 更新说明](release-notes/v4.21.0.md) · [自有桥改造说明](docs/OWN_BRIDGE_PIVOT.md)
+[GitHub Releases](https://github.com/ctomall/chatdesk/releases/latest) · [v4.22.0 更新说明](release-notes/v4.22.0.md) · [自有桥改造说明](docs/OWN_BRIDGE_PIVOT.md)
 
-Android 8.0 及以上 · 包名 `com.ctomall.chatdesk` · versionCode `4021000`。**v4.21.0 已发布（位置/联系人卡片，不改原型视觉）：** 官方 APK 55,203,862 bytes，SHA-256 `66433f8ec4fede34d89e0af1f93b213122a1d19d619d51a794f79c919324a32e`；Actions run `50336398286`（attempt 2 重跑成功，首次 Build 步骤卡住已取消重跑）；v4.20.0 免 API 更新器实测发现 v4.21.0。Rust 投射 `locationName/locationAddress/latitude/longitude` 与 `contactName/contactPhone`（vCard 首个 TEL）；前端预览 `[位置] 名称`/`[联系人] 名称`，位置卡片点按用 geo Intent 打开地图、联系人卡片点按用 ACTION_DIAL 打开拨号盘（不自动拨出）；无新 JNI（仍 22 个）。纯自有库，无 Wupp 条目。
+Android 8.0 及以上 · 包名 `com.ctomall.chatdesk` · versionCode `4022000`。v4.21.0 已发布（位置/联系人卡片，官方 APK 55,203,862 bytes，SHA-256 `66433f8ec4fede34d89e0af1f93b213122a1d19d619d51a794f79c919324a32e`，Actions run `50336398286` attempt 2）。**v4.22.0 新增失败消息手动重发（不改原型视觉）：** 缓存 `markRetrying` 仅把自发 FAILED 消息重置为 SENDING（清 failure，保留 ID/正文/媒体路径/时长/说明）；Manager `retryMessage` 按 TEXT/IMAGE/DOCUMENT/VIDEO/AUDIO 复用原生发送 JNI；操作面板为失败气泡增加“重发”按钮；成功替换为服务器 ID、失败回 FAILED 并 Toast。Rust 库未改（22 JNI）。纯自有库，无 Wupp 条目。
+
+## 4.22.0 · 失败消息手动重发（不改原型视觉）
+
+- 缓存 `ChatDeskBridgeCacheOps.markRetrying(cache, chatJid, id)`：canonical 解析别名，只允许 fromMe、未撤回、FAILED → SENDING/failure 清空；保留 ID/正文/媒体路径/MIME/时长/说明；其它状态或对方消息原样返回。
+- Manager `retryMessage(chatJid,line)`：要求 connected；支持 TEXT/IMAGE/DOCUMENT/VIDEO/AUDIO；媒体复用原本地文件，排除 `[图片]`/`[文件] …`/`[视频] …` 占位作为 caption；文件不存在时 Toast 拒绝；成功 mark SENT 替换服务器 ID、失败回 FAILED（重发失败）并 Toast。
+- 气泡操作面板：自发 FAILED 消息出现“重发”按钮，无布局/视觉改动。
+- 全套 34 项 JVM/Robolectric 测试通过（新增失败重试重置/成功替换服务器 ID/非失败或对方消息不可重试/媒体保留路径与说明测试）。限制：服务器已收到但客户端超时的情形重发可能重复；不做服务端去重。
 
 ## 4.21.0 · 位置/联系人卡片（不改原型视觉）
 

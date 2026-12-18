@@ -312,6 +312,15 @@ object ChatDeskBridgeCacheOps {
         return cache.copy(threads = cache.threads.map { if (it.jid == key) it.copy(unread = 0) else it })
     }
 
+    /** Moves a failed outgoing line back to SENDING so a manual retry can reuse it in place. */
+    fun markRetrying(cache: ChatDeskBridgeCache, chatJid: String, id: String): ChatDeskBridgeCache {
+        if (id.isBlank()) return cache
+        val key = canonical(cache, chatJid)
+        val line = cache.messages[key]?.firstOrNull { it.id == id } ?: return cache
+        if (!line.fromMe || line.deleted || line.status.uppercase() != "FAILED") return cache
+        return updateLine(cache, key, id) { it.copy(status = "SENDING", failure = "") }
+    }
+
     fun isFallbackName(name: String): Boolean {
         val n = name.trim()
         return n.isEmpty() || n.startsWith("联系人 …") || n.startsWith("群组 ") || n.startsWith("+") || n.contains("@") || n == "等待消息…"

@@ -499,4 +499,36 @@ class ChatDeskBridgeCacheTest {
         assertEquals("[联系人] 张三", hist.threads.single().lastText)
         assertEquals("+8613800000000", hist.messages["456@s.whatsapp.net"]!!.single().contactPhone)
     }
+
+    @Test fun failedOutgoingCanBeResetForManualRetryInPlace() {
+        var cache = ChatDeskBridgeCacheOps.appendPending(ChatDeskBridgeCache(), "123@s.whatsapp.net", "重试文本", "local-100", 30000L)
+        cache = ChatDeskBridgeCacheOps.mark(cache, "123@s.whatsapp.net", "local-100", "FAILED", failure = "原生发送失败")
+        val failed = cache.messages["123@s.whatsapp.net"]!!.single()
+        assertEquals("local-100", failed.id)
+        assertEquals("FAILED", failed.status)
+        val retrying = ChatDeskBridgeCacheOps.markRetrying(cache, "123@s.whatsapp.net", "local-100")
+        val pending = retrying.messages["123@s.whatsapp.net"]!!.single()
+        assertEquals("SENDING", pending.status)
+        assertEquals("", pending.failure)
+        assertEquals("local-100", pending.id)
+        assertEquals("重试文本", pending.text)
+        // Success replaces the local id with the server id as usual.
+        val sent = ChatDeskBridgeCacheOps.mark(retrying, "123@s.whatsapp.net", "local-100", "SENT", serverId = "srv-100")
+        assertEquals("srv-100", sent.messages["123@s.whatsapp.net"]!!.single().id)
+        // Only FAILED outgoing lines are eligible; incoming or already-sent lines stay unchanged.
+        assertEquals(sent, ChatDeskBridgeCacheOps.markRetrying(sent, "123@s.whatsapp.net", "srv-100"))
+        var other = ChatDeskBridgeCacheOps.ingest(ChatDeskBridgeCache(), incoming("in-1", "456@s.whatsapp.net", "收到", 31000L))
+        assertEquals(other, ChatDeskBridgeCacheOps.markRetrying(other, "456@s.whatsapp.net", "in-1"))
+        // Failed media keeps its local file path/duration/caption through a retry reset.
+        var media = ChatDeskBridgeCacheOps.appendPendingImage(ChatDeskBridgeCache(), "789@s.whatsapp.net", "local-img-9", "/cache/out/a.jpg", "说明", 32000L)
+        media = ChatDeskBridgeCacheOps.mark(media, "789@s.whatsapp.net", "local-img-9", "FAILED", failure = "upload failed")
+        val retryMedia = ChatDeskBridgeCacheOps.markRetrying(media, "789@s.whatsapp.net", "local-img-9")
+        val line = retryMedia.messages["789@s.whatsapp.net"]!!.single()
+        assertEquals("SENDING", line.status)
+        assertEquals("/cache/out/a.jpg", line.mediaPath)
+        assertEquals("说明", line.text)
+        assertEquals("IMAGE", line.msgType)
+        assertEquals("", line.failure)
+        other = other.copy()
+    }
 }
