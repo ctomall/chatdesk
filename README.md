@@ -4,7 +4,7 @@
 
 [GitHub Releases](https://github.com/ctomall/chatdesk/releases/latest) · [v4.5.0 更新说明](release-notes/v4.5.0.md) · [自有桥改造说明](docs/OWN_BRIDGE_PIVOT.md)
 
-Android 8.0 及以上 · 包名 `com.ctomall.chatdesk` · versionCode `4005000`。v4.4.0 已发布（主列表接入真实会话/文本解包修复，官方 APK 53,616,190 bytes，SHA-256 `14b13c6683b6a5d3c13a7cdd05af2dd981048f67a719369fcc82cf1bfaa25c7d`，Actions run `50306737018`）。**v4.5.0 自有桥新增历史同步：** Rust 订阅 `HistorySync`，发出自有 `chat.history`（会话名/归档/置顶/未读/最近时间 + 历史消息）与 `history.progress`；前端合并去重历史会话与消息、回填旧聊天到主列表并显示同步进度。仍只含纯自有 `libchatdesk_bridge.so`，APK 无 Wupp `.so`/包名/资产。
+Android 8.0 及以上 · 包名 `com.ctomall.chatdesk` · versionCode `4005000`。**v4.5.0 已发布（自有桥历史同步）：** 官方 APK 53,848,254 bytes，SHA-256 `cd6e0987f4e566b5f4e9327a820774360bbb526c44afdb4506896e576291317d`；Actions run `50308421391` 成功；v4.4.0 官方更新器实测发现 v4.5.0。Rust 订阅 `HistorySync`，发出自有 `chat.history`（会话名/归档/置顶/未读/最近时间 + 历史消息）与 `history.progress`；前端合并去重历史会话与消息、回填旧聊天到主列表并显示同步进度。仍只含纯自有 `libchatdesk_bridge.so`，APK 无 Wupp `.so`/包名/资产。
 
 ## 4.5.0 · 自有桥历史同步与会话回填
 

@@ -105,3 +105,4 @@
 - 前端：`ChatDeskBridgeEvent.ChatHistory/HistoryProgress` 解析；`ChatDeskBridgeCacheOps.applyHistory` 合并名称/归档/置顶/未读/最近时间/消息，按 id 去重、排序、每会话最多 800 条，非文本中文预览；`ChatDeskThread` 新增 archived/pinned/unread；`ChatDeskBridgeManager.historyProgress`；主列表显示进度，主列表与真实会话页随 cache 刷新；入站/发送 pending 保留线程归档置顶未读并累加未读。
 - 新库：x86_64 22,838,064 bytes SHA-256 `1b312c982bab3377ea701d3c2ddb64f8dec5c861bc7e87519711c294d2b8b704`；arm64-v8a 19,542,944 bytes SHA-256 `55053b9158c16996b35bcd5569dc78645f1b13e09cba9293275b13dbd3f3345f`。
 - 测试：新增 `chat.history`/`history.progress` 解析；新增历史合并/去重/元数据/图片预览测试，全套 16 项通过。真实历史下发依赖本人手机与 WhatsApp，自动化环境未验证；媒体正文下载、投票、联系人头像、群管理、状态与通话仍待。
+- **v4.5.0 正式发布**：Actions run `50308421391` 成功；官方 APK 53,848,254 bytes，SHA-256 `cd6e0987f4e566b5f4e9327a820774360bbb526c44afdb4506896e576291317d`（本地构建 `8c15bd27…`）；v2/v3 签名、zipalign 通过；官方 APK lib 仅含新版自有 `libchatdesk_bridge.so`（arm64 19,542,944 / x86_64 22,838,064），`wupp|whatsbridge` 命名条目 0；v4.4.0 官方更新器实测发现 v4.5.0。
