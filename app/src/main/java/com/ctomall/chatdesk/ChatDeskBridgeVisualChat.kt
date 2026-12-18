@@ -2,13 +2,17 @@ package com.ctomall.chatdesk
 
 import android.graphics.BitmapFactory
 import android.Manifest
+import android.content.Context
 import android.content.ClipData
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.location.Location
+import android.location.LocationManager
 import android.media.MediaRecorder
 import android.media.MediaPlayer
 import android.media.MediaMetadataRetriever
 import android.net.Uri
+import android.os.Build
 import android.provider.OpenableColumns
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -401,6 +405,7 @@ fun ChatDeskBridgeStyledChatDetailScreen(store: ChatDeskStore, chatJid: String) 
     var editTargetId by remember { mutableStateOf<String?>(null) }
     var editText by remember { mutableStateOf("") }
     var revokeTargetId by remember { mutableStateOf<String?>(null) }
+    var showMenu by remember { mutableStateOf(false) }
     var recording by remember { mutableStateOf<VoiceRecording?>(null) }
     val activeRecording by rememberUpdatedState(recording)
     DisposableEffect(Unit) {
@@ -456,6 +461,46 @@ fun ChatDeskBridgeStyledChatDetailScreen(store: ChatDeskStore, chatJid: String) 
     val audioPermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) beginRecording() else store.showToast("需要麦克风权限才能录音")
     }
+    val finishLocation: (Location?) -> Unit = { loc ->
+        if (loc == null) store.showToast("暂时无法获取当前位置，请确认系统定位已开启并稍后重试")
+        else manager.sendLocation(chatJid, loc.latitude, loc.longitude, "我的位置")
+    }
+    val requestCurrentLocation: () -> Unit = {
+        try {
+            val lm = context.getSystemService(Context.LOCATION_SERVICE) as LocationManager
+            val providers = listOf(LocationManager.GPS_PROVIDER, LocationManager.NETWORK_PROVIDER, LocationManager.PASSIVE_PROVIDER)
+            val candidates = providers.mapNotNull { p -> runCatching { lm.getLastKnownLocation(p) }.getOrNull() }
+            val last = candidates.maxByOrNull { it.time }
+            var requested = false
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                val fine = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+                val provider = when {
+                    fine && lm.isProviderEnabled(LocationManager.GPS_PROVIDER) -> LocationManager.GPS_PROVIDER
+                    lm.isProviderEnabled(LocationManager.NETWORK_PROVIDER) -> LocationManager.NETWORK_PROVIDER
+                    else -> null
+                }
+                if (provider != null) {
+                    requested = true
+                    lm.getCurrentLocation(provider, null, context.mainExecutor) { loc -> finishLocation(loc ?: last) }
+                }
+            }
+            if (!requested) finishLocation(last)
+        } catch (_: SecurityException) {
+            finishLocation(null)
+        } catch (_: Exception) {
+            finishLocation(null)
+        }
+    }
+    val locationPermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
+        val granted = result[Manifest.permission.ACCESS_FINE_LOCATION] == true || result[Manifest.permission.ACCESS_COARSE_LOCATION] == true
+        if (granted) requestCurrentLocation() else store.showToast("需要定位权限才能发送当前位置")
+    }
+    val sendCurrentLocation: () -> Unit = {
+        val fine = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+        val coarse = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
+        if (fine || coarse) requestCurrentLocation()
+        else locationPermissionLauncher.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
+    }
     fun submit() {
         val active = recording
         if (active != null) {
@@ -492,7 +537,7 @@ fun ChatDeskBridgeStyledChatDetailScreen(store: ChatDeskStore, chatJid: String) 
                         Text(if (connected) "已连接 · ChatDesk 自有协议桥" else "未连接 · 点击查看连接状态", color = c.text2, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
-                DsIconButton("more", "连接状态", { store.navigate(Screen.Link) }, size = 40.dp, iconSize = 24.dp)
+                DsIconButton("more", "会话选项", { showMenu = true }, size = 40.dp, iconSize = 24.dp)
             }
             Box(Modifier.fillMaxWidth().height(1.dp).background(c.line))
         }
@@ -632,6 +677,21 @@ fun ChatDeskBridgeStyledChatDetailScreen(store: ChatDeskStore, chatJid: String) 
             text = { Text("这会向对方撤回你发送的这条真实消息；撤回后本机显示“此消息已撤回”。") },
             confirmButton = { TextButton({ manager.revokeMessage(chatJid, target); revokeTargetId = null }) { Text("撤回", color = c.danger) } },
             dismissButton = { TextButton({ revokeTargetId = null }) { Text("取消") } }
+        )
+    }
+    if (showMenu) {
+        AlertDialog(
+            onDismissRequest = { showMenu = false },
+            title = { Text("会话选项") },
+            text = {
+                Column {
+                    DsButton("连接状态", { showMenu = false; store.navigate(Screen.Link) }, kind = ButtonKind.Soft, icon = "link")
+                    Spacer(Modifier.height(8.dp))
+                    DsButton("发送当前位置", { showMenu = false; sendCurrentLocation() }, kind = ButtonKind.Soft, icon = "pin")
+                    Text("发送后位置卡片会出现在当前聊天中；需要定位权限，可在系统设置中关闭。", color = c.text3, fontSize = 11.5.sp, lineHeight = 17.sp, modifier = Modifier.padding(top = 9.dp))
+                }
+            },
+            confirmButton = { TextButton({ showMenu = false }) { Text("关闭") } }
         )
     }
 }

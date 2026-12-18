@@ -11,7 +11,7 @@ use std::sync::{Mutex, OnceLock};
 use std::collections::HashMap;
 
 use jni::objects::{GlobalRef, JObject, JString, JValue};
-use jni::sys::{JNI_FALSE, JNI_TRUE, jboolean, jint, jstring};
+use jni::sys::{JNI_FALSE, JNI_TRUE, jboolean, jdouble, jint, jstring};
 use jni::{JNIEnv, JavaVM};
 use serde_json::{Value, json};
 use tokio::runtime::Runtime;
@@ -1131,6 +1131,49 @@ pub extern "system" fn Java_com_ctomall_chatdesk_bridge_ChatDeskNativeBridge_nat
             }
         }
         Err(e) => { emit("bridge.error", json!({"message": format!("download sticker failed: {e}")})); JNI_FALSE }
+    }
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_ctomall_chatdesk_bridge_ChatDeskNativeBridge_nativeSendLocation(
+    mut env: JNIEnv,
+    _this: JObject,
+    chat_jid: JString,
+    latitude: jdouble,
+    longitude: jdouble,
+    name: JString,
+) -> jstring {
+    let chat = jstring_to_rust(&mut env, &chat_jid).unwrap_or_default();
+    let label = jstring_to_rust(&mut env, &name).unwrap_or_default();
+    let client = match BOT.lock().ok().and_then(|g| g.as_ref().map(|h| h.client())) {
+        Some(c) => c,
+        None => { emit("bridge.error", json!({"message": "bridge not connected"})); return std::ptr::null_mut(); }
+    };
+    let jid: Jid = match chat.parse() {
+        Ok(j) => j,
+        Err(e) => { emit("bridge.error", json!({"message": format!("invalid chat JID: {e}")})); return std::ptr::null_mut(); }
+    };
+    if !(-90.0..=90.0).contains(&latitude) || !(-180.0..=180.0).contains(&longitude) {
+        emit("bridge.error", json!({"message": "invalid location coordinates"}));
+        return std::ptr::null_mut();
+    }
+    let mut location = wa::message::LocationMessage::default();
+    location.degrees_latitude = Some(latitude);
+    location.degrees_longitude = Some(longitude);
+    location.name = Some(if label.trim().is_empty() { "我的位置".to_string() } else { label.trim().to_string() });
+    let mut msg = wa::Message::default();
+    msg.location_message = whatsapp_rust::protobuf::MessageField::some(location);
+    let result = runtime().block_on(async { client.send_message(jid, msg).await });
+    match result {
+        Ok(sent) => {
+            let sent_id = sent.message_id.to_string();
+            emit("message.sent", json!({"id": sent_id, "chatJid": chat, "kind": "LOCATION"}));
+            env.new_string(sent_id).map(|s| s.into_raw()).unwrap_or(std::ptr::null_mut())
+        }
+        Err(e) => {
+            emit("bridge.error", json!({"message": format!("send location failed: {e}")}));
+            std::ptr::null_mut()
+        }
     }
 }
 

@@ -1,10 +1,18 @@
-# ChatDesk 4.22.0 · 自有 Rust 协议桥：失败消息手动重发（不改原型视觉）
+# ChatDesk 4.23.0 · 自有 Rust 协议桥：发送当前位置（不改原型视觉）
 
 > v4.0.0 是方向纠正后的第一个 ChatDesk 自有协议桥版本：使用 ChatDesk 自己的 Rust crate（基于 MIT `whatsapp-rust`）、自有 JNI 与自有事件信封，移除 Wupp 预编译库、JNI 包、Wupp 前端文件与资产。当前自有桥范围：连接、二维码/配对码与文本收发；更多能力在后续版本逐项迁移。详见 [自有 Rust 桥改造说明](docs/OWN_BRIDGE_PIVOT.md)。
 
-[GitHub Releases](https://github.com/ctomall/chatdesk/releases/latest) · [v4.22.0 更新说明](release-notes/v4.22.0.md) · [自有桥改造说明](docs/OWN_BRIDGE_PIVOT.md)
+[GitHub Releases](https://github.com/ctomall/chatdesk/releases/latest) · [v4.23.0 更新说明](release-notes/v4.23.0.md) · [自有桥改造说明](docs/OWN_BRIDGE_PIVOT.md)
 
-Android 8.0 及以上 · 包名 `com.ctomall.chatdesk` · versionCode `4022000`。**v4.22.0 已发布（失败消息手动重发，不改原型视觉）：** 官方 APK 55,203,862 bytes，SHA-256 `5656eb302146578773a9cebb1226563fc7b919499f394851a1dbff9a324a0ac3`；Actions run `50340065026` 成功；v4.21.0 免 API 更新器实测发现 v4.22.0。缓存 `markRetrying` 仅把自发 FAILED 消息重置为 SENDING（清 failure，保留 ID/正文/媒体路径/时长/说明）；Manager `retryMessage` 按 TEXT/IMAGE/DOCUMENT/VIDEO/AUDIO 复用原生发送 JNI；操作面板为失败气泡增加“重发”按钮；成功替换为服务器 ID、失败回 FAILED 并 Toast。Rust 库未改（22 JNI）。纯自有库，无 Wupp 条目。
+Android 8.0 及以上 · 包名 `com.ctomall.chatdesk` · versionCode `4023000`。v4.22.0 已发布（失败消息手动重发，官方 APK 55,203,862 bytes，SHA-256 `5656eb302146578773a9cebb1226563fc7b919499f394851a1dbff9a324a0ac3`，Actions run `50340065026`）。**v4.23.0 新增发送当前位置（不改原型视觉）：** 原右上角“更多”→会话选项对话框（连接状态/发送当前位置）；运行时申请 FINE/COARSE 定位权限，API30+ `LocationManager.getCurrentLocation`，旧/不可用回退 last known；Rust 新 JNI `nativeSendLocation` 构造 `wa::message::LocationMessage` 并用 `client.send_message` 发送（kind=LOCATION，23 JNI）；前端 `appendPendingLocation`/`sendLocation` 生成本地位置卡片、SENT/FAILED，可重发；接收方/己方位置卡片点按 `geo:` 打开地图。纯自有库，无 Wupp 条目。
+
+## 4.23.0 · 发送当前位置（不改原型视觉）
+
+- 入口：聊天页右上角原“更多”按钮打开“会话选项”`AlertDialog`，含“连接状态”（跳转原连接页）与“发送当前位置”；不重排页面。
+- 定位：Manifest 新增 `ACCESS_FINE_LOCATION`/`ACCESS_COARSE_LOCATION`；`RequestMultiplePermissions` 运行时申请；API30+ 用 `LocationManager.getCurrentLocation`（精确权限+GPS 可用选 GPS，否则 NETWORK；`context.mainExecutor` 回调），无可用 provider/旧系统回退 `getLastKnownLocation(GPS/NETWORK/PASSIVE)` 最新时间；取不到 Toast 不发送。
+- Rust `nativeSendLocation(chatJid,lat,lng,name)`：坐标范围校验 → `wa::message::LocationMessage{degrees_latitude,degrees_longitude,name}` → `wa::Message.location_message` → `client.send_message`；成功 `message.sent(kind=LOCATION)` 返回 ID，失败 `bridge.error`。共 23 个自有 JNI 导出。
+- 前端：`appendPendingLocation` 生成 `[位置] 我的位置` 的 LOCATION 自发 SENDING 行；`sendLocation` 成功 mark SENT 保留坐标/名称并换服务器 ID、失败 FAILED+Toast；`retryMessage` 支持 LOCATION 复用坐标；发送后位置卡片复用 v4.21.0 的 LOCATION 卡片与地图打开。
+- 全套 35 项 JVM/Robolectric 测试通过（新增待发位置字段/预览/失败重试/成功服务器 ID/空名称兜底）。限制：不做地址反地理编码、手动选点或实时共享；后台不定位；真实 GPS/权限/对方接收需本人手机验证。
 
 ## 4.22.0 · 失败消息手动重发（不改原型视觉）
 

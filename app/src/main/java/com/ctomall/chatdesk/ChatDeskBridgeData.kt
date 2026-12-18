@@ -194,6 +194,26 @@ object ChatDeskBridgeCacheOps {
         return cache.copy(threads = threads, messages = cache.messages + (chatJid to lines.takeLast(800)))
     }
 
+    fun appendPendingLocation(
+        cache: ChatDeskBridgeCache, chatJid: String, localId: String, latitude: Double, longitude: Double,
+        name: String, timestamp: Long
+    ): ChatDeskBridgeCache {
+        val label = name.trim().ifBlank { "我的位置" }
+        val preview = "[位置] $label"
+        val line = ChatDeskLine(
+            id = localId, chatJid = chatJid, senderName = "我", fromMe = true, timestamp = timestamp, text = preview,
+            status = "SENDING", msgType = "LOCATION", locationName = label, latitude = latitude, longitude = longitude
+        )
+        val lines = (cache.messages[chatJid].orEmpty() + line).sortedBy { it.timestamp }
+        val old = cache.threads.firstOrNull { it.jid == chatJid }
+        val thread = ChatDeskThread(
+            jid = chatJid, name = old?.name.orEmpty().ifBlank { shortBridgeJid(chatJid) }, lastText = preview, lastTimestamp = timestamp,
+            archived = old?.archived ?: false, pinned = old?.pinned ?: 0, unread = old?.unread ?: 0
+        )
+        val threads = (cache.threads.filterNot { it.jid == chatJid } + thread).sortedByDescending { it.lastTimestamp }
+        return cache.copy(threads = threads, messages = cache.messages + (chatJid to lines.takeLast(800)))
+    }
+
     fun mark(cache: ChatDeskBridgeCache, chatJid: String, localId: String, status: String, serverId: String = "", failure: String = ""): ChatDeskBridgeCache {
         val key = canonical(cache, chatJid)
         val lines = cache.messages[key].orEmpty()
