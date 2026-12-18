@@ -105,6 +105,11 @@ class UpdateController(context: Context) {
     )
 
     fun check(userInitiated: Boolean = false) {
+        if (BuildConfig.BUILD_TYPE == "bridge") {
+            hasChecked = true
+            state = state.copy(state = "error", message = "离线桥测试包不接收正式版更新")
+            return
+        }
         if (isBusy()) return
         hasChecked = true
         state = state.copy(state = "checking", message = "正在连接 GitHub Releases…", progressBytes = 0L)
@@ -233,7 +238,7 @@ class UpdateController(context: Context) {
 
     private fun launchInstaller(apk: File) {
         try {
-            val uri = FileProvider.getUriForFile(appContext, FILE_PROVIDER_AUTHORITY, apk)
+            val uri = FileProvider.getUriForFile(appContext, "$packageName.fileprovider", apk)
             val intent = Intent(Intent.ACTION_VIEW).apply {
                 setDataAndType(uri, "application/vnd.android.package-archive")
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION)
@@ -502,7 +507,6 @@ class UpdateController(context: Context) {
     }
 
     companion object {
-        private const val FILE_PROVIDER_AUTHORITY = "com.ctomall.chatdesk.fileprovider"
         private val USER_AGENT = "ChatDesk/${BuildConfig.VERSION_NAME} (Android)"
 
         fun hex(bytes: ByteArray): String = buildString(bytes.size * 2) {

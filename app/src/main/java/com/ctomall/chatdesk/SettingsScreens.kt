@@ -133,7 +133,15 @@ fun SettingsDetailScreen(store: ChatDeskStore, key: String) {
 
 @Composable
 private fun DevicesDetail(store: ChatDeskStore) {
+    if (BuildConfig.BUILD_TYPE == "bridge") {
+        BridgeCard()
+        return
+    }
     val c = dsColors
+    if (BuildConfig.BUILD_TYPE == "release") {
+        BridgeCard()
+        Spacer(Modifier.height(12.dp))
+    }
     Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth().padding(top = 14.dp)) {
         CenteredIcon("device")
         Spacer(Modifier.height(12.dp))

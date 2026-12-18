@@ -4,7 +4,8 @@
 
 - 应用名称：**ChatDesk**
 - 包名：`com.ctomall.chatdesk`
-- 当前版本：`2.0.2`（versionCode `2000002`）
+- 当前版本：`2.0.3`（versionCode `2000003`）
+- 设置 → 已关联的设备 → 检查原生桥：按需加载 [Wupp v1.1.2](https://github.com/hanzalaramz/Wupp/releases/tag/v1.1.2) 的三种 ABI 原生库，仅查询离线状态，不初始化账号。许可见 [Wupp MIT](app/src/bridge/assets/Wupp-MIT.txt)。原始 universal APK 的 SHA-256 为 `72963c72385824b7bd9f303cd5cb682ad2eee7247cb4226681e3faedd3f5cfa0`。
 - 下载：[GitHub Releases](https://github.com/ctomall/chatdesk/releases/latest)
 - 验证与已知限制：[docs/QA.md](docs/QA.md)
 
