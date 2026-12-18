@@ -75,7 +75,18 @@ jobs:
           CHATDESK_KEY_PASSWORD: ${{ secrets.CHATDESK_KEY_PASSWORD }}
         run: |
           chmod +x gradlew
-          ./gradlew --no-daemon :app:testDebugUnitTest :app:assembleRelease
+          # Maven Central can return transient 429 responses for the large Robolectric SDK jar.
+          # Retry resolution/upload-safe Gradle steps before giving up.
+          ok=0
+          for attempt in 1 2 3 4; do
+            if ./gradlew --no-daemon :app:testDebugUnitTest :app:assembleRelease; then
+              ok=1
+              break
+            fi
+            echo "Gradle attempt ${attempt} failed; retrying in $((attempt * 20))s" >&2
+            sleep $((attempt * 20))
+          done
+          test "$ok" = "1"
           node tools/make-release.mjs
 
       - name: Publish GitHub Release
@@ -87,4 +98,3 @@ jobs:
             dist/chatdesk-v*.apk
             dist/update.json
           fail_on_unmatched_files: true
-
