@@ -354,6 +354,32 @@ private fun VisualBridgeBubble(
                         }
                         Text(if (canDial) "点按打开拨号盘（不会自动拨出）" else "仅显示联系人名称", color = metaColor, fontSize = 10.sp, modifier = Modifier.padding(top = 3.dp))
                     }
+                } else if (line.msgType.uppercase() == "POLL") {
+                    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(c.field.copy(alpha = if (mine) .55f else .85f)).padding(8.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Box(Modifier.size(34.dp).clip(CircleShape).background(if (mine) c.surface.copy(alpha = .8f) else c.accentSoft), contentAlignment = Alignment.Center) {
+                                AppIcon("poll", size = 18.dp, tint = c.accentInk)
+                            }
+                            Spacer(Modifier.width(8.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text(line.pollQuestion.ifBlank { "投票" }, color = textColor, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                Text(if (line.pollSelectable > 1) "多选 · 最多 ${line.pollSelectable} 项" else "单选", color = metaColor, fontSize = 10.5.sp, maxLines = 1)
+                            }
+                        }
+                        if (line.pollOptions.isNotEmpty()) {
+                            Spacer(Modifier.height(5.dp))
+                            line.pollOptions.forEachIndexed { index, option ->
+                                Row(Modifier.fillMaxWidth().padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    Box(Modifier.size(19.dp).clip(CircleShape).background(if (mine) c.surface.copy(alpha = .8f) else c.surface), contentAlignment = Alignment.Center) {
+                                        Text("${index + 1}", color = c.accentInk, fontSize = 9.5.sp, fontWeight = FontWeight.Bold)
+                                    }
+                                    Spacer(Modifier.width(6.dp))
+                                    Text(option, color = textColor, fontSize = 13.5.sp, lineHeight = 18.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                }
+                            }
+                        }
+                        Text("请到 WhatsApp 客户端参与投票", color = metaColor, fontSize = 10.sp, modifier = Modifier.padding(top = 4.dp))
+                    }
                 } else if (line.msgType.uppercase() == "DOCUMENT") {
                     val docReady = line.mediaPath.isNotBlank() && File(line.mediaPath).isFile
                     val docBase = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(c.field.copy(alpha = if (mine) .55f else .85f)).padding(8.dp)
@@ -434,6 +460,10 @@ fun ChatDeskBridgeStyledChatDetailScreen(store: ChatDeskStore, chatJid: String) 
     var editText by remember { mutableStateOf("") }
     var revokeTargetId by remember { mutableStateOf<String?>(null) }
     var showMenu by remember { mutableStateOf(false) }
+    var showPollDialog by remember { mutableStateOf(false) }
+    var pollQuestion by remember { mutableStateOf("") }
+    var pollOptionsText by remember { mutableStateOf("") }
+    var pollMultiple by remember { mutableStateOf(false) }
     var recording by remember { mutableStateOf<VoiceRecording?>(null) }
     val activeRecording by rememberUpdatedState(recording)
     DisposableEffect(Unit) {
@@ -729,11 +759,44 @@ fun ChatDeskBridgeStyledChatDetailScreen(store: ChatDeskStore, chatJid: String) 
                     Spacer(Modifier.height(8.dp))
                     DsButton("发送联系人名片", { showMenu = false; runCatching { contactPicker.launch(null) }.onFailure { store.showToast("无法打开系统联系人选择器") } }, kind = ButtonKind.Soft, icon = "person")
                     Spacer(Modifier.height(8.dp))
+                    DsButton("创建投票", { showMenu = false; showPollDialog = true }, kind = ButtonKind.Soft, icon = "poll")
+                    Spacer(Modifier.height(8.dp))
                     DsButton("发送当前位置", { showMenu = false; sendCurrentLocation() }, kind = ButtonKind.Soft, icon = "pin")
                     Text("联系人名片通过系统联系人选择器选择，只读取所选联系人的姓名/号码。发送位置需要定位权限，可在系统设置中关闭。", color = c.text3, fontSize = 11.5.sp, lineHeight = 17.sp, modifier = Modifier.padding(top = 9.dp))
                 }
             },
             confirmButton = { TextButton({ showMenu = false }) { Text("关闭") } }
+        )
+    }
+    if (showPollDialog) {
+        val optionCount = pollOptionsText.lines().count { it.trim().isNotEmpty() }
+        AlertDialog(
+            onDismissRequest = { showPollDialog = false },
+            title = { Text("创建投票") },
+            text = {
+                Column {
+                    OutlinedTextField(pollQuestion, { pollQuestion = it }, Modifier.fillMaxWidth(), placeholder = { Text("投票问题") }, maxLines = 3, shape = RoundedCornerShape(14.dp))
+                    Spacer(Modifier.height(8.dp))
+                    OutlinedTextField(pollOptionsText, { pollOptionsText = it }, Modifier.fillMaxWidth(), placeholder = { Text("选项（每行一个，至少两个）") }, maxLines = 6, shape = RoundedCornerShape(14.dp))
+                    Spacer(Modifier.height(8.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        DsButton(if (pollMultiple) "多选（最多两项）" else "单选", { pollMultiple = !pollMultiple }, kind = ButtonKind.Soft, icon = if (pollMultiple) "check" else "list", small = true)
+                        Spacer(Modifier.width(8.dp))
+                        Text(if (pollMultiple) "允许多选，最多两项" else "每人只能选一项", color = c.text3, fontSize = 11.sp)
+                    }
+                    Text("投票仅展示问题与选项；本版本暂不支持在 ChatDesk 内投票，请到 WhatsApp 客户端参与。", color = c.text3, fontSize = 11.sp, lineHeight = 16.sp, modifier = Modifier.padding(top = 8.dp))
+                }
+            },
+            confirmButton = {
+                TextButton({
+                    manager.sendPoll(chatJid, pollQuestion, pollOptionsText.lines(), if (pollMultiple) 2 else 1)
+                    showPollDialog = false
+                    pollQuestion = ""
+                    pollOptionsText = ""
+                    pollMultiple = false
+                }, enabled = pollQuestion.trim().isNotEmpty() && optionCount >= 2) { Text("发送投票") }
+            },
+            dismissButton = { TextButton({ showPollDialog = false }) { Text("取消") } }
         )
     }
 }

@@ -34,7 +34,10 @@ data class ChatDeskIncomingMessage(
     val latitude: Double = 0.0,
     val longitude: Double = 0.0,
     val contactName: String = "",
-    val contactPhone: String = ""
+    val contactPhone: String = "",
+    val pollQuestion: String = "",
+    val pollOptions: List<String> = emptyList(),
+    val pollSelectable: Int = 0
 )
 
 sealed interface ChatDeskBridgeEvent {
@@ -89,7 +92,10 @@ object ChatDeskEventEnvelope {
                     fileName = p.optString("fileName"), mimeType = p.optString("mimeType"), fileSize = p.optLong("fileSize", 0L),
                     locationName = p.optString("locationName"), locationAddress = p.optString("locationAddress"),
                     latitude = p.optDouble("latitude", 0.0), longitude = p.optDouble("longitude", 0.0),
-                    contactName = p.optString("contactName"), contactPhone = p.optString("contactPhone")
+                    contactName = p.optString("contactName"), contactPhone = p.optString("contactPhone"),
+                    pollQuestion = p.optString("pollQuestion"),
+                    pollOptions = p.optJSONArray("pollOptions")?.let { arr -> (0 until arr.length()).map { arr.optString(it) }.filter { it.isNotBlank() } }.orEmpty(),
+                    pollSelectable = p.optInt("pollSelectable", 0)
                 )
             )
             "message.sent" -> ChatDeskBridgeEvent.MessageSent(p.optString("id"), p.optString("chatJid"))
@@ -120,7 +126,10 @@ object ChatDeskEventEnvelope {
                             fileName = m.optString("fileName"), mimeType = m.optString("mimeType"), fileSize = m.optLong("fileSize", 0L),
                             locationName = m.optString("locationName"), locationAddress = m.optString("locationAddress"),
                             latitude = m.optDouble("latitude", 0.0), longitude = m.optDouble("longitude", 0.0),
-                            contactName = m.optString("contactName"), contactPhone = m.optString("contactPhone")
+                            contactName = m.optString("contactName"), contactPhone = m.optString("contactPhone"),
+                            pollQuestion = m.optString("pollQuestion"),
+                            pollOptions = m.optJSONArray("pollOptions")?.let { arr -> (0 until arr.length()).map { arr.optString(it) }.filter { it.isNotBlank() } }.orEmpty(),
+                            pollSelectable = m.optInt("pollSelectable", 0)
                         )
                     }
                 }.orEmpty()

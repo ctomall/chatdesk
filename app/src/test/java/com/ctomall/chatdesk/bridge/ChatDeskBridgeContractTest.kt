@@ -87,6 +87,14 @@ class ChatDeskBridgeContractTest {
         ) as ChatDeskBridgeEvent.MessageReceived
         assertEquals("张三", contact.message.contactName)
         assertEquals("+8613800000000", contact.message.contactPhone)
+        val poll = ChatDeskEventEnvelope.parse(
+            "message.received",
+            envelope("message.received", """{"id":"p1","chatJid":"123@s.whatsapp.net","senderJid":"123@s.whatsapp.net","senderName":"Alice","fromMe":false,"timestamp":1700000000000,"text":"","msgType":"POLL","pollQuestion":"周末去哪？","pollOptions":["西湖","灵隐寺"],"pollSelectable":1,"ownJid":"999@s.whatsapp.net"}""")
+        ) as ChatDeskBridgeEvent.MessageReceived
+        assertEquals("POLL", poll.message.msgType)
+        assertEquals("周末去哪？", poll.message.pollQuestion)
+        assertEquals(listOf("西湖", "灵隐寺"), poll.message.pollOptions)
+        assertEquals(1, poll.message.pollSelectable)
         val failure = ChatDeskEventEnvelope.parse("bridge.error", envelope("bridge.error", """{"message":"offline"}"""))
         assertEquals(ChatDeskBridgeEvent.Failure("offline"), failure)
     }

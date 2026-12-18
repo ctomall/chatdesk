@@ -46,6 +46,7 @@ object ChatDeskNativeBridge {
     private external fun nativeDownloadSticker(chatJid: String, messageId: String, outPath: String): Boolean
     private external fun nativeSendLocation(chatJid: String, latitude: Double, longitude: Double, name: String): String?
     private external fun nativeSendContact(chatJid: String, displayName: String, phone: String): String?
+    private external fun nativeSendPoll(chatJid: String, question: String, optionsText: String, selectableCount: Int): String?
 
     fun version(): String = if (isLoaded) runCatching { nativeVersion() }.getOrDefault("") else ""
     fun init(filesDir: String, listener: BridgeEventListener): Boolean =
@@ -87,4 +88,6 @@ object ChatDeskNativeBridge {
         if (isLoaded) runCatching { nativeSendLocation(chatJid, latitude, longitude, name) }.getOrNull() else null
     fun sendContact(chatJid: String, displayName: String, phone: String): String? =
         if (isLoaded) runCatching { nativeSendContact(chatJid, displayName, phone) }.getOrNull() else null
+    fun sendPoll(chatJid: String, question: String, optionsText: String, selectableCount: Int): String? =
+        if (isLoaded) runCatching { nativeSendPoll(chatJid, question, optionsText, selectableCount) }.getOrNull() else null
 }

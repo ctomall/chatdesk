@@ -378,9 +378,9 @@ class ChatDeskBridgeManager private constructor(context: Context) {
         if (state.phase != "connected" || !initialized) { toast("尚未连接 WhatsApp，无法重发"); return }
         if (!line.fromMe || line.deleted || line.status.uppercase() != "FAILED") { toast("只有发送失败的消息可以重发"); return }
         val type = line.msgType.uppercase()
-        if (type !in setOf("TEXT", "IMAGE", "DOCUMENT", "VIDEO", "AUDIO", "LOCATION", "CONTACT")) { toast("暂不支持重发此类消息"); return }
+        if (type !in setOf("TEXT", "IMAGE", "DOCUMENT", "VIDEO", "AUDIO", "LOCATION", "CONTACT", "POLL")) { toast("暂不支持重发此类消息"); return }
         val key = ChatDeskBridgeCacheOps.canonical(cache, chatJid)
-        if (type != "TEXT" && type != "LOCATION" && type != "CONTACT" && (line.mediaPath.isBlank() || !File(line.mediaPath).isFile)) { toast("原始媒体文件已不存在，无法重发"); return }
+        if (type != "TEXT" && type != "LOCATION" && type != "CONTACT" && type != "POLL" && (line.mediaPath.isBlank() || !File(line.mediaPath).isFile)) { toast("原始媒体文件已不存在，无法重发"); return }
         val next = ChatDeskBridgeCacheOps.markRetrying(cache, key, line.id)
         if (next == cache) return
         cache = next
@@ -400,6 +400,7 @@ class ChatDeskBridgeManager private constructor(context: Context) {
                 "AUDIO" -> ChatDeskNativeBridge.sendAudio(key, line.mediaPath, line.mimeType.ifBlank { "audio/mp4" }, line.durationSeconds.coerceAtLeast(1))
                 "LOCATION" -> ChatDeskNativeBridge.sendLocation(key, line.latitude, line.longitude, line.locationName.ifBlank { "我的位置" })
                 "CONTACT" -> ChatDeskNativeBridge.sendContact(key, line.contactName, line.contactPhone)
+                "POLL" -> ChatDeskNativeBridge.sendPoll(key, line.pollQuestion, line.pollOptions.joinToString("\n"), line.pollSelectable)
                 else -> null
             }
             main.post {
@@ -445,6 +446,29 @@ class ChatDeskBridgeManager private constructor(context: Context) {
                 else ChatDeskBridgeCacheOps.mark(cache, chatJid, localId, "SENT", serverId = serverId)
                 save()
                 if (serverId.isNullOrBlank()) toast("联系人名片发送失败")
+            }
+        }
+    }
+
+    fun sendPoll(chatJid: String, question: String, options: List<String>, selectableCount: Int) {
+        if (state.phase != "connected" || !initialized) { toast("尚未连接 WhatsApp，投票未发送"); return }
+        val cleanQuestion = question.trim()
+        val cleanOptions = options.map { it.trim() }.filter { it.isNotEmpty() }
+        if (cleanQuestion.isEmpty() || cleanOptions.size < 2) { toast("投票需要一个问题与至少两个选项"); return }
+        val selectable = selectableCount.coerceIn(1, cleanOptions.size)
+        val now = System.currentTimeMillis()
+        val localId = "local-poll-$now"
+        val next = ChatDeskBridgeCacheOps.appendPendingPoll(cache, chatJid, localId, cleanQuestion, cleanOptions, selectable, now)
+        if (next == cache) return
+        cache = next
+        save()
+        scope.launch {
+            val serverId = ChatDeskNativeBridge.sendPoll(chatJid, cleanQuestion, cleanOptions.joinToString("\n"), selectable)
+            main.post {
+                cache = if (serverId.isNullOrBlank()) ChatDeskBridgeCacheOps.mark(cache, chatJid, localId, "FAILED", failure = "投票发送失败")
+                else ChatDeskBridgeCacheOps.mark(cache, chatJid, localId, "SENT", serverId = serverId)
+                save()
+                if (serverId.isNullOrBlank()) toast("投票发送失败")
             }
         }
     }

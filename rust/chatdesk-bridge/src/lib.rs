@@ -90,6 +90,8 @@ fn message_kind(base: &wa::Message, text: &str) -> &'static str {
         "LOCATION"
     } else if base.contact_message.is_set() {
         "CONTACT"
+    } else if base.poll_creation_message.is_set() || base.poll_creation_message_v2.is_set() || base.poll_creation_message_v3.is_set() {
+        "POLL"
     } else if !text.is_empty() {
         "TEXT"
     } else {
@@ -232,6 +234,10 @@ async fn build_and_spawn(pair_phone: Option<String>) -> Result<(), String> {
                             t.split_once(':').map(|(_, value)| value.trim().replace(' ', ""))
                         }).unwrap_or_default()
                     }).unwrap_or_default();
+                    let poll = base.poll_creation_message.as_option().or_else(|| base.poll_creation_message_v2.as_option()).or_else(|| base.poll_creation_message_v3.as_option());
+                    let poll_question = poll.and_then(|p| p.name.clone()).unwrap_or_default();
+                    let poll_options: Vec<String> = poll.map(|p| p.options.iter().filter_map(|o| o.option_name.clone()).collect()).unwrap_or_default();
+                    let poll_selectable = poll.and_then(|p| p.selectable_options_count).unwrap_or(0);
                     if text.is_empty() && msg_type == "UNSUPPORTED" { continue; }
                     let sender = key
                         .and_then(|k| k.participant.clone())
@@ -248,6 +254,7 @@ async fn build_and_spawn(pair_phone: Option<String>) -> Result<(), String> {
                         "locationName": location_name, "locationAddress": location_address,
                         "latitude": latitude, "longitude": longitude,
                         "contactName": contact_name, "contactPhone": contact_phone,
+                        "pollQuestion": poll_question, "pollOptions": poll_options, "pollSelectable": poll_selectable,
                     }));
                 }
                 let name = conv.name.clone().filter(|s| !s.is_empty())
@@ -344,6 +351,10 @@ async fn build_and_spawn(pair_phone: Option<String>) -> Result<(), String> {
                     t.split_once(':').map(|(_, value)| value.trim().replace(' ', ""))
                 }).unwrap_or_default()
             }).unwrap_or_default();
+            let poll = base.poll_creation_message.as_option().or_else(|| base.poll_creation_message_v2.as_option()).or_else(|| base.poll_creation_message_v3.as_option());
+            let poll_question = poll.and_then(|p| p.name.clone()).unwrap_or_default();
+            let poll_options: Vec<String> = poll.map(|p| p.options.iter().filter_map(|o| o.option_name.clone()).collect()).unwrap_or_default();
+            let poll_selectable = poll.and_then(|p| p.selectable_options_count).unwrap_or(0);
             // v0.1 only projects text messages. Non-text events are still delivered as
             // message.received with their id and type so the frontend can queue support.
             emit(
@@ -368,6 +379,9 @@ async fn build_and_spawn(pair_phone: Option<String>) -> Result<(), String> {
                     "longitude": longitude,
                     "contactName": contact_name,
                     "contactPhone": contact_phone,
+                    "pollQuestion": poll_question,
+                    "pollOptions": poll_options,
+                    "pollSelectable": poll_selectable,
                     "ownJid": own,
                 }),
             );
@@ -1218,6 +1232,46 @@ pub extern "system" fn Java_com_ctomall_chatdesk_bridge_ChatDeskNativeBridge_nat
         }
         Err(e) => {
             emit("bridge.error", json!({"message": format!("send contact failed: {e}")}));
+            std::ptr::null_mut()
+        }
+    }
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_ctomall_chatdesk_bridge_ChatDeskNativeBridge_nativeSendPoll(
+    mut env: JNIEnv,
+    _this: JObject,
+    chat_jid: JString,
+    question: JString,
+    options_text: JString,
+    selectable_count: jint,
+) -> jstring {
+    let chat = jstring_to_rust(&mut env, &chat_jid).unwrap_or_default();
+    let question = jstring_to_rust(&mut env, &question).unwrap_or_default().trim().to_string();
+    let options_raw = jstring_to_rust(&mut env, &options_text).unwrap_or_default();
+    let options: Vec<String> = options_raw.lines().map(|line| line.trim().to_string()).filter(|line| !line.is_empty()).collect();
+    if question.is_empty() || options.len() < 2 {
+        emit("bridge.error", json!({"message": "poll requires a question and at least two options"}));
+        return std::ptr::null_mut();
+    }
+    let selectable = (selectable_count.max(1) as usize).min(options.len()) as u32;
+    let client = match BOT.lock().ok().and_then(|g| g.as_ref().map(|h| h.client())) {
+        Some(c) => c,
+        None => { emit("bridge.error", json!({"message": "bridge not connected"})); return std::ptr::null_mut(); }
+    };
+    let jid: Jid = match chat.parse() {
+        Ok(j) => j,
+        Err(e) => { emit("bridge.error", json!({"message": format!("invalid chat JID: {e}")})); return std::ptr::null_mut(); }
+    };
+    let result = runtime().block_on(async { client.polls().create(&jid, &question, &options, selectable).await });
+    match result {
+        Ok(created) => {
+            let sent_id = created.send_result().message_id.to_string();
+            emit("message.sent", json!({"id": sent_id, "chatJid": chat, "kind": "POLL"}));
+            env.new_string(sent_id).map(|s| s.into_raw()).unwrap_or(std::ptr::null_mut())
+        }
+        Err(e) => {
+            emit("bridge.error", json!({"message": format!("send poll failed: {e}")}));
             std::ptr::null_mut()
         }
     }

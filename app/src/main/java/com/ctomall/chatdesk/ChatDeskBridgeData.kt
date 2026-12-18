@@ -40,7 +40,10 @@ data class ChatDeskLine(
     val latitude: Double = 0.0,
     val longitude: Double = 0.0,
     val contactName: String = "",
-    val contactPhone: String = ""
+    val contactPhone: String = "",
+    val pollQuestion: String = "",
+    val pollOptions: List<String> = emptyList(),
+    val pollSelectable: Int = 0
 )
 
 @Serializable
@@ -71,6 +74,7 @@ object ChatDeskBridgeCacheOps {
                 message.msgType.equals("DOCUMENT", ignoreCase = true) && message.fileName.isNotBlank() -> "[文件] ${message.fileName}"
                 message.msgType.equals("LOCATION", ignoreCase = true) -> if (message.locationName.isNotBlank()) "[位置] ${message.locationName}" else "[位置]"
                 message.msgType.equals("CONTACT", ignoreCase = true) -> if (message.contactName.isNotBlank()) "[联系人] ${message.contactName}" else "[联系人]"
+                message.msgType.equals("POLL", ignoreCase = true) -> if (message.pollQuestion.isNotBlank()) "[投票] ${message.pollQuestion}" else "[投票]"
                 else -> bridgeMessageLabel(message.msgType)
             }
         }
@@ -83,7 +87,8 @@ object ChatDeskBridgeCacheOps {
             fileName = message.fileName, mimeType = message.mimeType, fileSize = message.fileSize,
             locationName = message.locationName, locationAddress = message.locationAddress,
             latitude = message.latitude, longitude = message.longitude,
-            contactName = message.contactName, contactPhone = message.contactPhone
+            contactName = message.contactName, contactPhone = message.contactPhone,
+            pollQuestion = message.pollQuestion, pollOptions = message.pollOptions, pollSelectable = message.pollSelectable
         )
         val lines = (existing + line).sortedBy { it.timestamp }
         val old = working.threads.firstOrNull { it.jid == chatKey }
@@ -224,6 +229,29 @@ object ChatDeskBridgeCacheOps {
         val line = ChatDeskLine(
             id = localId, chatJid = chatJid, senderName = "我", fromMe = true, timestamp = timestamp, text = preview,
             status = "SENDING", msgType = "CONTACT", contactName = label, contactPhone = phoneClean
+        )
+        val lines = (cache.messages[chatJid].orEmpty() + line).sortedBy { it.timestamp }
+        val old = cache.threads.firstOrNull { it.jid == chatJid }
+        val thread = ChatDeskThread(
+            jid = chatJid, name = old?.name.orEmpty().ifBlank { shortBridgeJid(chatJid) }, lastText = preview, lastTimestamp = timestamp,
+            archived = old?.archived ?: false, pinned = old?.pinned ?: 0, unread = old?.unread ?: 0
+        )
+        val threads = (cache.threads.filterNot { it.jid == chatJid } + thread).sortedByDescending { it.lastTimestamp }
+        return cache.copy(threads = threads, messages = cache.messages + (chatJid to lines.takeLast(800)))
+    }
+
+    fun appendPendingPoll(
+        cache: ChatDeskBridgeCache, chatJid: String, localId: String, question: String, options: List<String>,
+        selectableCount: Int, timestamp: Long
+    ): ChatDeskBridgeCache {
+        val cleanQuestion = question.trim()
+        val cleanOptions = options.map { it.trim() }.filter { it.isNotEmpty() }
+        if (cleanQuestion.isEmpty() || cleanOptions.size < 2) return cache
+        val selectable = selectableCount.coerceIn(1, cleanOptions.size)
+        val preview = "[投票] $cleanQuestion"
+        val line = ChatDeskLine(
+            id = localId, chatJid = chatJid, senderName = "我", fromMe = true, timestamp = timestamp, text = preview,
+            status = "SENDING", msgType = "POLL", pollQuestion = cleanQuestion, pollOptions = cleanOptions, pollSelectable = selectable
         )
         val lines = (cache.messages[chatJid].orEmpty() + line).sortedBy { it.timestamp }
         val old = cache.threads.firstOrNull { it.jid == chatJid }
@@ -530,6 +558,7 @@ object ChatDeskBridgeCacheOps {
                     m.msgType.equals("DOCUMENT", ignoreCase = true) && m.fileName.isNotBlank() -> "[文件] ${m.fileName}"
                     m.msgType.equals("LOCATION", ignoreCase = true) -> if (m.locationName.isNotBlank()) "[位置] ${m.locationName}" else "[位置]"
                     m.msgType.equals("CONTACT", ignoreCase = true) -> if (m.contactName.isNotBlank()) "[联系人] ${m.contactName}" else "[联系人]"
+                    m.msgType.equals("POLL", ignoreCase = true) -> if (m.pollQuestion.isNotBlank()) "[投票] ${m.pollQuestion}" else "[投票]"
                     else -> bridgeMessageLabel(m.msgType)
                 }
             }
@@ -539,7 +568,8 @@ object ChatDeskBridgeCacheOps {
                 fileName = m.fileName, mimeType = m.mimeType, fileSize = m.fileSize,
                 locationName = m.locationName, locationAddress = m.locationAddress,
                 latitude = m.latitude, longitude = m.longitude,
-                contactName = m.contactName, contactPhone = m.contactPhone
+                contactName = m.contactName, contactPhone = m.contactPhone,
+                pollQuestion = m.pollQuestion, pollOptions = m.pollOptions, pollSelectable = m.pollSelectable
             )
         }
         val all = (existing + newLines).sortedBy { it.timestamp }.takeLast(800)

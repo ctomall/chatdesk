@@ -1,10 +1,16 @@
-# ChatDesk 4.24.0 · 自有 Rust 协议桥：发送联系人名片（不改原型视觉）
+# ChatDesk 4.25.0 · 自有 Rust 协议桥：创建投票与投票卡片（不改原型视觉）
 
 > v4.0.0 是方向纠正后的第一个 ChatDesk 自有协议桥版本：使用 ChatDesk 自己的 Rust crate（基于 MIT `whatsapp-rust`）、自有 JNI 与自有事件信封，移除 Wupp 预编译库、JNI 包、Wupp 前端文件与资产。当前自有桥范围：连接、二维码/配对码与文本收发；更多能力在后续版本逐项迁移。详见 [自有 Rust 桥改造说明](docs/OWN_BRIDGE_PIVOT.md)。
 
-[GitHub Releases](https://github.com/ctomall/chatdesk/releases/latest) · [v4.24.0 更新说明](release-notes/v4.24.0.md) · [自有桥改造说明](docs/OWN_BRIDGE_PIVOT.md)
+[GitHub Releases](https://github.com/ctomall/chatdesk/releases/latest) · [v4.25.0 更新说明](release-notes/v4.25.0.md) · [自有桥改造说明](docs/OWN_BRIDGE_PIVOT.md)
 
-Android 8.0 及以上 · 包名 `com.ctomall.chatdesk` · versionCode `4024000`。**v4.24.0 已发布（发送联系人名片，不改原型视觉）：** 官方 APK 55,278,158 bytes，SHA-256 `3255b7174852b1362ef32c2fb6c06c75405fd7f4dd4d29a55e832178acc85047`；Actions run `50343171948` 成功；v4.23.0 免 API 更新器实测发现 v4.24.0。会话选项新增“发送联系人名片”→ 系统 `PickContact()`（不声明 READ_CONTACTS）读取所选联系人显示名/首选号码；Rust 新 JNI `nativeSendContact` 构造 `wa::message::ContactMessage`+基础 vCard3.0（FN/TEL）发送，kind=CONTACT，24 JNI；前端 `appendPendingContact`/`sendContact` 生成本地联系人卡片、SENT/FAILED、可重发；己方/对方联系人卡片点按 `ACTION_DIAL` 打开拨号盘不自动拨出。纯自有库，无 Wupp 条目。
+Android 8.0 及以上 · 包名 `com.ctomall.chatdesk` · versionCode `4025000`。v4.24.0 已发布（发送联系人名片，官方 APK 55,278,158 bytes，SHA-256 `3255b7174852b1362ef32c2fb6c06c75405fd7f4dd4d29a55e832178acc85047`，Actions run `50343171948`）。**v4.25.0 新增创建投票与投票卡片（不改原型视觉）：** 会话选项新增“创建投票”→ 问题/选项（每行一个，至少两个）/单选或多选（最多两项）对话框；Rust 新 JNI `nativeSendPoll` 调 `client.polls().create(&jid,&question,&options,selectable)`（kind=POLL，25 JNI），不从 Rust 暴露投票密钥；Rust 实时/历史投射 pollQuestion/pollOptions/pollSelectable，前端 `[投票] 问题` 预览、投票卡片展示编号选项并在面板注明暂不支持在 ChatDesk 投票；发送状态 SENT/FAILED、可重发。纯自有库，无 Wupp 条目。
+
+## 4.25.0 · 创建投票与投票卡片（不改原型视觉）
+
+- Rust：`message_kind` 新增 POLL（poll_creation_message/v2/v3）；history/on_message 投射 `pollQuestion/pollOptions/pollSelectable`；新增 `nativeSendPoll(chatJid,question,optionsText,selectableCount)`：按行解析选项去空、校验问题非空且≥2项、selectable 夹到1..=n；`client.polls().create(&jid,&question,&options,selectable).await`；成功 `created.send_result().message_id` 发 `message.sent(kind=POLL)` 返回 ID，失败 `bridge.error`。共25个自有JNI。
+- 前端：契约/缓存新增 poll 字段及解析；`appendPendingPoll` 生成自发 POLL `[投票] 问题` SENDING 行（校验/清理/夹取）；`ingest/applyHistory` 预览并保存 poll 字段；Manager `sendPoll` 成功 SENT 换服务器 ID/失败 FAILED+Toast；`retryMessage` 支持 POLL；会话选项新增“创建投票”对话框（问题/多行选项/单选或多选最多两项），发送后清空；VisualBridgeBubble 新增 POLL 卡片（poll 图标、问题、单选/多选说明、编号选项、提示到 WhatsApp 客户端投票），不伪造票数。
+- 全套 37 项 JVM/Robolectric 测试通过（新增投票字段解析、待发校验/清理/夹取、失败重试保留字段、成功服务器 ID、入站/历史投票卡片测试）。限制：不支持在 App 内投票/票数/关闭投票/测验正确答案；多选最多两项；入站仅展示创建选项；真机待验证。
 
 ## 4.24.0 · 发送联系人名片（不改原型视觉）
 
