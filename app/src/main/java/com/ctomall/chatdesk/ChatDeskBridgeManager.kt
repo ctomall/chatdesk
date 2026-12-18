@@ -135,6 +135,10 @@ class ChatDeskBridgeManager private constructor(context: Context) {
             is ChatDeskBridgeEvent.HistoryProgress -> {
                 historyProgress = if (event.progress in 1..99) "历史同步 ${event.progress}% · ${event.syncType}" else if (event.progress >= 100) "历史同步完成" else ""
             }
+            is ChatDeskBridgeEvent.ContactNames -> {
+                val next = ChatDeskBridgeCacheOps.applyContactNames(cache, event.names)
+                if (next != cache) { cache = next; save() }
+            }
             is ChatDeskBridgeEvent.MediaDownloaded -> {
                 val next = ChatDeskBridgeCacheOps.applyMediaDownloaded(cache, event.chatJid, event.messageId, event.localPath)
                 if (next != cache) { cache = next; save() }

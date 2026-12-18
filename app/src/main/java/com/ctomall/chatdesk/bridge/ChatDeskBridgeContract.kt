@@ -41,6 +41,8 @@ sealed interface ChatDeskBridgeEvent {
         val lastTimestamp: Long, val messages: List<ChatDeskIncomingMessage>
     ) : ChatDeskBridgeEvent
     data class HistoryProgress(val syncType: String, val progress: Int, val conversations: Int) : ChatDeskBridgeEvent
+    data class ContactName(val jid: String, val name: String)
+    data class ContactNames(val names: List<ContactName>) : ChatDeskBridgeEvent
     data class MediaDownloaded(val chatJid: String, val messageId: String, val localPath: String, val fileSize: Long) : ChatDeskBridgeEvent
     data class Failure(val message: String) : ChatDeskBridgeEvent
 }
@@ -108,6 +110,16 @@ object ChatDeskEventEnvelope {
             "history.progress" -> ChatDeskBridgeEvent.HistoryProgress(
                 p.optString("syncType"), p.optInt("progress", 0), p.optInt("conversations", 0)
             )
+            "contacts.names" -> {
+                val arr = p.optJSONArray("names")
+                val names = (0 until (arr?.length() ?: 0)).mapNotNull { i ->
+                    val n = arr?.optJSONObject(i) ?: return@mapNotNull null
+                    val jid = n.optString("jid").trim()
+                    val name = n.optString("name").trim()
+                    if (jid.isEmpty() || name.isEmpty()) null else ChatDeskBridgeEvent.ContactName(jid, name)
+                }
+                ChatDeskBridgeEvent.ContactNames(names)
+            }
             "media.downloaded" -> ChatDeskBridgeEvent.MediaDownloaded(
                 p.optString("chatJid"), p.optString("messageId"), p.optString("localPath"), p.optLong("fileSize", 0L)
             )
@@ -138,6 +150,7 @@ object ChatDeskEventEnvelope {
         is ChatDeskBridgeEvent.Revoked -> current.copy(lastEventType = "message.revoked")
         is ChatDeskBridgeEvent.ChatHistory -> current.copy(lastEventType = "chat.history")
         is ChatDeskBridgeEvent.HistoryProgress -> current.copy(lastEventType = "history.progress")
+        is ChatDeskBridgeEvent.ContactNames -> current.copy(lastEventType = "contacts.names")
         is ChatDeskBridgeEvent.MediaDownloaded -> current.copy(lastEventType = "media.downloaded")
         is ChatDeskBridgeEvent.Failure -> current.copy(phase = "error", message = event.message, connected = false, lastEventType = "bridge.error")
     }

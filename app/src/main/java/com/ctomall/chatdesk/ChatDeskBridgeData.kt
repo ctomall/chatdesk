@@ -1,6 +1,7 @@
 package com.ctomall.chatdesk
 
 import com.ctomall.chatdesk.bridge.ChatDeskIncomingMessage
+import com.ctomall.chatdesk.bridge.ChatDeskBridgeEvent
 import kotlinx.serialization.Serializable
 
 @Serializable
@@ -39,7 +40,8 @@ data class ChatDeskLine(
 data class ChatDeskBridgeCache(
     val ownJid: String = "",
     val threads: List<ChatDeskThread> = emptyList(),
-    val messages: Map<String, List<ChatDeskLine>> = emptyMap()
+    val messages: Map<String, List<ChatDeskLine>> = emptyMap(),
+    val contactNames: Map<String, String> = emptyMap()
 )
 
 /** Pure transformations for the ChatDesk-owned bridge UI cache. */
@@ -49,15 +51,25 @@ object ChatDeskBridgeCacheOps {
         val existing = cache.messages[message.chatJid].orEmpty()
         if (existing.any { it.id == message.id }) return cache
         val preview = message.text.ifBlank { if (message.msgType == "TEXT") "" else bridgeMessageLabel(message.msgType) }
+        val learnedName = cache.contactNames[message.senderJid].orEmpty()
         val line = ChatDeskLine(
             id = message.id, chatJid = message.chatJid, senderJid = message.senderJid,
-            senderName = message.senderName, fromMe = message.fromMe, timestamp = message.timestamp,
+            senderName = message.senderName.ifBlank { learnedName }, fromMe = message.fromMe, timestamp = message.timestamp,
             text = preview, status = if (message.fromMe) "SENT" else "RECEIVED",
             msgType = message.msgType
         )
         val lines = (existing + line).sortedBy { it.timestamp }
         val old = cache.threads.firstOrNull { it.jid == message.chatJid }
-        val name = old?.name.orEmpty().ifBlank { message.senderName }.ifBlank { shortBridgeJid(message.senderJid.ifBlank { message.chatJid }) }
+        val oldName = old?.name.orEmpty()
+        val incomingName = message.senderName.trim()
+        val knownName = cache.contactNames[message.chatJid].orEmpty().ifBlank { learnedName }
+        val name = when {
+            oldName.isNotBlank() && !isFallbackName(oldName) -> oldName
+            incomingName.isNotBlank() -> incomingName
+            knownName.isNotBlank() -> knownName
+            oldName.isNotBlank() -> oldName
+            else -> shortBridgeJid(message.senderJid.ifBlank { message.chatJid })
+        }
         val thread = ChatDeskThread(
             jid = message.chatJid, name = name,
             lastText = preview,
@@ -216,6 +228,35 @@ object ChatDeskBridgeCacheOps {
         }
     }
 
+    fun isFallbackName(name: String): Boolean {
+        val n = name.trim()
+        return n.isEmpty() || n.startsWith("联系人 …") || n.startsWith("群组 ") || n.startsWith("+") || n.contains("@") || n == "等待消息…"
+    }
+
+    fun applyContactNames(cache: ChatDeskBridgeCache, names: List<ChatDeskBridgeEvent.ContactName>): ChatDeskBridgeCache {
+        if (names.isEmpty()) return cache
+        val updated = cache.contactNames.toMutableMap()
+        for (entry in names) {
+            val jid = entry.jid.trim()
+            val name = entry.name.trim()
+            if (jid.isNotEmpty() && name.isNotEmpty() && !isFallbackName(name)) updated[jid] = name
+        }
+        if (updated == cache.contactNames) return cache
+        val threads = cache.threads.map { thread ->
+            val direct = updated[thread.jid]
+            val sender = cache.messages[thread.jid].orEmpty().mapNotNull { updated[it.senderJid] }.firstOrNull { !isFallbackName(it) }
+            val resolved = direct ?: sender
+            if (!resolved.isNullOrBlank() && (thread.name.isBlank() || isFallbackName(thread.name) || thread.name == shortBridgeJid(thread.jid))) thread.copy(name = resolved) else thread
+        }
+        val messages = cache.messages.mapValues { (_, lines) ->
+            lines.map { line ->
+                val resolved = updated[line.senderJid]
+                if (!resolved.isNullOrBlank() && resolved != line.senderName && (line.senderName.isBlank() || isFallbackName(line.senderName))) line.copy(senderName = resolved) else line
+            }
+        }
+        return cache.copy(contactNames = updated, threads = threads, messages = messages)
+    }
+
     fun applyHistory(
         cache: ChatDeskBridgeCache, chatJid: String, name: String, archived: Boolean, pinned: Int, unread: Int,
         lastTimestamp: Long, messages: List<ChatDeskIncomingMessage>
@@ -227,16 +268,25 @@ object ChatDeskBridgeCacheOps {
             if (m.id.isBlank() || !seen.add(m.id)) return@mapNotNull null
             val preview = m.text.ifBlank { if (m.msgType == "TEXT") "" else bridgeMessageLabel(m.msgType) }
             ChatDeskLine(
-                id = m.id, chatJid = chatJid, senderJid = m.senderJid, senderName = m.senderName, fromMe = m.fromMe,
+                id = m.id, chatJid = chatJid, senderJid = m.senderJid, senderName = m.senderName.ifBlank { cache.contactNames[m.senderJid].orEmpty() }, fromMe = m.fromMe,
                 timestamp = m.timestamp, text = preview, status = if (m.fromMe) "SENT" else "RECEIVED", msgType = m.msgType
             )
         }
         val all = (existing + newLines).sortedBy { it.timestamp }.takeLast(800)
         val old = cache.threads.firstOrNull { it.jid == chatJid }
         val latest = all.maxByOrNull { it.timestamp }
-        val mergedName = name.ifBlank { old?.name.orEmpty() }
-            .ifBlank { messages.firstOrNull { !it.fromMe && it.senderName.isNotBlank() }?.senderName.orEmpty() }
-            .ifBlank { shortBridgeJid(chatJid) }
+        val oldName = old?.name.orEmpty()
+        val knownName = cache.contactNames[chatJid].orEmpty()
+        val messageName = messages.firstOrNull { !it.fromMe && it.senderName.isNotBlank() }?.senderName.orEmpty()
+        val mergedName = when {
+            name.isNotBlank() && !isFallbackName(name) -> name.trim()
+            knownName.isNotBlank() -> knownName
+            oldName.isNotBlank() && !isFallbackName(oldName) -> oldName
+            name.isNotBlank() -> name.trim()
+            messageName.isNotBlank() -> messageName
+            oldName.isNotBlank() -> oldName
+            else -> shortBridgeJid(chatJid)
+        }
         val thread = ChatDeskThread(
             jid = chatJid, name = mergedName,
             lastText = latest?.text.orEmpty().ifBlank { old?.lastText.orEmpty() },

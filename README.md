@@ -1,10 +1,16 @@
-# ChatDesk 4.11.0 · 自有 Rust 协议桥：视觉还原 + 图片收发/文件发送
+# ChatDesk 4.12.0 · 自有 Rust 协议桥：联系人姓名回填（不改视觉）
 
 > v4.0.0 是方向纠正后的第一个 ChatDesk 自有协议桥版本：使用 ChatDesk 自己的 Rust crate（基于 MIT `whatsapp-rust`）、自有 JNI 与自有事件信封，移除 Wupp 预编译库、JNI 包、Wupp 前端文件与资产。当前自有桥范围：连接、二维码/配对码与文本收发；更多能力在后续版本逐项迁移。详见 [自有 Rust 桥改造说明](docs/OWN_BRIDGE_PIVOT.md)。
 
-[GitHub Releases](https://github.com/ctomall/chatdesk/releases/latest) · [v4.11.0 更新说明](release-notes/v4.11.0.md) · [自有桥改造说明](docs/OWN_BRIDGE_PIVOT.md)
+[GitHub Releases](https://github.com/ctomall/chatdesk/releases/latest) · [v4.12.0 更新说明](release-notes/v4.12.0.md) · [自有桥改造说明](docs/OWN_BRIDGE_PIVOT.md)
 
-Android 8.0 及以上 · 包名 `com.ctomall.chatdesk` · versionCode `4011000`。**v4.11.0 已发布（视觉还原）：** 官方 APK 54,954,434 bytes，SHA-256 `b44e9973ef482bef8a01af80eb2c14fa0ce657d6df22ac68db10cf52693fbc88`；Actions run `50318243923` 成功；v4.10.0 免 API 更新器实测发现 v4.11.0；模拟器安装启动并截图 `docs/evidence/v4.11.0-main-list.png`。撤回自有桥页面另行设计的简化样式，列表行对齐原 `ChatRow`（行高/头像/字号/时间/未读徽标，去自创分隔线），聊天页改用原 `ChatDetailScreen` 视觉结构（38dp 头像顶部栏、`chatBg` 点阵壁纸、`dayChip` 日期胶囊、17/4dp 圆角 `bubbleMe`/`bubbleThem` 气泡 + 1dp 阴影 + 右下角状态元数据、24dp 圆角输入胶囊 + 46dp 圆形 `fab` 发送按钮）；保留图片/文件发送与入站图片下载。纯自有库，无 Wupp 条目。
+Android 8.0 及以上 · 包名 `com.ctomall.chatdesk` · versionCode `4012000`。v4.11.0 已发布（视觉还原，官方 APK 54,954,434 bytes，SHA-256 `b44e9973ef482bef8a01af80eb2c14fa0ce657d6df22ac68db10cf52693fbc88`，Actions run `50318243923`）。**v4.12.0 新增联系人姓名回填（不改视觉）：** Rust `HistorySync.pushnames` → 自有 `contacts.names`；前端持久化 `contactNames`，升级回退名线程/旧消息发送者姓名，入站 `push_name` 同样升级回退名；列表/聊天页视觉保持 v4.11.0 原原型设计系统。纯自有库，无 Wupp 条目。
+
+## 4.12.0 · 联系人姓名回填（不改视觉）
+
+- Rust 在 `HistorySync` 中读取 `sync.pushnames`，跳过空 JID/姓名，发自有 `contacts.names`（`names:[{jid,name}]`）；JNI 仍 16 个，无新增。
+- 前端：契约 `ContactName`/`ContactNames`；`ChatDeskBridgeCache.contactNames` 持久化映射；`applyContactNames` 合并名字、升级回退线程名（“联系人 …”等）、补全旧消息发送者姓名、不覆盖真实姓名/备注；`ingest` 用 `push_name` 升级回退线程名并优先真实名；`applyHistory` 优先真实会话名/已知联系人名。
+- 全套 22 项 JVM/Robolectric 测试通过（新增 3 项姓名/映射测试）。仅姓名回填，不含头像/资料页/业务名；历史未携带 pushname 时仍显示友好回退名。
 
 ## 4.11.0 · 视觉还原（列表页 / 聊天页对齐原原型）
 

@@ -1,6 +1,7 @@
 package com.ctomall.chatdesk
 
 import com.ctomall.chatdesk.bridge.ChatDeskIncomingMessage
+import com.ctomall.chatdesk.bridge.ChatDeskBridgeEvent
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -210,5 +211,39 @@ class ChatDeskBridgeCacheTest {
         assertEquals("FAILED", failed.status)
         assertEquals("upload failed", failed.failure)
         assertEquals("a.bin", failed.fileName)
+    }
+
+    @Test fun realPushNameUpgradesFallbackThreadName() {
+        val lid = "70760223740145@lid"
+        val unnamed = ChatDeskIncomingMessage("lid-old", lid, lid, "", false, 1000L, "你好", "TEXT", "999@s.whatsapp.net")
+        var cache = ChatDeskBridgeCacheOps.ingest(ChatDeskBridgeCache(), unnamed)
+        assertEquals("联系人 …740145", cache.threads.single().name)
+        val named = ChatDeskIncomingMessage("lid-new", lid, lid, "Ctomall", false, 2000L, "新消息", "TEXT", "999@s.whatsapp.net")
+        cache = ChatDeskBridgeCacheOps.ingest(cache, named)
+        assertEquals("Ctomall", cache.threads.single().name)
+        assertEquals("Ctomall", cache.messages[lid]!!.last().senderName)
+        assertTrue(cache.messages[lid]!!.first().senderName.isBlank())
+    }
+
+    @Test fun contactNamesResolveLidThreadsExistingLinesAndFutureMessages() {
+        val lid = "70760223740145@lid"
+        var cache = ChatDeskBridgeCacheOps.ingest(
+            ChatDeskBridgeCache(),
+            ChatDeskIncomingMessage("lid-1", lid, lid, "", false, 1000L, "你好", "TEXT", "999@s.whatsapp.net")
+        )
+        assertEquals("联系人 …740145", cache.threads.single().name)
+        val contact = ChatDeskBridgeEvent.ContactName(lid, "Ctomall")
+        cache = ChatDeskBridgeCacheOps.applyContactNames(cache, listOf(contact))
+        assertEquals("Ctomall", cache.threads.single().name)
+        assertEquals("Ctomall", cache.messages[lid]!!.single().senderName)
+        assertEquals("Ctomall", cache.contactNames[lid])
+        cache = ChatDeskBridgeCacheOps.ingest(
+            cache,
+            ChatDeskIncomingMessage("lid-2", lid, lid, "", false, 2000L, "第二条", "TEXT", "999@s.whatsapp.net")
+        )
+        assertEquals("Ctomall", cache.threads.single().name)
+        assertEquals("Ctomall", cache.messages[lid]!!.last().senderName)
+        val unchanged = ChatDeskBridgeCacheOps.applyContactNames(cache, emptyList())
+        assertEquals(cache, unchanged)
     }
 }

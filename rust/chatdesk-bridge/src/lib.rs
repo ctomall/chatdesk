@@ -178,6 +178,14 @@ async fn build_and_spawn(pair_phone: Option<String>) -> Result<(), String> {
                 "progress": sync.progress.unwrap_or(0),
                 "conversations": sync.conversations.len(),
             }));
+            let names: Vec<serde_json::Value> = sync.pushnames.iter().filter_map(|p| {
+                let jid = p.id.clone().unwrap_or_default().trim().to_string();
+                let name = p.pushname.clone().unwrap_or_default().trim().to_string();
+                if jid.is_empty() || name.is_empty() { None } else { Some(json!({"jid": jid, "name": name})) }
+            }).collect();
+            if !names.is_empty() {
+                emit("contacts.names", json!({"names": names}));
+            }
             for conv in &sync.conversations {
                 let chat_jid = if !conv.id.is_empty() {
                     conv.id.clone()

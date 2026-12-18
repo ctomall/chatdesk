@@ -48,6 +48,11 @@ class ChatDeskBridgeContractTest {
         assertEquals(ChatDeskBridgeEvent.HistoryProgress("RECENT", 42, 3), progress)
         val media = ChatDeskEventEnvelope.parse("media.downloaded", envelope("media.downloaded", """{"chatJid":"123@s.whatsapp.net","messageId":"img-1","localPath":"/files/chatdesk_media/img-1.jpg","fileSize":4096}"""))
         assertEquals(ChatDeskBridgeEvent.MediaDownloaded("123@s.whatsapp.net", "img-1", "/files/chatdesk_media/img-1.jpg", 4096L), media)
+        val names = ChatDeskEventEnvelope.parse("contacts.names", envelope("contacts.names", """{"names":[{"jid":"70760223740145@lid","name":"Ctomall"},{"jid":"123@s.whatsapp.net","name":"Alice"}]}"""))
+        assertEquals(
+            ChatDeskBridgeEvent.ContactNames(listOf(ChatDeskBridgeEvent.ContactName("70760223740145@lid", "Ctomall"), ChatDeskBridgeEvent.ContactName("123@s.whatsapp.net", "Alice"))),
+            names
+        )
         val failure = ChatDeskEventEnvelope.parse("bridge.error", envelope("bridge.error", """{"message":"offline"}"""))
         assertEquals(ChatDeskBridgeEvent.Failure("offline"), failure)
     }

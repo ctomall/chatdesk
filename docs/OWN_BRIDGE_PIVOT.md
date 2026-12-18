@@ -151,3 +151,10 @@
 - 修复：`BridgeThreadRow` 逐项对齐原 `ChatRow`；新增 `ChatDeskBridgeVisualChat.kt` → `ChatDeskBridgeStyledChatDetailScreen`，`ChatDeskApp` 路由切换；`ChatScreens.chatDots` 改为 internal 复用。新页沿用原 `DsAvatar`/`chatBg`+点阵壁纸/`dayChip`/17·4dp 圆角 `bubbleMe`/`bubbleThem` + shadow(1.dp)/右下角元数据/24dp 输入胶囊 + 46dp `fab` 发送圆钮/未连接 BlockedBar；保留文本、回执、表情/编辑/撤回、图片下载、图片发送、文件发送、文件卡片缓存逻辑。
 - 测试 20 项通过；Rust 库未改（16 JNI 导出）。v4.10.0 已发布文件发送；v4.11.0 为视觉修正版本。后续改动视觉前先对照原原型并征求确认。
 - **v4.11.0 正式发布**：Actions run `50318243923` 成功；官方 APK 54,954,434 bytes，SHA-256 `b44e9973ef482bef8a01af80eb2c14fa0ce657d6df22ac68db10cf52693fbc88`（本地构建 `ec237104…`）；v2/v3 签名、zipalign 通过；官方 APK lib 仅含自有 `libchatdesk_bridge.so`（arm64 20,037,536 / x86_64 23,419,952），`wupp|whatsbridge` 命名条目 0；v4.10.0 免 API 更新器实测发现 v4.11.0。模拟器安装启动成功并截主列表 `docs/evidence/v4.11.0-main-list.png`（空状态原生视觉）；聊天页细节需真机连接后目视对比。
+
+## Round 26：自有桥联系人姓名回填（v4.12.0，不改视觉）
+
+- 严格落实“视觉以原型为准，不擅自改”：本版只增加姓名数据，无任何 UI 布局/颜色/字号改动。
+- Rust `HistorySync` 处理读取 `sync.pushnames: Vec<Pushname>`（`id/pushname`），过滤空值，发自有 `contacts.names` `{names:[{jid,name}]}`。新库：x86_64 23,421,232 bytes SHA-256 `81a0133ad85080a1694e9ddabf51a212602e48455469c21019b504b9220630c1`；arm64-v8a 20,038,176 bytes SHA-256 `02609802af06e31a513e22045bcdc74b66799bdbcc761cfdf6dd5c295f94aa9f`；JNI 仍 16 个。
+- 前端：契约 `ContactName/ContactNames` 解析；`ChatDeskBridgeCache.contactNames`（带默认值，兼容旧缓存）；`applyContactNames` 更新映射/线程回退名/旧消息 senderName；`isFallbackName` 识别空/“联系人 …”/“群组 ”/“+号码”/含@/“等待消息…”；`ingest` 对已有回退名优先用新入站 `senderName` 升级、已有真实名不覆盖、已知映射补 senderName；`applyHistory` 优先非回退的真实会话名与已知映射；Manager 消费 `ContactNames` 保存缓存。
+- 测试：新增 `contacts.names` 解析、入站真实 push_name 升级回退名、映射回填 LID 线程/旧消息/后续消息 3 项，全套 22 项通过。不含头像/资料页/业务名。
