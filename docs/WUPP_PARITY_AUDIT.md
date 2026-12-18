@@ -99,7 +99,7 @@
 - Android 16 x86_64 模拟器安装官方 v2.3.0 后覆盖安装本地签名 v2.4.0；进入设置 → 已关联的设备 → 连接 WhatsApp。
 - 应用进程 logcat 证明 `libwhatsbridge_rs.so` 由应用加载，`whatsapp_rust::bot` 创建客户端并输出 `INIT mode=WEB_COMPANION_WS loggedIn=false`。
 - 无头模拟器未配置可用代理，Rust 侧请求 `https://web.whatsapp.com/sw.js` 超时并进入重试；UI 如实显示连接失败。真实二维码/手机配对码握手和本人账号登录尚未在该模拟器完成，需要用户在可访问 WhatsApp 的手机上配对后确认；在此之前不宣称真机登录通过。
-- 官方 GitHub v2.4.0 发布**尚未执行**；需要单独发布时再提交/推标签。
+- v2.4.0 随后与 P2/P3 一起正式发布：GitHub Actions run **50279746919** 成功；官方 APK 58,938,795 bytes，SHA-256 `ceda517472eafbc791a6dd2e8180e0d155671b7e675a5716be94e2085b1c49e7`，签名证书与旧版一致；v2.3.0 更新器实测发现 v2.4.0。
 
 **P2 已实现（同一本地 v2.4.0 构建，2026-12-18）**
 
@@ -116,3 +116,4 @@
 - 真实会话详情新增输入框和消息操作条（回复/引用、表情反应、复制；自己的文本可编辑/撤回/重试）。未连接时显示“去连接”，不显示假发送气泡。
 - 测试：新增 outbox 状态与本地乐观编辑/反应/撤回测试；总计 14 项 JVM/Robolectric 测试通过。真实联网发送/回执仍需在本人手机上配对后验证；本环境无头模拟器不能直连 WhatsApp。
 - 投票 UI 与投票状态读取暂未接入，作为 P3b 单独推进；P4–P7 见矩阵。
+- **v2.4.0 正式发布**：Actions run `50279746919` 成功，官方资产 `chatdesk-v2.4.0.apk`、`update.json`。CI 依赖 Robolectric 离线 SDK 包（Gradle 解析并复制到 `app/build/robolectric-deps`），不再依赖测试运行时直接下载。

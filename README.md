@@ -2,7 +2,7 @@
 
 [GitHub Releases](https://github.com/ctomall/chatdesk/releases/latest) · [v2.4.0 更新说明](release-notes/v2.4.0.md) · [Wupp 功能与协议桥审计](docs/WUPP_PARITY_AUDIT.md)
 
-Android 8.0 及以上 · 包名 `com.ctomall.chatdesk` · versionCode `2004000`。已发布版为 2.3.0；2.4.0 已完成本地构建与模拟器验证，待发布到 GitHub 时才推标签。
+Android 8.0 及以上 · 包名 `com.ctomall.chatdesk` · versionCode `2004000`。**v2.4.0 已发布到 GitHub 更新通道**；官方 APK 大小 58,938,795 bytes，SHA-256 `ceda517472eafbc791a6dd2e8180e0d155671b7e675a5716be94e2085b1c49e7`。v2.3.0 更新器已实测可发现 v2.4.0。
 
 ## 2.4.0 · 真实协议桥 P1 + 消息只读同步 P2
 
