@@ -57,13 +57,19 @@ object ChatDeskBridgeCacheOps {
         val senderKey = canonical(working, message.senderJid)
         val existing = working.messages[chatKey].orEmpty()
         if (existing.any { it.id == message.id }) return working
-        val preview = message.text.ifBlank { if (message.msgType == "TEXT") "" else bridgeMessageLabel(message.msgType) }
+        val preview = message.text.ifBlank {
+            when {
+                message.msgType == "TEXT" -> ""
+                message.msgType.equals("AUDIO", ignoreCase = true) && message.durationSeconds > 0 -> "[语音] ${bridgeAudioDuration(message.durationSeconds)}"
+                else -> bridgeMessageLabel(message.msgType)
+            }
+        }
         val learnedName = working.contactNames[senderKey].orEmpty().ifBlank { working.contactNames[message.senderJid].orEmpty() }
         val line = ChatDeskLine(
             id = message.id, chatJid = chatKey, senderJid = senderKey,
             senderName = message.senderName.ifBlank { learnedName }, fromMe = message.fromMe, timestamp = message.timestamp,
             text = preview, status = if (message.fromMe) "SENT" else "RECEIVED",
-            msgType = message.msgType
+            msgType = message.msgType, durationSeconds = message.durationSeconds
         )
         val lines = (existing + line).sortedBy { it.timestamp }
         val old = working.threads.firstOrNull { it.jid == chatKey }
@@ -418,10 +424,16 @@ object ChatDeskBridgeCacheOps {
         val seen = existing.map { it.id }.toMutableSet()
         val newLines = messages.mapNotNull { m ->
             if (m.id.isBlank() || !seen.add(m.id)) return@mapNotNull null
-            val preview = m.text.ifBlank { if (m.msgType == "TEXT") "" else bridgeMessageLabel(m.msgType) }
+            val preview = m.text.ifBlank {
+                when {
+                    m.msgType == "TEXT" -> ""
+                    m.msgType.equals("AUDIO", ignoreCase = true) && m.durationSeconds > 0 -> "[语音] ${bridgeAudioDuration(m.durationSeconds)}"
+                    else -> bridgeMessageLabel(m.msgType)
+                }
+            }
             ChatDeskLine(
                 id = m.id, chatJid = key, senderJid = canonical(cache, m.senderJid), senderName = m.senderName.ifBlank { cache.contactNames[m.senderJid].orEmpty() }, fromMe = m.fromMe,
-                timestamp = m.timestamp, text = preview, status = if (m.fromMe) "SENT" else "RECEIVED", msgType = m.msgType
+                timestamp = m.timestamp, text = preview, status = if (m.fromMe) "SENT" else "RECEIVED", msgType = m.msgType, durationSeconds = m.durationSeconds
             )
         }
         val all = (existing + newLines).sortedBy { it.timestamp }.takeLast(800)

@@ -57,9 +57,15 @@ class ChatDeskBridgeContractTest {
         assertEquals(ChatDeskBridgeEvent.IdentityMappings(listOf(ChatDeskBridgeEvent.JidAlias("86123456789@s.whatsapp.net", "70760223740145@lid"))), aliases)
         val received = ChatDeskEventEnvelope.parse(
             "message.received",
-            envelope("message.received", """{"id":"m1","chatJid":"70760223740145@lid","chatAltJid":"86123456789@s.whatsapp.net","senderJid":"70760223740145@lid","senderName":"Ctomall","fromMe":false,"timestamp":1700000000000,"text":"hi","msgType":"TEXT","ownJid":"999@s.whatsapp.net"}""")
+            envelope("message.received", """{"id":"m1","chatJid":"70760223740145@lid","chatAltJid":"86123456789@s.whatsapp.net","senderJid":"70760223740145@lid","senderName":"Ctomall","fromMe":false,"timestamp":1700000000000,"text":"hi","msgType":"TEXT","durationSec":0,"ownJid":"999@s.whatsapp.net"}""")
         ) as ChatDeskBridgeEvent.MessageReceived
         assertEquals("86123456789@s.whatsapp.net", received.message.chatAltJid)
+        val voice = ChatDeskEventEnvelope.parse(
+            "message.received",
+            envelope("message.received", """{"id":"v1","chatJid":"123@s.whatsapp.net","senderJid":"123@s.whatsapp.net","senderName":"Alice","fromMe":false,"timestamp":1700000000000,"text":"","msgType":"AUDIO","durationSec":9,"ownJid":"999@s.whatsapp.net"}""")
+        ) as ChatDeskBridgeEvent.MessageReceived
+        assertEquals(9, voice.message.durationSeconds)
+        assertEquals("AUDIO", voice.message.msgType)
         val failure = ChatDeskEventEnvelope.parse("bridge.error", envelope("bridge.error", """{"message":"offline"}"""))
         assertEquals(ChatDeskBridgeEvent.Failure("offline"), failure)
     }

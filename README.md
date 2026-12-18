@@ -1,10 +1,16 @@
-# ChatDesk 4.14.0 · 自有 Rust 协议桥：语音录制与音频发送（不改原型视觉）
+# ChatDesk 4.15.0 · 自有 Rust 协议桥：语音收发与入站语音播放（不改原型视觉）
 
 > v4.0.0 是方向纠正后的第一个 ChatDesk 自有协议桥版本：使用 ChatDesk 自己的 Rust crate（基于 MIT `whatsapp-rust`）、自有 JNI 与自有事件信封，移除 Wupp 预编译库、JNI 包、Wupp 前端文件与资产。当前自有桥范围：连接、二维码/配对码与文本收发；更多能力在后续版本逐项迁移。详见 [自有 Rust 桥改造说明](docs/OWN_BRIDGE_PIVOT.md)。
 
-[GitHub Releases](https://github.com/ctomall/chatdesk/releases/latest) · [v4.14.0 更新说明](release-notes/v4.14.0.md) · [自有桥改造说明](docs/OWN_BRIDGE_PIVOT.md)
+[GitHub Releases](https://github.com/ctomall/chatdesk/releases/latest) · [v4.15.0 更新说明](release-notes/v4.15.0.md) · [自有桥改造说明](docs/OWN_BRIDGE_PIVOT.md)
 
-Android 8.0 及以上 · 包名 `com.ctomall.chatdesk` · versionCode `4014000`。**v4.14.0 已发布（语音录制与音频发送，不改原型视觉）：** 官方 APK 55,027,930 bytes，SHA-256 `7e0edc24c1c6c6383666de26a88617ac5fd56a655e200f87961886b76ea3e615`；Actions run `50323423977` 成功；v4.13.0 免 API 更新器实测发现 v4.14.0。原麦克风按钮请求 `RECORD_AUDIO`，`MediaRecorder` 录 MPEG_4/AAC 到 `cache/chatdesk_out/voice_*.m4a`，再点击停止；Rust `nativeSendAudio` 使用 `MediaType::Audio` + `media::audio_message` 上传发送；前端保存时长/路径并 mark SENT/FAILED；语音气泡用原气泡几何/配色。普通 audio/mp4 音频而非 OGG/Opus PTT。纯自有库，无 Wupp 条目。
+Android 8.0 及以上 · 包名 `com.ctomall.chatdesk` · versionCode `4015000`。v4.14.0 已发布（语音录制/音频发送，官方 APK 55,027,930 bytes，SHA-256 `7e0edc24c1c6c6383666de26a88617ac5fd56a655e200f87961886b76ea3e615`，Actions run `50323423977`）。**v4.15.0 新增入站语音下载与播放（不改原型视觉）：** Rust 暂存入站音频原始消息，新 JNI `nativeDownloadAudio` 按 `ptt` 选 `MediaType::Ptt`/`Audio` 下载并解密到 `filesDir/chatdesk_media`，发 `media.downloaded(kind=AUDIO)`；前端音频消息带 `durationSec`、`[语音] m:ss` 预览，未下载时操作面板“下载语音”，下载后点按卡片用 `MediaPlayer` 播放/暂停/停止，失败提示不崩溃。纯自有库，无 Wupp 条目。
+
+## 4.15.0 · 入站语音下载与播放（不改原型视觉）
+
+- Rust：`MEDIA_MESSAGES` 同时暂存图片与音频原始 `wa::Message`（最多 300 条）；`message.received` / `chat.history` 音频增加 `durationSec`（`audio.seconds`）；新增 `nativeDownloadAudio(chatJid,messageId,outPath)`：按 `ptt==true` 使用 `MediaType::Ptt`，否则 `Audio`，`DownloadParams::encrypted` + `client.download(DownloadLimits::default())`，写 `filesDir/chatdesk_media`，成功 `media.downloaded`（kind=AUDIO、localPath、fileSize），失败 `bridge.error`。共 18 个自有 JNI 导出。
+- 前端：`ChatDeskIncomingMessage.durationSeconds` 解析 `durationSec`；`ingest`/`applyHistory` 生成 `[语音] m:ss` 预览并保存时长；`applyMediaDownloaded` 附加本地路径；Manager `downloadAudio` 生成 `voice_<hash>_<ts>.ogg` 调用原生并更新缓存/失败清理；`VisualAudioContent` 使用 `MediaPlayer` 点按播放/暂停/停止，完成复位、错误“无法播放此音频”、`DisposableEffect` 释放；未下载语音气泡提示“点按可下载语音”，操作面板加“下载语音”。
+- 全套 26 项 JVM/Robolectric 测试通过（新增 `durationSec` 解析、接收语音时长预览/下载路径附加、历史语音时长）。只支持本会话暂存音频；历史语音、波形进度条、后台/音频焦点未做。
 
 ## 4.14.0 · 语音录制与音频发送（不改原型视觉）
 

@@ -318,4 +318,26 @@ class ChatDeskBridgeCacheTest {
         assertEquals("audio failed", failed.failure)
         assertEquals("[语音] 0:02", failed.text)
     }
+
+    @Test fun incomingAudioKeepsDurationAndAttachesDownloadedPathForPlayback() {
+        val incoming = ChatDeskIncomingMessage("voice-in-1", "123@s.whatsapp.net", "123@s.whatsapp.net", "Alice", false, 13000L, "", "AUDIO", "999@s.whatsapp.net", durationSeconds = 9)
+        var cache = ChatDeskBridgeCacheOps.ingest(ChatDeskBridgeCache(), incoming)
+        val line = cache.messages["123@s.whatsapp.net"]!!.single()
+        assertEquals("AUDIO", line.msgType)
+        assertEquals(9, line.durationSeconds)
+        assertEquals("[语音] 0:09", line.text)
+        assertEquals("[语音] 0:09", cache.threads.single().lastText)
+        assertEquals("", line.mediaPath)
+        cache = ChatDeskBridgeCacheOps.applyMediaDownloaded(cache, "123@s.whatsapp.net", "voice-in-1", "/files/chatdesk_media/voice-in-1.ogg")
+        val downloaded = cache.messages["123@s.whatsapp.net"]!!.single()
+        assertEquals("AUDIO", downloaded.msgType)
+        assertEquals(9, downloaded.durationSeconds)
+        assertEquals("/files/chatdesk_media/voice-in-1.ogg", downloaded.mediaPath)
+        assertEquals("[语音] 0:09", downloaded.text)
+        // History projection also carries duration into the preview.
+        val historyMsg = ChatDeskIncomingMessage("voice-hist-1", "456@s.whatsapp.net", "456@s.whatsapp.net", "Bob", false, 14000L, "", "AUDIO", "999@s.whatsapp.net", durationSeconds = 65)
+        val hist = ChatDeskBridgeCacheOps.applyHistory(ChatDeskBridgeCache(), "456@s.whatsapp.net", "Bob", false, 0, 0, 14000L, listOf(historyMsg))
+        assertEquals("[语音] 1:05", hist.threads.single().lastText)
+        assertEquals(65, hist.messages["456@s.whatsapp.net"]!!.single().durationSeconds)
+    }
 }

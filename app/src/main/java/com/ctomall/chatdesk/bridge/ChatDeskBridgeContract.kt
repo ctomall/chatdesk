@@ -24,7 +24,8 @@ data class ChatDeskIncomingMessage(
     val text: String,
     val msgType: String,
     val ownJid: String,
-    val chatAltJid: String = ""
+    val chatAltJid: String = "",
+    val durationSeconds: Int = 0
 )
 
 sealed interface ChatDeskBridgeEvent {
@@ -75,7 +76,7 @@ object ChatDeskEventEnvelope {
                     senderName = p.optString("senderName"), fromMe = p.optBoolean("fromMe", false),
                     timestamp = p.optLong("timestamp", 0L), text = p.optString("text"),
                     msgType = p.optString("msgType", "TEXT").ifBlank { "TEXT" }, ownJid = p.optString("ownJid"),
-                    chatAltJid = p.optString("chatAltJid")
+                    chatAltJid = p.optString("chatAltJid"), durationSeconds = p.optInt("durationSec", 0)
                 )
             )
             "message.sent" -> ChatDeskBridgeEvent.MessageSent(p.optString("id"), p.optString("chatJid"))
@@ -102,7 +103,7 @@ object ChatDeskEventEnvelope {
                             senderJid = m.optString("senderJid"), senderName = m.optString("senderName"),
                             fromMe = m.optBoolean("fromMe", false), timestamp = m.optLong("timestamp", 0L),
                             text = m.optString("text"), msgType = m.optString("msgType", "TEXT").ifBlank { "TEXT" },
-                            ownJid = m.optString("ownJid")
+                            ownJid = m.optString("ownJid"), durationSeconds = m.optInt("durationSec", 0)
                         )
                     }
                 }.orEmpty()

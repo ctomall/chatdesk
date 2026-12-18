@@ -230,6 +230,27 @@ class ChatDeskBridgeManager private constructor(context: Context) {
         }
     }
 
+    fun downloadAudio(chatJid: String, line: ChatDeskLine) {
+        if (state.phase != "connected" || !initialized) { toast("尚未连接 WhatsApp，无法下载语音"); return }
+        if (line.msgType.uppercase() != "AUDIO") { toast("这条消息不是语音"); return }
+        if (line.mediaPath.isNotBlank() && File(line.mediaPath).isFile) return
+        if (line.id.startsWith("local-")) { toast("本地录音无需下载"); return }
+        val dir = File(app.filesDir, "chatdesk_media").apply { mkdirs() }
+        val out = File(dir, "voice_${line.id.hashCode()}_${System.currentTimeMillis()}.ogg")
+        scope.launch {
+            val ok = ChatDeskNativeBridge.downloadAudio(chatJid, line.id, out.absolutePath)
+            main.post {
+                if (ok) {
+                    val next = ChatDeskBridgeCacheOps.applyMediaDownloaded(cache, chatJid, line.id, out.absolutePath)
+                    if (next != cache) { cache = next; save() }
+                } else {
+                    runCatching { out.delete() }
+                    toast("语音下载失败")
+                }
+            }
+        }
+    }
+
     fun sendAudio(chatJid: String, filePath: String, durationSeconds: Int) {
         if (state.phase != "connected" || !initialized) { toast("尚未连接 WhatsApp，语音未发送"); return }
         val file = File(filePath)

@@ -4,6 +4,7 @@ import android.graphics.BitmapFactory
 import android.Manifest
 import android.content.pm.PackageManager
 import android.media.MediaRecorder
+import android.media.MediaPlayer
 import android.net.Uri
 import android.provider.OpenableColumns
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -135,6 +136,68 @@ private fun visualPrepareDocument(context: android.content.Context, uri: Uri): V
 }
 
 @Composable
+private fun VisualAudioContent(c: DsColors, line: ChatDeskLine, mine: Boolean, textColor: Color, metaColor: Color) {
+    val path = line.mediaPath
+    val hasFile = path.isNotBlank() && File(path).isFile
+    var playing by remember(path) { mutableStateOf(false) }
+    var failed by remember(path) { mutableStateOf(false) }
+    var player by remember(path) { mutableStateOf<MediaPlayer?>(null) }
+    DisposableEffect(path) {
+        onDispose { runCatching { player?.release() }; player = null }
+    }
+    val toggle: () -> Unit = {
+        if (hasFile) {
+            if (playing) {
+                runCatching { player?.pause() }
+                playing = false
+            } else {
+                try {
+                    val mp = player ?: MediaPlayer().also {
+                        it.setDataSource(path)
+                        it.prepare()
+                        it.setOnCompletionListener { done -> playing = false; runCatching { done.seekTo(0) } }
+                        it.setOnErrorListener { _, _, _ -> playing = false; failed = true; true }
+                        player = it
+                    }
+                    mp.start()
+                    playing = true
+                    failed = false
+                } catch (_: Exception) {
+                    runCatching { player?.release() }
+                    player = null
+                    playing = false
+                    failed = true
+                }
+            }
+        }
+    }
+    val label = if (line.durationSeconds > 0) "语音消息 ${bridgeAudioDuration(line.durationSeconds)}" else line.text.ifBlank { "[语音/音频]" }
+    val hint = when {
+        failed -> "无法播放此音频"
+        hasFile && playing -> "正在播放 · 点按停止"
+        hasFile -> "点按播放"
+        else -> "点按可下载语音"
+    }
+    val cardModifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(c.field.copy(alpha = if (mine) .55f else .85f)).padding(8.dp)
+    Row(
+        if (hasFile) cardModifier.pressClickable(scaleDown = 0.985f, onClick = toggle) else cardModifier,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(Modifier.size(34.dp).clip(CircleShape).background(if (mine) c.surface.copy(alpha = .8f) else c.accentSoft), contentAlignment = Alignment.Center) {
+            AppIcon("mic", size = 18.dp, tint = c.accentInk)
+        }
+        Spacer(Modifier.width(8.dp))
+        Column(Modifier.weight(1f)) {
+            Text(label, color = textColor, fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(hint, color = metaColor, fontSize = 10.5.sp, maxLines = 1)
+        }
+        if (hasFile) {
+            Text(if (playing) "停止" else "播放", color = c.accentInk, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 6.dp))
+        }
+    }
+}
+
+@Composable
 private fun VisualBridgeBubble(
     c: DsColors, line: ChatDeskLine, onTap: () -> Unit
 ) {
@@ -176,16 +239,7 @@ private fun VisualBridgeBubble(
                         if (line.text.isNotBlank() && !line.text.startsWith("[文件]")) { Spacer(Modifier.height(4.dp)); Text(line.text, color = textColor, fontSize = 15.sp, lineHeight = 21.sp) }
                     }
                 } else if (line.msgType.uppercase() == "AUDIO") {
-                    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(c.field.copy(alpha = if (mine) .55f else .85f)).padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Box(Modifier.size(34.dp).clip(CircleShape).background(if (mine) c.surface.copy(alpha = .8f) else c.accentSoft), contentAlignment = Alignment.Center) {
-                            AppIcon("mic", size = 18.dp, tint = c.accentInk)
-                        }
-                        Spacer(Modifier.width(8.dp))
-                        Column(Modifier.weight(1f)) {
-                            Text(if (line.durationSeconds > 0) "语音消息 ${bridgeAudioDuration(line.durationSeconds)}" else line.text.ifBlank { "[语音/音频]" }, color = textColor, fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Text(if (line.mediaPath.isNotBlank()) "已录制 · 点击气泡查看操作" else "语音/音频", color = metaColor, fontSize = 10.5.sp, maxLines = 1)
-                        }
-                    }
+                    VisualAudioContent(c, line, mine, textColor, metaColor)
                 } else {
                     Text(line.text, color = textColor, fontSize = 15.sp, lineHeight = 21.sp)
                 }
@@ -383,6 +437,10 @@ fun ChatDeskBridgeStyledChatDetailScreen(store: ChatDeskStore, chatJid: String) 
                         if (target.msgType.uppercase() == "IMAGE" && target.mediaPath.isBlank()) {
                             Spacer(Modifier.height(9.dp))
                             DsButton("下载图片", { manager.downloadImage(chatJid, target); actionTargetId = null }, kind = ButtonKind.Soft, icon = "download", small = true)
+                        }
+                        if (target.msgType.uppercase() == "AUDIO" && target.mediaPath.isBlank()) {
+                            Spacer(Modifier.height(9.dp))
+                            DsButton("下载语音", { manager.downloadAudio(chatJid, target); actionTargetId = null }, kind = ButtonKind.Soft, icon = "download", small = true)
                         }
                         if (target.fromMe) {
                             Spacer(Modifier.height(9.dp))
