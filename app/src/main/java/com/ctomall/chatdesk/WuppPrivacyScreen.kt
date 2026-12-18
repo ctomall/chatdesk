@@ -76,6 +76,8 @@ fun WuppPrivacyScreen(store: ChatDeskStore) {
                 color = c.text3, fontSize = 12.sp, lineHeight = 18.sp, modifier = Modifier.padding(horizontal = 4.dp)
             )
             Spacer(Modifier.height(12.dp))
+            DsButton("备份与恢复真实数据缓存", { store.navigate(Screen.WuppBackup) }, Modifier.fillMaxWidth(), kind = ButtonKind.Soft, icon = "storage")
+            Spacer(Modifier.height(12.dp))
             if (!connected) {
                 DsEmptyState("lock", "当前未连接", "连接 WhatsApp 后这里的开关才会应用到真实协议桥；在此之前可先设置偏好。")
                 DsButton("去连接", { store.navigate(Screen.Link) }, kind = ButtonKind.Primary, icon = "link")

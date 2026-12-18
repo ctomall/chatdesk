@@ -377,4 +377,37 @@ class WuppDataTest {
         assertEquals("海边", mi.getStringExtra(android.content.Intent.EXTRA_TEXT))
         assertTrue(mi.flags and android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION != 0)
     }
+
+    @Test fun globalSearchAndPlaintextBackupRoundTripWork() {
+        var d = data(
+            "MESSAGE_UPSERT" to """{"id":"g1","chatJid":"123@s.whatsapp.net","senderJid":"123@s.whatsapp.net","senderName":"Alice","isFromMe":false,"timestamp":1700000000000,"body":"项目发布计划","msgType":"TEXT"}""",
+            "MESSAGE_UPSERT" to """{"id":"g2","chatJid":"456@s.whatsapp.net","senderJid":"456@s.whatsapp.net","senderName":"Bob","isFromMe":false,"timestamp":1700000001000,"body":"周末徒步","msgType":"TEXT"}""",
+            "CONTACTS_SYNC_BATCH" to """{"contacts":[{"jid":"123@s.whatsapp.net","name":"Alice"},{"jid":"456@s.whatsapp.net","name":"Bob"}]}""",
+            "GROUPS_SYNC_BATCH" to """{"groups":[{"jid":"777@g.us","name":"项目讨论组"}]}""",
+            "STATUS_UPSERT" to """{"id":"gs1","senderJid":"123@s.whatsapp.net","senderName":"Alice","isFromMe":false,"timestamp":1700000002000,"body":"项目状态更新","msgType":"TEXT"}"""
+        )
+        val r = WuppLocalTools.searchEverything(d, "项目")
+        assertEquals(listOf("g1"), r.messages.map { it.message.id })
+        assertEquals(1, r.groups.size)
+        assertEquals(listOf("gs1"), r.statuses.map { it.id })
+        assertEquals(1, WuppLocalTools.searchEverything(d, "Bob").contacts.size)
+        assertEquals(0, WuppLocalTools.searchEverything(d, "").total)
+        val encoded = WuppBackup.encode(d, exportedAt = 123456789L)
+        assertTrue(encoded.contains("\"formatVersion\":1"))
+        val decoded = WuppBackup.decode(encoded).getOrThrow()
+        assertEquals("项目发布计划", decoded.messages["123@s.whatsapp.net"]!!.single().text)
+        assertEquals("Alice", decoded.contacts["123@s.whatsapp.net"]!!.name)
+        assertEquals("项目讨论组", decoded.groups["777@g.us"]!!.name)
+        assertEquals("项目状态更新", decoded.statuses["gs1"]!!.text)
+        assertTrue(WuppBackup.decode("not json").isFailure)
+        val context: Context = ApplicationProvider.getApplicationContext()
+        val repo = WuppDataStore.get(context)
+        repo.reset()
+        repo.ingest("MESSAGE_UPSERT", """{"id":"old","chatJid":"123@s.whatsapp.net","isFromMe":false,"timestamp":1700000000000,"body":"origin","msgType":"TEXT"}""")
+        repo.replaceData(decoded.copy(syncing = true, syncProgress = 50))
+        assertFalse(repo.data.syncing)
+        assertEquals(0, repo.data.syncProgress)
+        assertEquals(2, repo.data.messages.size)
+        repo.reset()
+    }
 }

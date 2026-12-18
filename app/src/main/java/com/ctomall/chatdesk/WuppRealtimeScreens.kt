@@ -92,6 +92,9 @@ fun WuppChatsScreen(store: ChatDeskStore) {
                 item {
                     Text("来自 Wupp 原生协议桥的真实事件 · 只读同步（P2）", color = c.text3, fontSize = 11.5.sp, modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
                 }
+                item {
+                    DsButton("全局搜索消息、联系人、群组与状态", { store.navigate(Screen.WuppGlobalSearch) }, Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 2.dp), kind = ButtonKind.Soft, icon = "search", small = true)
+                }
                 items(chats, key = { it.jid }) { chat ->
                     val name = wuppDisplayName(chat, data)
                     Row(

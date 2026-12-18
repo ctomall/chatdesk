@@ -882,6 +882,12 @@ class WuppDataStore private constructor(context: Context) {
         scope.launch { synchronized(lock) { runCatching { file.delete() } } }
     }
 
+    fun replaceData(next: WuppData) {
+        val sanitized = next.copy(syncing = false, syncProgress = 0, syncType = "")
+        data = sanitized
+        save(sanitized)
+    }
+
     companion object {
         @Volatile private var instance: WuppDataStore? = null
         fun get(context: Context): WuppDataStore = instance ?: synchronized(this) {

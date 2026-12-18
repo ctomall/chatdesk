@@ -1,8 +1,14 @@
-# ChatDesk 3.3.0 · 真实协议桥：消息、媒体、联系人、群组、频道、状态与官方分享发布、会话管理、隐私与输入辅助
+# ChatDesk 3.4.0 · 真实协议桥：消息、媒体、联系人、群组、频道、状态、会话管理、隐私、输入辅助、全局搜索与备份
 
-[GitHub Releases](https://github.com/ctomall/chatdesk/releases/latest) · [v3.3.0 更新说明](release-notes/v3.3.0.md) · [Wupp 功能与协议桥审计](docs/WUPP_PARITY_AUDIT.md)
+[GitHub Releases](https://github.com/ctomall/chatdesk/releases/latest) · [v3.4.0 更新说明](release-notes/v3.4.0.md) · [Wupp 功能与协议桥审计](docs/WUPP_PARITY_AUDIT.md)
 
-Android 8.0 及以上 · 包名 `com.ctomall.chatdesk` · versionCode `3003000`。**v3.3.0 已发布**（官方 WhatsApp 分享发布状态与状态查看者回执 P5c2）：官方 APK 59,069,963 bytes，SHA-256 `c262ac08a3e725adf6c28241542d490fc73e7401d173860f1693fb6c11ab1d70`；v3.2.0 更新器实测发现 v3.3.0。
+Android 8.0 及以上 · 包名 `com.ctomall.chatdesk` · versionCode `3004000`。v3.3.0 已发布（APK 59,069,963 bytes，SHA-256 `c262ac08a3e725adf6c28241542d490fc73e7401d173860f1693fb6c11ab1d70`，v3.2.0 更新器实测发现 v3.3.0）。**v3.4.0 新增全局搜索与本机真实数据备份/恢复（P6c-b1）**，作为本步独立版本发布。
+
+## 3.4.0 · 全局搜索与备份/恢复（P6c-b1）
+
+- 全局搜索：`WuppLocalTools.searchEverything` 搜索本机已同步消息、会话、联系人、群组/社区、频道、真实状态，按类别展示并可跳转；只读缓存，不联网。
+- 备份/恢复：`WuppBackup` 导出带 `formatVersion` 的明文 JSON（会话/消息/联系人/群组/频道/状态）；系统 `CreateDocument`/`OpenDocument` 选择文件；导入先校验并弹窗确认，再 `WuppDataStore.replaceData` 替换缓存；不包含登录凭据、原生数据库、草稿、常用语、隐私开关或本机工作台数据。
+- 全套 24 项 JVM/Robolectric 测试通过。仍待 P6c-b2：定时消息、多账号、输入状态发送。
 
 ## 3.3.0 · 官方分享发布状态与状态查看者（P5c2）
 

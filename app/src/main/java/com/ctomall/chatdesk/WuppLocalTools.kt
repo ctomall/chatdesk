@@ -53,4 +53,40 @@ object WuppLocalTools {
             listOf(m.text, m.caption, m.fileName, sender, m.mimeType, m.msgType).any { it.lowercase().contains(q) }
         }
     }
+
+    fun searchEverything(data: WuppData, query: String, messageLimit: Int = 80): WuppGlobalSearchResult {
+        val q = query.trim().lowercase()
+        if (q.isEmpty()) return WuppGlobalSearchResult()
+        fun hit(text: String) = text.lowercase().contains(q)
+        val messageHits = data.messages.flatMap { (jid, list) ->
+            list.map { WuppMessageHit(jid, it) }
+        }.filter { hitItem ->
+            val m = hitItem.message
+            hit(m.text) || hit(m.caption) || hit(m.fileName) || hit(m.senderName) || hit(m.msgType) || hit(m.mimeType)
+        }.sortedByDescending { it.message.timestamp }.take(messageLimit)
+        val chats = data.chats.filter { chat ->
+            val name = wuppDisplayName(chat, data)
+            hit(name) || hit(chat.jid) || hit(chat.lastMessage) || hit(data.names[chat.jid].orEmpty())
+        }.sortedByDescending { it.lastTimestamp }
+        val contacts = data.contacts.values.filter { c ->
+            hit(c.name) || hit(c.jid) || hit(c.altJid) || hit(c.about)
+        }
+        val groups = data.groups.values.filter { g -> hit(g.name) || hit(g.jid) || hit(g.description) || hit(g.topic) }
+        val channels = data.channels.values.filter { ch -> hit(ch.name) || hit(ch.jid) || hit(ch.description) }
+        val statuses = data.statuses.values.filter { s -> hit(s.text) || hit(s.caption) || hit(s.senderName) }.sortedByDescending { it.timestamp }
+        return WuppGlobalSearchResult(messageHits, chats, contacts, groups, channels, statuses)
+    }
+}
+
+data class WuppMessageHit(val chatJid: String, val message: WuppMessage)
+
+data class WuppGlobalSearchResult(
+    val messages: List<WuppMessageHit> = emptyList(),
+    val chats: List<WuppChat> = emptyList(),
+    val contacts: List<WuppContact> = emptyList(),
+    val groups: List<WuppGroup> = emptyList(),
+    val channels: List<WuppChannel> = emptyList(),
+    val statuses: List<WuppStatus> = emptyList()
+) {
+    val total: Int get() = messages.size + chats.size + contacts.size + groups.size + channels.size + statuses.size
 }

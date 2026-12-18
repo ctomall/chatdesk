@@ -198,3 +198,11 @@
 - `WuppStatus` 新增 `viewers: Map<String, Long>`；`wuppApplyReceipt` 对 `status@broadcast` 的 `READ`/`PLAYED` 回执按发送者与 `messageIds` 记录查看者；自己的状态全屏查看器显示查看者人数、姓名、时间。
 - 测试：新增查看者回执与文字/媒体分享 Intent 结构测试，全套 23 项通过。真实分享发布/查看回执需在装有官方 WhatsApp 的本人手机验证。
 - **v3.3.0 正式发布**：Actions run `50294602680` 成功；CI 改为从 GitHub prerelease 资产 `robolectric-deps` 下载 Robolectric SDK 15 jar（避开 Maven 429，且 prerelease 不进入 OTA `releases/latest`）；官方 APK 59,069,963 bytes，SHA-256 `c262ac08a3e725adf6c28241542d490fc73e7401d173860f1693fb6c11ab1d70`，签名与旧版一致；v3.2.0 更新器实测发现 v3.3.0。
+
+**P6c-b1 全局搜索与本机真实数据备份/恢复已实现（v3.4.0，2026-12-18）**
+
+- `WuppLocalTools.searchEverything`：跨消息/会话/联系人/群组/频道/状态搜索本机缓存，返回 `WuppGlobalSearchResult` 与消息命中 `WuppMessageHit`；只读不联网。
+- `WuppToolsScreens.kt`：`WuppGlobalSearchScreen`（搜索框、分类结果、点按跳转对应详情/查看器）与 `WuppBackupScreen`（缓存摘要、导出、导入确认弹窗、隐私说明）；入口位于真实会话列表顶部与隐私设置页。
+- `WuppBackup`：`@Serializable Envelope(formatVersion=1, exportedAt, appVersion, data)`，`encode/decode/summary`；`WuppDataStore.replaceData` 导入替换并清理同步状态；不包含认证凭据/原生数据库/草稿/常用语/隐私偏好/本机工作台数据；文件为明文。
+- 测试：新增跨类别搜索、备份编码/解码/拒绝坏文件、replaceData 测试，全套 24 项通过。
+- P6c-b2 仍待：定时消息、多账号、输入状态发送。
