@@ -35,6 +35,8 @@ class ChatDeskBridgeManager private constructor(context: Context) {
         private set
     var cache by mutableStateOf(loadCache())
         private set
+    var historyProgress by mutableStateOf("")
+        private set
 
     val isNativeLoaded: Boolean get() = ChatDeskNativeBridge.isLoaded
     val nativeError: String get() = ChatDeskNativeBridge.loadError?.message.orEmpty()
@@ -122,6 +124,16 @@ class ChatDeskBridgeManager private constructor(context: Context) {
             is ChatDeskBridgeEvent.Revoked -> {
                 val next = ChatDeskBridgeCacheOps.applyRemoteRevoke(cache, event.chatJid, event.targetMessageId)
                 if (next != cache) { cache = next; save() }
+            }
+            is ChatDeskBridgeEvent.ChatHistory -> {
+                val next = ChatDeskBridgeCacheOps.applyHistory(
+                    cache, event.chatJid, event.name, event.archived, event.pinned, event.unreadCount,
+                    event.lastTimestamp, event.messages
+                )
+                if (next != cache) { cache = next; save() }
+            }
+            is ChatDeskBridgeEvent.HistoryProgress -> {
+                historyProgress = if (event.progress in 1..99) "历史同步 ${event.progress}% · ${event.syncType}" else if (event.progress >= 100) "历史同步完成" else ""
             }
             is ChatDeskBridgeEvent.Failure -> toast(event.message)
             else -> Unit

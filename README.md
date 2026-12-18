@@ -1,10 +1,16 @@
-# ChatDesk 4.4.0 · 自有 Rust 协议桥：主界面接入真实会话 + 文本解包修复
+# ChatDesk 4.5.0 · 自有 Rust 协议桥：历史同步、旧会话与会话名回填
 
 > v4.0.0 是方向纠正后的第一个 ChatDesk 自有协议桥版本：使用 ChatDesk 自己的 Rust crate（基于 MIT `whatsapp-rust`）、自有 JNI 与自有事件信封，移除 Wupp 预编译库、JNI 包、Wupp 前端文件与资产。当前自有桥范围：连接、二维码/配对码与文本收发；更多能力在后续版本逐项迁移。详见 [自有 Rust 桥改造说明](docs/OWN_BRIDGE_PIVOT.md)。
 
-[GitHub Releases](https://github.com/ctomall/chatdesk/releases/latest) · [v4.4.0 更新说明](release-notes/v4.4.0.md) · [自有桥改造说明](docs/OWN_BRIDGE_PIVOT.md)
+[GitHub Releases](https://github.com/ctomall/chatdesk/releases/latest) · [v4.5.0 更新说明](release-notes/v4.5.0.md) · [自有桥改造说明](docs/OWN_BRIDGE_PIVOT.md)
 
-Android 8.0 及以上 · 包名 `com.ctomall.chatdesk` · versionCode `4004000`。**v4.4.0 已发布（修复真机会话不显示/UNSUPPORTED）：** 官方 APK 53,616,190 bytes，SHA-256 `14b13c6683b6a5d3c13a7cdd05af2dd981048f67a719369fcc82cf1bfaa25c7d`；Actions run `50306737018` 成功；v4.3.0 官方更新器实测发现 v4.4.0。主 ChatDesk 聊天列表直接合并显示自有桥真实会话；Rust 改用解包后的 base message 提取文本；非文本消息显示中文类型预览；协议控制消息不再生成空会话；旧缓存 `[UNSUPPORTED]` 迁移为中文标记。仍使用纯自有 `libchatdesk_bridge.so`、自有 JNI/事件，APK 无 Wupp `.so`/包名/资产。历史同步未接入，只能显示连接后新到消息与旧缓存。
+Android 8.0 及以上 · 包名 `com.ctomall.chatdesk` · versionCode `4005000`。v4.4.0 已发布（主列表接入真实会话/文本解包修复，官方 APK 53,616,190 bytes，SHA-256 `14b13c6683b6a5d3c13a7cdd05af2dd981048f67a719369fcc82cf1bfaa25c7d`，Actions run `50306737018`）。**v4.5.0 自有桥新增历史同步：** Rust 订阅 `HistorySync`，发出自有 `chat.history`（会话名/归档/置顶/未读/最近时间 + 历史消息）与 `history.progress`；前端合并去重历史会话与消息、回填旧聊天到主列表并显示同步进度。仍只含纯自有 `libchatdesk_bridge.so`，APK 无 Wupp `.so`/包名/资产。
+
+## 4.5.0 · 自有桥历史同步与会话回填
+
+- Rust 自有桥 `on_event_for(&[EventKind::HistorySync])`：读取 `LazyHistorySync.get()`，逐 `conversation` 解析 `HistorySyncMsg` 的 key/id/from_me/participant/push_name/message_timestamp 与文本/媒体类型；跳过 protocol/reaction 控制消息；发出自有 `chat.history` 与 `history.progress`。
+- 前端：契约新增 `ChatHistory`/`HistoryProgress`；`ChatDeskBridgeCacheOps.applyHistory` 合并会话名称、归档、置顶、未读数、最近时间与消息（按 ID 去重、按时间排序、每会话 800 条）；主列表与真实会话页实时刷新，主列表显示“历史同步 xx% · 类型”。
+- 全套 16 项 JVM/Robolectric 测试通过。只回填历史文本/类型占位，不下载媒体正文；真实历史同步需本人手机配对后验证。
 
 ## 4.4.0 · 主界面接入真实会话、文本解包与类型预览
 

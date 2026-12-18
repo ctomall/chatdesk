@@ -8,7 +8,10 @@ data class ChatDeskThread(
     val jid: String,
     val name: String = "",
     val lastText: String = "",
-    val lastTimestamp: Long = 0L
+    val lastTimestamp: Long = 0L,
+    val archived: Boolean = false,
+    val pinned: Int = 0,
+    val unread: Int = 0
 )
 
 @Serializable
@@ -52,7 +55,9 @@ object ChatDeskBridgeCacheOps {
         val thread = ChatDeskThread(
             jid = message.chatJid, name = name,
             lastText = preview,
-            lastTimestamp = message.timestamp
+            lastTimestamp = message.timestamp,
+            archived = old?.archived ?: false, pinned = old?.pinned ?: 0,
+            unread = (old?.unread ?: 0) + if (message.fromMe) 0 else 1
         )
         val threads = (cache.threads.filterNot { it.jid == message.chatJid } + thread).sortedByDescending { it.lastTimestamp }
         return cache.copy(
@@ -65,7 +70,10 @@ object ChatDeskBridgeCacheOps {
         val line = ChatDeskLine(id = localId, chatJid = chatJid, senderName = "我", fromMe = true, timestamp = timestamp, text = text, status = "SENDING")
         val lines = (cache.messages[chatJid].orEmpty() + line).sortedBy { it.timestamp }
         val old = cache.threads.firstOrNull { it.jid == chatJid }
-        val thread = ChatDeskThread(jid = chatJid, name = old?.name.orEmpty().ifBlank { shortBridgeJid(chatJid) }, lastText = text, lastTimestamp = timestamp)
+        val thread = ChatDeskThread(
+            jid = chatJid, name = old?.name.orEmpty().ifBlank { shortBridgeJid(chatJid) }, lastText = text, lastTimestamp = timestamp,
+            archived = old?.archived ?: false, pinned = old?.pinned ?: 0, unread = old?.unread ?: 0
+        )
         val threads = (cache.threads.filterNot { it.jid == chatJid } + thread).sortedByDescending { it.lastTimestamp }
         return cache.copy(threads = threads, messages = cache.messages + (chatJid to lines.takeLast(800)))
     }
@@ -157,6 +165,38 @@ object ChatDeskBridgeCacheOps {
             return next.copy(threads = next.threads.map { if (it.jid == chatJid) it.copy(lastText = "此消息已撤回") else it })
         }
         return next
+    }
+
+    fun applyHistory(
+        cache: ChatDeskBridgeCache, chatJid: String, name: String, archived: Boolean, pinned: Int, unread: Int,
+        lastTimestamp: Long, messages: List<ChatDeskIncomingMessage>
+    ): ChatDeskBridgeCache {
+        if (chatJid.isBlank()) return cache
+        val existing = cache.messages[chatJid].orEmpty()
+        val seen = existing.map { it.id }.toMutableSet()
+        val newLines = messages.mapNotNull { m ->
+            if (m.id.isBlank() || !seen.add(m.id)) return@mapNotNull null
+            val preview = m.text.ifBlank { if (m.msgType == "TEXT") "" else bridgeMessageLabel(m.msgType) }
+            ChatDeskLine(
+                id = m.id, chatJid = chatJid, senderJid = m.senderJid, senderName = m.senderName, fromMe = m.fromMe,
+                timestamp = m.timestamp, text = preview, status = if (m.fromMe) "SENT" else "RECEIVED"
+            )
+        }
+        val all = (existing + newLines).sortedBy { it.timestamp }.takeLast(800)
+        val old = cache.threads.firstOrNull { it.jid == chatJid }
+        val latest = all.maxByOrNull { it.timestamp }
+        val mergedName = name.ifBlank { old?.name.orEmpty() }
+            .ifBlank { messages.firstOrNull { !it.fromMe && it.senderName.isNotBlank() }?.senderName.orEmpty() }
+            .ifBlank { shortBridgeJid(chatJid) }
+        val thread = ChatDeskThread(
+            jid = chatJid, name = mergedName,
+            lastText = latest?.text.orEmpty().ifBlank { old?.lastText.orEmpty() },
+            lastTimestamp = maxOf(old?.lastTimestamp ?: 0L, lastTimestamp, latest?.timestamp ?: 0L),
+            archived = archived, pinned = pinned, unread = unread
+        )
+        val threads = (cache.threads.filterNot { it.jid == chatJid } + thread)
+            .sortedWith(compareByDescending<ChatDeskThread> { it.pinned > 0 }.thenByDescending { it.lastTimestamp })
+        return cache.copy(threads = threads, messages = cache.messages + (chatJid to all))
     }
 
     fun shortBridgeJid(jid: String): String = when {

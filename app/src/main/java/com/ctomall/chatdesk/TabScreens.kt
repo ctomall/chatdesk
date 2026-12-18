@@ -131,6 +131,7 @@ private fun ChatsTab(store: ChatDeskStore) {
     val query = store.chatSearch.trim().lowercase()
     val context = LocalContext.current
     val bridgeManager = remember(context) { ChatDeskBridgeManager.get(context.applicationContext) }
+    val historyProgress = bridgeManager.historyProgress
     val bridgeThreads = bridgeManager.cache.threads
         .sortedByDescending { it.lastTimestamp }
         .filter { thread ->
@@ -162,6 +163,9 @@ private fun ChatsTab(store: ChatDeskStore) {
                 modifier = Modifier.padding(horizontal = 18.dp).padding(bottom = 8.dp),
                 placeholder = "搜索…"
             )
+            if (historyProgress.isNotBlank()) {
+                Text(historyProgress, color = c.accentInk, fontSize = 11.5.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(horizontal = 20.dp, vertical = 3.dp))
+            }
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(bottom = 104.dp),

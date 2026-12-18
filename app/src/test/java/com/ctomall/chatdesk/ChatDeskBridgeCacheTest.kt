@@ -114,4 +114,29 @@ class ChatDeskBridgeCacheTest {
         assertEquals("[文件]", cache.threads.single().lastText)
         assertEquals(2, cache.messages["123@s.whatsapp.net"]!!.size)
     }
+
+    @Test fun historyMergesThreadsMessagesMetadataAndDeduplicates() {
+        var cache = ChatDeskBridgeCacheOps.ingest(ChatDeskBridgeCache(), incoming("live-1", "123@s.whatsapp.net", "实时消息", 3000L))
+        val historyMessages = listOf(
+            incoming("hist-1", "123@s.whatsapp.net", "更早的消息", 1000L),
+            incoming("hist-2", "123@s.whatsapp.net", "第二条历史", 2000L),
+            incoming("live-1", "123@s.whatsapp.net", "重复实时", 3000L)
+        )
+        cache = ChatDeskBridgeCacheOps.applyHistory(cache, "123@s.whatsapp.net", "Alice 备注", archived = true, pinned = 1, unread = 2, lastTimestamp = 3000L, messages = historyMessages)
+        val thread = cache.threads.first { it.jid == "123@s.whatsapp.net" }
+        assertEquals("Alice 备注", thread.name)
+        assertTrue(thread.archived)
+        assertEquals(1, thread.pinned)
+        assertEquals(2, thread.unread)
+        assertEquals("实时消息", thread.lastText)
+        assertEquals(listOf("hist-1", "hist-2", "live-1"), cache.messages["123@s.whatsapp.net"]!!.map { it.id })
+        cache = ChatDeskBridgeCacheOps.applyHistory(cache, "456@s.whatsapp.net", "Bob", archived = false, pinned = 0, unread = 1, lastTimestamp = 5000L, messages = emptyList())
+        assertEquals(2, cache.threads.size)
+        assertEquals("Bob", cache.threads.first { it.jid == "456@s.whatsapp.net" }.name)
+        cache = ChatDeskBridgeCacheOps.applyHistory(cache, "456@s.whatsapp.net", "", archived = false, pinned = 0, unread = 0, lastTimestamp = 5000L, messages = listOf(incoming("hist-3", "456@s.whatsapp.net", "Bob 的历史", 4000L, sender = "Bob"), incoming("hist-img", "456@s.whatsapp.net", "", 4500L, sender = "Bob").copy(msgType = "IMAGE")))
+        val bob = cache.threads.first { it.jid == "456@s.whatsapp.net" }
+        assertEquals("Bob", bob.name)
+        assertEquals("[图片]", bob.lastText)
+        assertEquals(0, bob.unread)
+    }
 }

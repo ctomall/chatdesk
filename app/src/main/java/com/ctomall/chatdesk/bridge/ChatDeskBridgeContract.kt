@@ -36,6 +36,11 @@ sealed interface ChatDeskBridgeEvent {
     data class Reaction(val targetMessageId: String, val emoji: String, val chatJid: String, val senderJid: String, val fromMe: Boolean, val timestamp: Long) : ChatDeskBridgeEvent
     data class Edited(val targetMessageId: String, val newText: String, val chatJid: String, val fromMe: Boolean) : ChatDeskBridgeEvent
     data class Revoked(val targetMessageId: String, val chatJid: String, val fromMe: Boolean) : ChatDeskBridgeEvent
+    data class ChatHistory(
+        val chatJid: String, val name: String, val archived: Boolean, val pinned: Int, val unreadCount: Int,
+        val lastTimestamp: Long, val messages: List<ChatDeskIncomingMessage>
+    ) : ChatDeskBridgeEvent
+    data class HistoryProgress(val syncType: String, val progress: Int, val conversations: Int) : ChatDeskBridgeEvent
     data class Failure(val message: String) : ChatDeskBridgeEvent
 }
 
@@ -81,6 +86,27 @@ object ChatDeskEventEnvelope {
             "message.revoked" -> ChatDeskBridgeEvent.Revoked(
                 p.optString("targetMessageId"), p.optString("chatJid"), p.optBoolean("fromMe", false)
             )
+            "chat.history" -> {
+                val messages = p.optJSONArray("messages")?.let { arr ->
+                    (0 until arr.length()).mapNotNull { i ->
+                        val m = arr.optJSONObject(i) ?: return@mapNotNull null
+                        ChatDeskIncomingMessage(
+                            id = m.optString("id"), chatJid = m.optString("chatJid").ifBlank { p.optString("chatJid") },
+                            senderJid = m.optString("senderJid"), senderName = m.optString("senderName"),
+                            fromMe = m.optBoolean("fromMe", false), timestamp = m.optLong("timestamp", 0L),
+                            text = m.optString("text"), msgType = m.optString("msgType", "TEXT").ifBlank { "TEXT" },
+                            ownJid = m.optString("ownJid")
+                        )
+                    }
+                }.orEmpty()
+                ChatDeskBridgeEvent.ChatHistory(
+                    p.optString("chatJid"), p.optString("name"), p.optBoolean("archived", false),
+                    p.optInt("pinned", 0), p.optInt("unreadCount", 0), p.optLong("lastTimestamp", 0L), messages
+                )
+            }
+            "history.progress" -> ChatDeskBridgeEvent.HistoryProgress(
+                p.optString("syncType"), p.optInt("progress", 0), p.optInt("conversations", 0)
+            )
             "bridge.error" -> ChatDeskBridgeEvent.Failure(p.optString("message", "协议桥错误"))
             else -> ChatDeskBridgeEvent.Failure("未知事件：$type")
         }
@@ -106,6 +132,8 @@ object ChatDeskEventEnvelope {
         is ChatDeskBridgeEvent.Reaction -> current.copy(lastEventType = "message.reaction")
         is ChatDeskBridgeEvent.Edited -> current.copy(lastEventType = "message.edited")
         is ChatDeskBridgeEvent.Revoked -> current.copy(lastEventType = "message.revoked")
+        is ChatDeskBridgeEvent.ChatHistory -> current.copy(lastEventType = "chat.history")
+        is ChatDeskBridgeEvent.HistoryProgress -> current.copy(lastEventType = "history.progress")
         is ChatDeskBridgeEvent.Failure -> current.copy(phase = "error", message = event.message, connected = false, lastEventType = "bridge.error")
     }
 }

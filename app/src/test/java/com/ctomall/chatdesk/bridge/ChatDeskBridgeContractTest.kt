@@ -36,6 +36,16 @@ class ChatDeskBridgeContractTest {
         assertEquals(ChatDeskBridgeEvent.Edited("m1", "改过的内容", "123@s.whatsapp.net", false), edited)
         val revoked = ChatDeskEventEnvelope.parse("message.revoked", envelope("message.revoked", """{"chatJid":"123@s.whatsapp.net","targetMessageId":"m1","fromMe":false}"""))
         assertEquals(ChatDeskBridgeEvent.Revoked("m1", "123@s.whatsapp.net", false), revoked)
+        val history = ChatDeskEventEnvelope.parse(
+            "chat.history",
+            envelope("chat.history", """{"chatJid":"123@s.whatsapp.net","name":"Alice","archived":false,"pinned":1,"unreadCount":2,"lastTimestamp":1700000009000,"messages":[{"id":"h1","chatJid":"123@s.whatsapp.net","senderJid":"123@s.whatsapp.net","senderName":"Alice","fromMe":false,"timestamp":1700000008000,"text":"历史消息","msgType":"TEXT","ownJid":"999@s.whatsapp.net"}]}""")
+        ) as ChatDeskBridgeEvent.ChatHistory
+        assertEquals("Alice", history.name)
+        assertEquals(1, history.pinned)
+        assertEquals(2, history.unreadCount)
+        assertEquals("历史消息", history.messages.single().text)
+        val progress = ChatDeskEventEnvelope.parse("history.progress", envelope("history.progress", """{"syncType":"RECENT","progress":42,"conversations":3}"""))
+        assertEquals(ChatDeskBridgeEvent.HistoryProgress("RECENT", 42, 3), progress)
         val failure = ChatDeskEventEnvelope.parse("bridge.error", envelope("bridge.error", """{"message":"offline"}"""))
         assertEquals(ChatDeskBridgeEvent.Failure("offline"), failure)
     }

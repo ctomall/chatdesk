@@ -68,6 +68,32 @@ fn emit_state(state: &str, message: &str) {
     emit("bridge.state", json!({"state": state, "message": message}));
 }
 
+fn is_control_message(base: &wa::Message) -> bool {
+    base.protocol_message.as_option().is_some() || base.reaction_message.as_option().is_some()
+}
+
+fn message_kind(base: &wa::Message, text: &str) -> &'static str {
+    if base.image_message.is_set() {
+        "IMAGE"
+    } else if base.video_message.is_set() {
+        "VIDEO"
+    } else if base.audio_message.is_set() {
+        "AUDIO"
+    } else if base.document_message.is_set() {
+        "DOCUMENT"
+    } else if base.sticker_message.is_set() {
+        "STICKER"
+    } else if base.location_message.is_set() {
+        "LOCATION"
+    } else if base.contact_message.is_set() {
+        "CONTACT"
+    } else if !text.is_empty() {
+        "TEXT"
+    } else {
+        "UNSUPPORTED"
+    }
+}
+
 fn jstring_to_rust(env: &mut JNIEnv, value: &JString) -> Option<String> {
     env.get_string(value).ok().map(|s| s.into())
 }
@@ -140,6 +166,62 @@ async fn build_and_spawn(pair_phone: Option<String>) -> Result<(), String> {
                 _ => {}
             }
         })
+        .on_event_for(&[EventKind::HistorySync], |event, client| async move {
+            let Event::HistorySync(lazy) = &*event else { return };
+            let Some(sync) = lazy.get() else { return };
+            let own = client.pn().map(|j| j.to_string()).unwrap_or_default();
+            emit("history.progress", json!({
+                "syncType": format!("{:?}", sync.sync_type),
+                "progress": sync.progress.unwrap_or(0),
+                "conversations": sync.conversations.len(),
+            }));
+            for conv in &sync.conversations {
+                let chat_jid = if !conv.id.is_empty() {
+                    conv.id.clone()
+                } else {
+                    conv.new_jid.clone().unwrap_or_default()
+                };
+                if chat_jid.is_empty() { continue; }
+                let mut messages = Vec::new();
+                for history_msg in &conv.messages {
+                    let Some(web) = history_msg.message.as_option() else { continue };
+                    let key = web.key.as_option();
+                    let id = key.and_then(|k| k.id.clone()).unwrap_or_default();
+                    if id.is_empty() { continue; }
+                    let from_me = key.and_then(|k| k.from_me).unwrap_or(false);
+                    let Some(message) = web.message.as_option() else { continue };
+                    let base = message.get_base_message();
+                    if is_control_message(base) { continue; }
+                    let text = base.text_content().unwrap_or("").to_string();
+                    let msg_type = message_kind(base, &text);
+                    if text.is_empty() && msg_type == "UNSUPPORTED" { continue; }
+                    let sender = key
+                        .and_then(|k| k.participant.clone())
+                        .filter(|s| !s.is_empty())
+                        .or_else(|| web.participant.clone().filter(|s| !s.is_empty()))
+                        .unwrap_or_else(|| if from_me { own.clone() } else { chat_jid.clone() });
+                    messages.push(json!({
+                        "id": id, "chatJid": chat_jid, "senderJid": sender,
+                        "senderName": web.push_name.clone().unwrap_or_default(),
+                        "fromMe": from_me,
+                        "timestamp": web.message_timestamp.unwrap_or(0) * 1000,
+                        "text": text, "msgType": msg_type, "ownJid": own,
+                    }));
+                }
+                let name = conv.name.clone().filter(|s| !s.is_empty())
+                    .or_else(|| conv.display_name.clone().filter(|s| !s.is_empty()))
+                    .unwrap_or_default();
+                emit("chat.history", json!({
+                    "chatJid": chat_jid,
+                    "name": name,
+                    "archived": conv.archived.unwrap_or(false),
+                    "pinned": conv.pinned.unwrap_or(0),
+                    "unreadCount": conv.unread_count.unwrap_or(0),
+                    "lastTimestamp": conv.last_msg_timestamp.unwrap_or(0) * 1000,
+                    "messages": messages,
+                }));
+            }
+        })
         .on_message(|ctx| async move {
             let info = &ctx.info;
             let chat = info.source.chat.to_string();
@@ -186,25 +268,7 @@ async fn build_and_spawn(pair_phone: Option<String>) -> Result<(), String> {
             // Use the unwrapped base message: incoming texts may arrive inside a
             // deviceSent/ephemeral wrapper where the outer Message has no text.
             let text = base.text_content().unwrap_or("").to_string();
-            let msg_type = if base.image_message.is_set() {
-                "IMAGE"
-            } else if base.video_message.is_set() {
-                "VIDEO"
-            } else if base.audio_message.is_set() {
-                "AUDIO"
-            } else if base.document_message.is_set() {
-                "DOCUMENT"
-            } else if base.sticker_message.is_set() {
-                "STICKER"
-            } else if base.location_message.is_set() {
-                "LOCATION"
-            } else if base.contact_message.is_set() {
-                "CONTACT"
-            } else if !text.is_empty() {
-                "TEXT"
-            } else {
-                "UNSUPPORTED"
-            };
+            let msg_type = message_kind(base, &text);
             // v0.1 only projects text messages. Non-text events are still delivered as
             // message.received with their id and type so the frontend can queue support.
             emit(
