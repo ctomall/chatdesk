@@ -1,0 +1,568 @@
+package com.ctomall.chatdesk
+
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Text
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+
+@Composable
+fun SettingsScreen(store: ChatDeskStore, updateController: UpdateController) {
+    val c = dsColors
+    Column(Modifier.fillMaxSize().background(c.bg)) {
+        DsTopBar(
+            title = "设置", onBack = { store.goBack() },
+            actions = { DsIconButton("search", "搜索设置", { store.openSheet(SheetKind.SettingsSearch) }) }
+        )
+        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 26.dp)) {
+            item {
+                Row(
+                    Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(
+                        Modifier.weight(1f).clip(RoundedCornerShape(16.dp))
+                            .pressClickable(scaleDown = 0.992f, onClick = { store.openSheet(SheetKind.Profile) })
+                            .padding(horizontal = 6.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        DsAvatar("ink", initials = "C", size = 58.dp)
+                        Spacer(Modifier.width(13.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text("本机用户", color = c.text, fontSize = 19.sp, fontWeight = FontWeight.Bold)
+                            Text("数据保存在这台设备 · 无需登录", color = c.text2, fontSize = 13.sp, modifier = Modifier.padding(top = 2.dp))
+                        }
+                    }
+                    DsIconButton("qr", "二维码", { store.openSheet(SheetKind.Qr) })
+                    DsIconButton("plus", "添加账户", { store.showToast("本机模式无需多账户") })
+                }
+            }
+            items(SETTINGS_ITEMS, key = { it.key }) { spec ->
+                val subtitle = when (spec.key) {
+                    "update" -> if (updateController.hasUpdate) "发现新版本 v${updateController.state.latest?.versionName.orEmpty()}" else "当前 v${BuildConfig.VERSION_NAME} · 从 GitHub Releases 检查"
+                    "about" -> "ChatDesk v${BuildConfig.VERSION_NAME} · 本机工作台"
+                    else -> spec.subtitle
+                }
+                DsSettingsRow(spec.icon, spec.title, subtitle, onClick = {
+                    when (spec.key) {
+                        "update" -> store.navigate(Screen.Update)
+                        "about" -> store.navigate(Screen.About)
+                        else -> store.navigate(Screen.SettingsDetail(spec.key))
+                    }
+                })
+            }
+            item {
+                Text(
+                    "ChatDesk v${BuildConfig.VERSION_NAME} · 所有设置仅保存在这台设备",
+                    color = c.text3, fontSize = 11.5.sp, textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 15.dp)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun DsInfoNote(title: String, body: String, modifier: Modifier = Modifier) {
+    val c = dsColors
+    Column(
+        modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(c.surface)
+            .border(1.dp, c.line, RoundedCornerShape(18.dp)).padding(15.dp)
+    ) {
+        if (title.isNotBlank()) {
+            Text(title, color = c.text, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(4.dp))
+        }
+        Text(body, color = c.text2, fontSize = 13.sp, lineHeight = 20.sp)
+    }
+}
+
+@Composable
+private fun CenteredIcon(icon: String, background: Color = dsColors.accentSoft, tint: Color = dsColors.accentInk) {
+    Box(Modifier.size(62.dp).clip(CircleShape).background(background), contentAlignment = Alignment.Center) {
+        AppIcon(icon, size = 30.dp, tint = tint)
+    }
+}
+
+@Composable
+fun SettingsDetailScreen(store: ChatDeskStore, key: String) {
+    val c = dsColors
+    Column(Modifier.fillMaxSize().background(c.bg)) {
+        DsTopBar(title = settingsTitle(key), onBack = { store.goBack() })
+        Column(
+            Modifier.fillMaxSize().verticalScroll(rememberScrollState())
+                .padding(horizontal = 18.dp).padding(top = 6.dp, bottom = 28.dp)
+        ) {
+            when (key) {
+                "devices" -> DevicesDetail(store)
+                "account" -> AccountDetail(store)
+                "privacy" -> PrivacyDetail(store)
+                "lists" -> ListsDetail(store)
+                "chats" -> ChatsSettingsDetail(store)
+                "activity" -> ActivityDetail(store)
+                "notifications" -> NotificationsDetail(store)
+                "storage" -> StorageDetail(store)
+                "social" -> SocialDetail(store)
+                else -> DsInfoNote("设置", "此页面尚未提供更多内容。", Modifier.padding(top = 10.dp))
+            }
+        }
+    }
+}
+
+@Composable
+private fun DevicesDetail(store: ChatDeskStore) {
+    if (BuildConfig.BUILD_TYPE == "bridge") {
+        BridgeCard()
+        return
+    }
+    val c = dsColors
+    if (BuildConfig.BUILD_TYPE == "release") {
+        BridgeCard()
+        Spacer(Modifier.height(12.dp))
+    }
+    Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth().padding(top = 14.dp)) {
+        CenteredIcon("device")
+        Spacer(Modifier.height(12.dp))
+        Text("已关联的设备", color = c.text, fontSize = 19.sp, fontWeight = FontWeight.Bold)
+        Text("在这台设备上继续使用 ChatDesk", color = c.text2, fontSize = 13.sp, modifier = Modifier.padding(top = 3.dp))
+    }
+    Spacer(Modifier.height(20.dp))
+    DsCard(Modifier.fillMaxWidth()) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(42.dp).clip(RoundedCornerShape(13.dp)).background(c.accentSoft), contentAlignment = Alignment.Center) {
+                AppIcon("device", size = 22.dp, tint = c.accentInk)
+            }
+            Spacer(Modifier.width(11.dp))
+            Column(Modifier.weight(1f)) {
+                Text("当前设备", color = c.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+        Text("Android · 本机模式 · 当前版本 ${BuildConfig.VERSION_NAME}", color = c.text2, fontSize = 12.sp, modifier = Modifier.padding(top = 2.dp))
+            }
+            DsChip("当前设备", background = c.accentSoft, foreground = c.accentInk)
+        }
+    }
+    Spacer(Modifier.height(11.dp))
+    DsInfoNote("关于设备关联", "当前版本无需登录，也没有关联其他设备或账号。设备配对服务尚未接入。上方“检查原生桥”只查询 Wupp 原生库的本机离线状态，不代表已登录 WhatsApp。")
+    Spacer(Modifier.height(14.dp))
+    DsButton("设备配对", { store.openSheet(SheetKind.Qr) }, Modifier.fillMaxWidth(), kind = ButtonKind.Primary, icon = "qr")
+    Spacer(Modifier.height(10.dp))
+    DsButton("账户与隐私", { store.navigate(Screen.SettingsDetail("account")) }, Modifier.fillMaxWidth(), kind = ButtonKind.Ghost, icon = "key")
+}
+
+@Composable
+private fun AccountDetail(store: ChatDeskStore) {
+    val c = dsColors
+    Column(Modifier.fillMaxWidth().padding(top = 10.dp)) {
+        DsInfoNote("本地账户", "当前为 ChatDesk 本机模式。联系人、记录、设置只保存在这台设备，不会连接 WhatsApp 账号或上传到服务器。")
+        Spacer(Modifier.height(12.dp))
+        DsSettingsRow("key", "账户安全", "本机模式无需登录或多设备验证", { store.showToast("尚未连接账户服务") })
+        DsSettingsRow("person", "个人资料", "本机用户", { store.openSheet(SheetKind.Profile) })
+        DsSettingsRow("shield", "两步验证", "需要登录账户服务后可用", { store.showToast("尚未连接账户服务") })
+        Spacer(Modifier.height(6.dp))
+        DsInfoNote("隐私提示", "更换号码、安全通知与两步验证需要先接入账户服务。当前不会提交或同步这些信息。", Modifier.padding(top = 8.dp))
+    }
+}
+
+@Composable
+private fun PrivacyDetail(store: ChatDeskStore) {
+    val s = store.data.settings
+    DsCard(Modifier.fillMaxWidth().padding(top = 8.dp)) {
+        Column {
+            DsSwitchRow("已读回执（偏好）", "仅保存选择；未连接服务时不会发送回执", s.readReceipts, { checked -> store.updateSettings { it.copy(readReceipts = checked) } })
+            Box(Modifier.fillMaxWidth().height(1.dp).background(dsColors.line))
+            DsSwitchRow("在线状态（偏好）", "仅保存选择；不会对外共享在线状态", s.onlinePresence, { checked -> store.updateSettings { it.copy(onlinePresence = checked) } })
+        }
+    }
+    Spacer(Modifier.height(12.dp))
+    DsInfoNote("限时消息与拉黑", "当前未连接消息服务，以上偏好不会对外生效。拉黑只是本机联系人标记，不会向任何平台提交。")
+    Spacer(Modifier.height(6.dp))
+    DsActionRow("block", "已在本机拉黑的联系人", "${store.data.chats.count { it.blocked }} 个 · 在联系人资料页可标记/解除") { store.showToast("共 ${store.data.chats.count { it.blocked }} 个本机拉黑标记") }
+    DsActionRow("clock", "限时消息", "需要连接消息服务") { store.showToast("限时消息尚未接入") }
+}
+
+@Composable
+private fun ListsDetail(store: ChatDeskStore) {
+    val c = dsColors
+    Column(Modifier.fillMaxWidth()) {
+        DsInfoNote("管理列表", "列表用于将联系人、群组按业务场景分组。当前版本未接入列表同步服务，因此不会显示虚构的列表。")
+        Spacer(Modifier.height(12.dp))
+        DsEmptyState("list", "还没有本机列表", "可以先在“聊天”里管理本机联系人和特别关注。")
+        Spacer(Modifier.height(12.dp))
+        DsButton("返回聊天", { store.switchTab(TabId.Chats) }, Modifier.fillMaxWidth(), kind = ButtonKind.Soft, icon = "chat")
+    }
+}
+
+@Composable
+private fun ChatsSettingsDetail(store: ChatDeskStore) {
+    val c = dsColors
+    DsSectionHeading("外观", modifier = Modifier.padding(start = 0.dp, end = 0.dp, top = 8.dp, bottom = 5.dp))
+    val themes = listOf(
+        Triple("light", "浅色", "明亮的背景与深色文字"),
+        Triple("dark", "深色", "低光环境下更舒适"),
+        Triple("system", "跟随系统", "随设备的深浅色自动切换")
+    )
+    themes.forEach { (value, title, desc) ->
+        val active = store.data.settings.theme == value
+        Row(
+            Modifier.fillMaxWidth().padding(vertical = 5.dp).clip(RoundedCornerShape(17.dp))
+                .background(if (active) c.accentSoft else c.surface)
+                .border(if (active) 2.dp else 1.dp, if (active) c.accentInk else c.line, RoundedCornerShape(17.dp))
+                .pressClickable(scaleDown = 0.985f, onClick = { store.setTheme(value) })
+                .padding(horizontal = 12.dp, vertical = 11.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            ThemePreview(value)
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text(title, color = c.text, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                Text(desc, color = c.text2, fontSize = 12.5.sp, modifier = Modifier.padding(top = 2.dp))
+            }
+            if (active) {
+                Box(Modifier.size(23.dp).clip(CircleShape).background(c.accent), contentAlignment = Alignment.Center) {
+                    AppIcon("check", size = 16.dp, tint = c.onAccent)
+                }
+            }
+        }
+    }
+    Spacer(Modifier.height(10.dp))
+    DsInfoNote("全局交互动效", "按压回弹与着色、开关滑块拉伸、搜索聚焦光晕、页面交叉淡入和 Toast 进出场使用统一的 DsMotion 动效 token；动画时长遵循系统 animator 缩放，关闭动画时立即完成过渡。")
+    Spacer(Modifier.height(8.dp))
+    DsInfoNote("主题保存", "外观会立即应用并保存在本机。")
+    Spacer(Modifier.height(8.dp))
+    DsActionRow("refresh", "清除本机数据", "删除本机联系人、记录、近况和设置", onClick = { store.openDialog(DialogKind.ClearData) })
+}
+
+@Composable
+private fun ThemePreview(value: String) {
+    val c = dsColors
+    val colors = when (value) {
+        "dark" -> listOf(Color(0xFF111411), Color(0xFF3A5948))
+        "system" -> listOf(Color(0xFFF7F5EF), Color(0xFF242922))
+        else -> listOf(Color(0xFFF8F8F3), Color(0xFFCBE6D8))
+    }
+    Box(
+        Modifier.size(width = 44.dp, height = 52.dp).clip(RoundedCornerShape(11.dp))
+            .background(Brush.verticalGradient(colors)).border(1.dp, c.line, RoundedCornerShape(11.dp))
+    ) {
+        Box(Modifier.align(Alignment.BottomStart).padding(7.dp).width(22.dp).height(6.dp).clip(RoundedCornerShape(3.dp)).background(if (value == "dark") Color(0xFF65D6A6) else c.accent))
+    }
+}
+
+@Composable
+private fun ActivityDetail(store: ChatDeskStore) {
+    DsInfoNote("最近活动", "暂无可处理的活动。正式版中，这里会显示你参与的群组、收到的提及或需要确认的邀请。")
+    Spacer(Modifier.height(10.dp))
+    DsActionRow("calendar", "活动状态", "过去 30 天没有新的活动") { store.showToast("暂无更多活动") }
+}
+
+@Composable
+private fun NotificationsDetail(store: ChatDeskStore) {
+    val s = store.data.settings
+    DsCard(Modifier.fillMaxWidth().padding(top = 8.dp)) {
+        Column {
+            DsSwitchRow("消息通知", "接收新消息提醒", s.notificationsMessages, { checked -> store.updateSettings { it.copy(notificationsMessages = checked) } })
+            Box(Modifier.fillMaxWidth().height(1.dp).background(dsColors.line))
+            DsSwitchRow("显示消息预览", "在通知中显示发送者和内容", s.notificationsPreviews, { checked -> store.updateSettings { it.copy(notificationsPreviews = checked) } })
+            Box(Modifier.fillMaxWidth().height(1.dp).background(dsColors.line))
+            DsSwitchRow("群组通知", "接收群组中的新消息提醒", s.notificationsGroups, { checked -> store.updateSettings { it.copy(notificationsGroups = checked) } })
+        }
+    }
+    Spacer(Modifier.height(12.dp))
+    DsInfoNote("关于通知", "这些开关只会保存在本机；当前版本不会发送推送通知，也不会请求系统通知权限。")
+    Spacer(Modifier.height(9.dp))
+    DsActionRow("bell", "通知铃声", "由系统通知设置管理") { store.showToast("本应用不发送通知，请在系统设置中管理铃声") }
+}
+
+@Composable
+private fun StorageDetail(store: ChatDeskStore) {
+    val c = dsColors
+    val s = store.data.settings
+    DsCard(Modifier.fillMaxWidth().padding(top = 8.dp)) {
+        Column {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                CenteredIcon("storage", c.accentSoft, c.accentInk)
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Text("本机数据", color = c.text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                    Text("保存在本机应用存储，不上传", color = c.text2, fontSize = 12.5.sp, modifier = Modifier.padding(top = 2.dp))
+                }
+            }
+            Spacer(Modifier.height(15.dp))
+            Box(Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(4.dp)).background(c.surface2)) {
+                Box(Modifier.fillMaxWidth(.12f).height(8.dp).clip(RoundedCornerShape(4.dp)).background(c.accent))
+            }
+            Text("${store.data.chats.size} 个会话 · ${store.data.messages.values.sumOf { it.size }} 条文字 · ${store.data.statuses.size} 条近况 · 仅本机", color = c.text2, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp))
+        }
+    }
+    Spacer(Modifier.height(8.dp))
+    DsSwitchRow("自动下载媒体（偏好）", "当前应用不自动下载任何媒体", s.autoDownload, { checked -> store.updateSettings { it.copy(autoDownload = checked) } }, Modifier.padding(horizontal = 4.dp))
+    Spacer(Modifier.height(6.dp))
+    DsActionRow("refresh", "清除缓存", "没有媒体缓存；如需清除文字请在“聊天 → 清除本机数据”操作", onClick = { store.showToast("没有可清除的媒体缓存") })
+    DsInfoNote("隐私与备份", "本机数据不会上传或自动备份到云端。卸载应用或清除应用数据会删除本机内容，请自行保留需要的信息。", Modifier.padding(top = 10.dp))
+}
+
+@Composable
+private fun SocialDetail(store: ChatDeskStore) {
+    Column(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        CenteredIcon("link")
+        Spacer(Modifier.height(12.dp))
+        Text("社交关联", color = dsColors.text, fontSize = 19.sp, fontWeight = FontWeight.Bold)
+        Text("将 ChatDesk 的内容关联到更多顾客渠道", color = dsColors.text2, fontSize = 13.sp, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 4.dp, start = 18.dp, end = 18.dp))
+        Spacer(Modifier.height(18.dp))
+        DsInfoNote("尚未关联", "当前版本没有关联任何外部账号、WhatsApp 服务或社交媒体，也不会读取你的社交资料。")
+        Spacer(Modifier.height(14.dp))
+        DsButton("关联新渠道", { store.showToast("尚未接入外部消息渠道") }, Modifier.fillMaxWidth(), kind = ButtonKind.Soft, icon = "plus")
+    }
+}
+
+@Composable
+fun FeatureScreen(store: ChatDeskStore, key: String) {
+    val c = dsColors
+    val meta = FEATURE_META[key] ?: FeatureMeta(key, "info")
+    Column(Modifier.fillMaxSize().background(c.bg)) {
+        DsTopBar(meta.title, onBack = { store.goBack() })
+        Column(
+            Modifier.fillMaxSize().verticalScroll(rememberScrollState())
+                .padding(horizontal = 18.dp).padding(top = 6.dp, bottom = 28.dp)
+        ) {
+            when (key) {
+                "catalog" -> CatalogFeature(store)
+                "promo" -> PromoFeature(store)
+                "quickReplies" -> QuickRepliesFeature(store)
+                "greeting" -> MessageFeature(store, greeting = true)
+                "away" -> MessageFeature(store, greeting = false)
+                else -> ActivityDetail(store)
+            }
+        }
+    }
+}
+
+@Composable
+private fun CatalogFeature(store: ChatDeskStore) {
+    DsInfoNote("商品目录", "商品目录用于展示产品与服务。当前版本未连接库存、店铺或 WhatsApp 商品目录，因此这里不会显示虚构商品。")
+    Spacer(Modifier.height(15.dp))
+    DsEmptyState("catalog", "目录服务尚未接入", "可以在“聊天”里记录本机联系人，在“工具”里保存常用语与推广文案。")
+    Spacer(Modifier.height(8.dp))
+    DsButton("管理本机常用语", { store.navigate(Screen.Feature("quickReplies")) }, Modifier.fillMaxWidth(), kind = ButtonKind.Soft, icon = "bolt")
+}
+
+@Composable
+private fun PromoFeature(store: ChatDeskStore) {
+    val c = dsColors
+    val saved = store.data.settings.promoText
+    var text by rememberSaveable { mutableStateOf(saved) }
+    DsInfoNote("推广内容", "在这里编写并保存自己的推广文案。文字仅保存在这台设备，不会群发或上传。")
+    Spacer(Modifier.height(15.dp))
+    Box(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp))
+            .background(Brush.linearGradient(listOf(Color(0xFF1E5F50), Color(0xFF0D3E37)))).padding(17.dp)
+    ) {
+        Column {
+            DsChip("本机推广文案", background = Color.White.copy(alpha = .16f), foreground = Color.White)
+            Spacer(Modifier.height(30.dp))
+            Text(text.trim().ifEmpty { "还没有推广文案" }, color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold, lineHeight = 28.sp, maxLines = 5, overflow = TextOverflow.Ellipsis)
+        }
+    }
+    Spacer(Modifier.height(15.dp))
+    DsTextArea(text, { if (it.length <= 1000) text = it }, "写下想推广的文字…", minHeight = 120)
+    Spacer(Modifier.height(8.dp))
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        DsButton("保存文案", {
+            store.updateSettings { it.copy(promoText = text.trim()) }
+            store.showToast("推广文案已保存到本机")
+        }, kind = ButtonKind.Primary, icon = "check")
+        DsButton("清空", { text = "" }, kind = ButtonKind.Ghost)
+    }
+    Spacer(Modifier.height(10.dp))
+    DsInfoNote("发送说明", "推广文案不会自动发送给任何人。需要分享时，请在会话中复制文字并通过系统分享应用发送。")
+}
+
+@Composable
+private fun QuickRepliesFeature(store: ChatDeskStore) {
+    val c = dsColors
+    val replies = store.data.settings.quickReplies
+    var newReply by rememberSaveable { mutableStateOf("") }
+    var editingIndex by remember { mutableStateOf<Int?>(null) }
+    var editingText by remember { mutableStateOf("") }
+    DsInfoNote("常用语", "在会话中点击闪电按钮即可把常用文字填入输入框，随后可作为本机记录保存。所有文字仅保存在本机。")
+    Spacer(Modifier.height(12.dp))
+    replies.forEachIndexed { index, reply ->
+        if (editingIndex == index) {
+            DsCard(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+                Column {
+                    DsTextArea(editingText, { editingText = it }, "输入快速回复", minHeight = 72)
+                    Spacer(Modifier.height(8.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        DsButton("保存", {
+                            val t = editingText.trim()
+                            if (t.isNotEmpty()) {
+                                store.updateSettings { s -> s.copy(quickReplies = s.quickReplies.mapIndexed { i, old -> if (i == index) t else old }) }
+                                editingIndex = null
+                                store.showToast("快速回复已更新")
+                            }
+                        }, kind = ButtonKind.Primary, small = true)
+                        DsButton("取消", { editingIndex = null }, kind = ButtonKind.Ghost, small = true)
+                    }
+                }
+            }
+        } else {
+            Row(
+                Modifier.fillMaxWidth().padding(vertical = 4.dp).clip(RoundedCornerShape(16.dp))
+                    .background(c.surface).border(1.dp, c.line, RoundedCornerShape(16.dp)).padding(start = 13.dp, end = 4.dp, top = 9.dp, bottom = 9.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(reply, color = c.text, fontSize = 14.sp, lineHeight = 20.sp, modifier = Modifier.weight(1f), maxLines = 3, overflow = TextOverflow.Ellipsis)
+                DsIconButton("pencil", "编辑快速回复", {
+                    editingIndex = index; editingText = reply
+                }, size = 36.dp, iconSize = 19.dp, tint = c.text2)
+                DsIconButton("close", "删除快速回复", {
+                    store.updateSettings { s -> s.copy(quickReplies = s.quickReplies.filterIndexed { i, _ -> i != index }) }
+                    store.showToast("已删除快速回复")
+                }, size = 36.dp, iconSize = 19.dp, tint = c.text3)
+            }
+        }
+    }
+    Spacer(Modifier.height(14.dp))
+    DsTextArea(newReply, { newReply = it }, "添加一条新的快速回复…", minHeight = 76)
+    Spacer(Modifier.height(8.dp))
+    DsButton("添加快速回复", {
+        val t = newReply.trim()
+        if (t.isEmpty()) {
+            store.showToast("先写一条快速回复")
+        } else if (replies.any { it == t }) {
+            store.showToast("这条快速回复已经存在")
+        } else {
+            store.updateSettings { s -> s.copy(quickReplies = s.quickReplies + t) }
+            newReply = ""
+            store.showToast("已添加快捷回复")
+        }
+    }, Modifier.fillMaxWidth(), kind = ButtonKind.Primary, icon = "plus", enabled = replies.size < 12)
+    if (replies.size >= 12) Text("快速回复最多保留 12 条。", color = c.text3, fontSize = 11.5.sp, modifier = Modifier.padding(top = 7.dp))
+}
+
+@Composable
+private fun MessageFeature(store: ChatDeskStore, greeting: Boolean) {
+    val c = dsColors
+    val s = store.data.settings
+    val enabled = if (greeting) s.greetingEnabled else s.awayEnabled
+    var text by rememberSaveable(greeting) { mutableStateOf(if (greeting) s.greetingText else s.awayText) }
+    val title = if (greeting) "问候消息" else "离开消息"
+    val desc = if (greeting) "保存一条欢迎文案，可在本机会话中手动引用。"
+    else "保存一条暂时离开时的说明文案，可手动复制或分享。"
+    DsInfoNote(title, desc)
+    Spacer(Modifier.height(12.dp))
+    DsCard(Modifier.fillMaxWidth()) {
+        Column {
+            DsSwitchRow("启用$title（偏好）", "仅保存开关；未连接消息服务，不会自动发送。", enabled, { checked ->
+                if (greeting) store.updateSettings { it.copy(greetingEnabled = checked) }
+                else store.updateSettings { it.copy(awayEnabled = checked) }
+            })
+            Box(Modifier.fillMaxWidth().height(1.dp).background(c.line))
+            Spacer(Modifier.height(12.dp))
+            DsTextArea(text, { text = it }, "输入${title}内容", minHeight = 100)
+            Spacer(Modifier.height(10.dp))
+            DsButton("保存$title", {
+                val t = text.trim()
+                if (t.isEmpty()) store.showToast("消息内容不能为空") else {
+                    if (greeting) store.updateSettings { it.copy(greetingText = t) }
+                    else store.updateSettings { it.copy(awayText = t) }
+                    store.showToast("$title 已保存")
+                }
+            }, Modifier.fillMaxWidth(), kind = ButtonKind.Primary, icon = "check")
+        }
+    }
+    Spacer(Modifier.height(12.dp))
+    DsInfoNote("本机说明", "开启或关闭只会修改本机偏好；当前版本不会自动发送或回复。")
+}
+
+@Composable
+fun AboutScreen(store: ChatDeskStore) {
+    val c = dsColors
+    val context = LocalContext.current
+    val repoUrl = "https://github.com/${BuildConfig.OTA_OWNER}/${BuildConfig.OTA_REPO}"
+    Column(Modifier.fillMaxSize().background(c.bg)) {
+        DsTopBar("关于 ChatDesk", onBack = { store.goBack() })
+        Column(
+            Modifier.fillMaxSize().verticalScroll(rememberScrollState())
+                .padding(horizontal = 18.dp).padding(top = 8.dp, bottom = 28.dp)
+        ) {
+            Column(Modifier.fillMaxWidth().padding(vertical = 12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                DsAvatar("biz", icon = "chat", size = 74.dp)
+                Spacer(Modifier.height(12.dp))
+                Text("ChatDesk", color = c.text, fontSize = 29.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.9).sp)
+                Text("v${BuildConfig.VERSION_NAME} · build ${BuildConfig.VERSION_CODE}", color = c.text2, fontSize = 13.sp, modifier = Modifier.padding(top = 3.dp))
+                Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                    DsChip("原生 Android", background = c.accentSoft, foreground = c.accentInk)
+                    DsChip("本机工作台")
+                }
+            }
+            DsInfoNote("关于 ChatDesk", "ChatDesk 是 Kotlin + Jetpack Compose 原生 Android 工作台。聊天、通话、更新、工具与设置页面完整保留；没有预置联系人、消息、通话或近况。你录入的内容保存在本机，当前未接入 WhatsApp、云端同步或 AI 后端。")
+            Spacer(Modifier.height(12.dp))
+            DsInfoNote("原生桥说明", "应用内置 Wupp v1.1.2 的离线状态检查库，仅在你的操作下查询连接/登录状态，不初始化账号。当前没有扫码登录、消息收发、真实来电或录音功能。")
+            Spacer(Modifier.height(12.dp))
+            DsCard(Modifier.fillMaxWidth()) {
+                Column {
+                    AppInfoRow("shield", "权限", "仅网络与安装更新所需权限")
+                    Box(Modifier.fillMaxWidth().height(1.dp).background(c.line))
+                    AppInfoRow("storage", "数据", "全部保存在本机，不会上传")
+                    Box(Modifier.fillMaxWidth().height(1.dp).background(c.line))
+                    AppInfoRow("refresh", "在线更新", "从 GitHub Releases 获取已签名 APK")
+                }
+            }
+            Spacer(Modifier.height(14.dp))
+            DsButton("检查在线更新", { store.navigate(Screen.Update) }, Modifier.fillMaxWidth(), kind = ButtonKind.Primary, icon = "refresh")
+            Spacer(Modifier.height(8.dp))
+            DsButton("打开 GitHub 仓库", {
+                openExternal(context, repoUrl, store)
+            }, Modifier.fillMaxWidth(), kind = ButtonKind.Soft, icon = "external")
+            Spacer(Modifier.height(18.dp))
+            DsActionRow("refresh", "清除本机数据", "删除本机联系人、记录、近况和设置", onClick = { store.openDialog(DialogKind.ClearData) })
+            Spacer(Modifier.height(10.dp))
+            Text(
+                "ChatDesk 与 WhatsApp 无隶属或背书关系。本应用是独立的 Android 本机工作台，未连接 WhatsApp 服务。",
+                color = c.text3, fontSize = 11.5.sp, lineHeight = 17.sp, textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp, horizontal = 8.dp)
+            )
+        }
+    }
+}
+
+@Composable
+private fun AppInfoRow(icon: String, title: String, body: String) {
+    val c = dsColors
+    Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.width(27.dp), contentAlignment = Alignment.CenterStart) { AppIcon(icon, size = 22.dp, tint = c.text2) }
+        Spacer(Modifier.width(9.dp))
+        Text(title, color = c.text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.width(66.dp))
+        Text(body, color = c.text2, fontSize = 12.5.sp, lineHeight = 18.sp, modifier = Modifier.weight(1f))
+    }
+}
+
+fun openExternal(context: Context, url: String, store: ChatDeskStore) {
+    try {
+        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+    } catch (_: Exception) {
+        store.showToast("没有可用的浏览器")
+    }
+}

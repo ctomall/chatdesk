@@ -1,21 +1,32 @@
-# ChatDesk 2.2.0 · Android 本机工作台
+# ChatDesk 2.3.0 · 完整界面回归版
 
-[GitHub Releases](https://github.com/ctomall/chatdesk/releases/latest) · [v2.2.0 更新说明](release-notes/v2.2.0.md)
+[GitHub Releases](https://github.com/ctomall/chatdesk/releases/latest) · [v2.3.0 更新说明](release-notes/v2.3.0.md)
 
-Android 8.0 及以上，包名 `com.ctomall.chatdesk`，versionCode `2002000`。原生 2.0.2 / 2.0.3 / 2.1.0 可在 **工具 → 在线更新** 检查升级，或直接覆盖安装，不要卸载。旧的独立 Bridge 和 WebView 原型是不同应用。
+Android 8.0 及以上 · 包名 `com.ctomall.chatdesk` · versionCode `2003000`。原生 2.0.2 及以上版本可在 **工具 → 在线更新** 升级，或直接覆盖安装，不要卸载。
 
-## 功能
+## 已恢复的 2.0.3 页面
 
-- **聊天**：本机联系人、会话记录、搜索、快捷回复插入、文字/图片/文件分享。记录仅存本机，分享需在目标应用确认。
-- **通话**：数字键盘、特别关注、联系人拨号、系统拨号器入口、回电日程。只打开系统应用，不模拟通话或接通状态。
-- **更新**：文字近况、背景选择、全屏查看、编辑、删除和系统分享。
-- **工具**：草稿、常用语、目录/推广/问候/离开素材、主题、在线升级和原生桥离线诊断。
-- 原版交互动效、本地数据格式和签名继续保留。无预置联系人、无假回执、无假登录；尚未接入真实 WhatsApp、AI 或云同步。
+- 聊天：会话列表、归档入口、未读标记、搜索、会话详情、附件分享、常用语、表情、联系人资料、安全提醒、静音/锁定/拉黑/举报（本机标记）、清空记录、复制记录。
+- 通话：快捷操作、特别关注、搜索联系人、数字键盘、回电日程、拨号记录、清空记录。
+- 更新：文字近况、7 种背景、全屏查看、前后切换、编辑、删除和系统分享。
+- 工具：本机统计、目录、推广文案、常用语、问候/离开文案、列表、账户与设置、在线更新、Wupp 离线桥检查。
+- 设置中心：设备、账户、隐私、列表、聊天/外观、活动、通知、存储、社交关联、关于、搜索设置、全部主题与交互动效。
+
+## 与 Demo 的区别
+
+- **没有预置数据**：联系人、会话、消息、通话和近况首次安装均为空。可新建本机联系人和文字记录。
+- **没有假回执/假通话**：文字记录标记为“本机”，不显示送达/已读；拨号请求通过 `ACTION_DIAL` 交给系统拨号器，界面如实显示“已请求打开”；回电通过系统日历新建事件，由用户确认保存。
+- **附件走系统分享**：图片或文件由系统文件选择器选取，经系统分享面板交给其他应用，不上传到 ChatDesk。
+- **未连接的服务如实说明**：WhatsApp 登录/消息、推送、商品目录、群组、云同步等尚未接入，对应入口显示说明或本机空状态，不展示虚构内容。
+
+## 升级兼容
+
+保留 2.0.3 数据模型并新增本机联系人、特别关注和推广文案字段。首次运行 2.3.0 时，从 2.2.0 的 `workspace_v2` 导入联系人、会话记录、常用语、近况、草稿（合并为“本机草稿”会话）、拨号请求和问候/离开文案；同时从旧 `state_v1` 保留 2.0.3 中用户自行写入的文字记录和近况到“旧版本机记录”。不重新导入旧版 Demo 的预置示例。
 
 ## 构建与发布
 
-JDK 17、Android SDK 36、Node.js 22。`./gradlew :app:testDebugUnitTest :app:assembleRelease`，配置签名后运行 `node tools/make-release.mjs`。更新 [version.properties](version.properties) 与 `release-notes/v<版本>.md`，推送同版本 tag，[发布任务](.github/workflows/release.yml) 会测试、签名并生成 GitHub Release 与 `update.json`。应用核对清单、摘要、包名、版本与签名后交给 Android 系统安装器。
+JDK 17、Android SDK 36、Node.js 22。`./gradlew :app:testDebugUnitTest :app:assembleRelease`，配置原签名后运行 `node tools/make-release.mjs`。更新 [version.properties](version.properties) 和 `release-notes/v<版本>.md`，推送同版本标签，[发布任务](.github/workflows/release.yml) 执行测试、签名并生成 Release、`update.json`。应用核对清单、摘要、包名、版本及签名后交给系统安装器。
 
-签名与密钥仅保存在本机 `signing/` 或 CI Secrets，见[签名说明](signing/README.md)。[旧版验证记录](docs/QA.md) 仅对应 2.0.x。
+签名说明见[签名说明](signing/README.md)。[旧版验证记录](docs/QA.md) 仅对应 2.0.x。
 
 Wupp v1.1.2 的 Rust 原生库按需加载，仅查询离线状态，不初始化账号；许可见 [Wupp MIT](app/src/bridge/assets/Wupp-MIT.txt)。

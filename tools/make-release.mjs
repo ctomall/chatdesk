@@ -75,7 +75,7 @@ const body = [
   '',
   '应用只读取本仓库最新非草稿、非预发布的 GitHub Release，解析 `update.json` 与 APK 资产。下载后在本机校验 SHA-256、包名、versionCode 与签名证书，再打开 Android 系统安装器。',
   '',
-  '本机工作台不代发消息。分享由你在目标应用中确认。',
+  '本机工作台不代发消息。拨号、分享和日历日程均由对应系统应用确认。',
   ''
 ].join('\n');
 fs.writeFileSync(path.join(DIST, 'release-body.md'), body + '\n');
