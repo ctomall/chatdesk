@@ -36,7 +36,7 @@ class WuppRealtimeUiTest {
         compose.waitForIdle()
         compose.onNodeWithText("hello from bridge").assertExists()
         compose.onNodeWithText("my local reply").assertExists()
-        compose.onNodeWithText("P2 只读同步：发送、回执上报和媒体下载在后续阶段接入").assertExists()
+        compose.onNodeWithText("尚未连接 WhatsApp。连接后才能真实发送。").assertExists()
         compose.runOnIdle {
             repo.reset()
         }

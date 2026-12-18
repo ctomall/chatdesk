@@ -26,6 +26,7 @@ data class WuppMessage(
     val text: String = "",
     val msgType: String = "TEXT",
     val status: String? = null,
+    val failure: String = "",
     val caption: String = "",
     val mimeType: String = "",
     val fileName: String = "",
@@ -33,6 +34,7 @@ data class WuppMessage(
     val durationSec: Int = 0,
     val fileSize: Long = 0L,
     val quotedId: String = "",
+    val quotedSender: String = "",
     val quotedBody: String = "",
     val editedAt: Long = 0L,
     val deleted: Boolean = false,
@@ -87,6 +89,12 @@ internal fun wuppShortJid(jid: String): String {
 }
 
 private fun wuppTimestamp(raw: Long): Long = if (raw in 1..9_999_999_999L) raw * 1000L else raw
+private fun wuppStatusRank(status: String?): Int = when (status?.uppercase()) {
+    "SENT" -> 1
+    "DELIVERED" -> 2
+    "READ", "PLAYED" -> 3
+    else -> 0
+}
 
 private fun wuppPreview(m: WuppMessage): String {
     val base = when (m.msgType.uppercase()) {
@@ -125,7 +133,7 @@ private fun wuppUpsertMessage(data: WuppData, obj: JSONObject, fromHistory: Bool
         caption = obj.optString("caption"), mimeType = obj.optString("mimeType"),
         fileName = obj.optString("fileName"), mediaPath = obj.optString("mediaPath"),
         durationSec = obj.optInt("durationSec", 0), fileSize = obj.optLong("fileSize", 0L),
-        quotedId = obj.optString("quotedId"), quotedBody = obj.optString("quotedBody"),
+        quotedId = obj.optString("quotedId"), quotedSender = wuppNormJid(obj.optString("quotedSender")), quotedBody = obj.optString("quotedBody"),
         isViewOnce = obj.optBoolean("isViewOnce", false)
     )
     val oldMessages = data.messages[chatJid].orEmpty()
@@ -134,6 +142,11 @@ private fun wuppUpsertMessage(data: WuppData, obj: JSONObject, fromHistory: Bool
         editHistory = old?.editHistory.orEmpty(),
         editedAt = old?.editedAt ?: 0L,
         deleted = old?.deleted ?: false,
+        failure = old?.failure.orEmpty(),
+        status = if (fromMe) {
+            val newStatus = incoming.status
+            if (wuppStatusRank(old?.status) > wuppStatusRank(newStatus)) old?.status else newStatus
+        } else null,
         reactions = old?.reactions ?: emptyMap(),
         // A later history batch must not erase text already received live (edits can arrive first).
         text = incoming.text.ifBlank { if (fromHistory) old?.text.orEmpty() else "" },
@@ -225,8 +238,7 @@ private fun wuppApplyReceipt(data: WuppData, obj: JSONObject): WuppData {
         list.map { m ->
             if (m.id in messageIds && m.fromMe && (chatHint.isBlank() || m.chatJid == chatHint)) {
                 // READ/PLAYED are stronger than DELIVERED; never downgrade a blue/read message.
-                val rank = mapOf("SENT" to 1, "DELIVERED" to 2, "READ" to 3, "PLAYED" to 3)
-                if ((rank[receipt] ?: 0) >= (rank[m.status ?: "SENT"] ?: 0) && m.status != receipt) {
+                if (wuppStatusRank(receipt) >= wuppStatusRank(m.status ?: "SENT") && m.status != receipt) {
                     changed = true; m.copy(status = receipt)
                 } else m
             } else m
@@ -369,6 +381,43 @@ class WuppDataStore private constructor(context: Context) {
     /** Called on the main thread by WuppBridgeManager for every non-log bridge event. */
     fun ingest(eventType: String, payloadJson: String) {
         val next = reduceWuppData(data, eventType, payloadJson)
+        if (next != data) { data = next; save(next) }
+    }
+
+    fun message(chatJid: String, id: String): WuppMessage? =
+        messagesOrEmpty(chatJid).firstOrNull { it.id == id }
+
+    private fun messagesOrEmpty(chatJid: String): List<WuppMessage> = data.messages[chatJid].orEmpty()
+
+    /** Adds an outgoing message immediately in PENDING state; the real send is done by the manager. */
+    fun enqueueLocalText(chatJid: String, id: String, text: String, quotedId: String = "", quotedSender: String = "", quotedBody: String = "") {
+        val payload = JSONObject()
+            .put("id", id).put("chatJid", chatJid).put("isFromMe", true).put("timestamp", System.currentTimeMillis())
+            .put("body", text).put("msgType", "TEXT").put("deliveryStatus", "PENDING")
+            .put("quotedId", quotedId).put("quotedSender", quotedSender).put("quotedBody", quotedBody)
+            .put("senderJid", data.selfJid)
+        val next = wuppUpsertMessage(data, payload, false)
+        if (next != data) { data = next; save(next) }
+    }
+
+    fun markOutbound(chatJid: String, id: String, status: String, error: String = "") {
+        val old = message(chatJid, id) ?: return
+        val next = wuppReplaceMessage(data, chatJid, old.copy(status = status, failure = error))
+        data = next; save(next)
+    }
+
+    fun applyLocalEdit(chatJid: String, id: String, newText: String) {
+        val next = wuppApplyEdit(data, JSONObject().put("chatJid", chatJid).put("targetMessageId", id).put("newBody", newText).put("editedAt", System.currentTimeMillis()))
+        if (next != data) { data = next; save(next) }
+    }
+
+    fun applyLocalRevoke(chatJid: String, id: String) {
+        val next = wuppApplyRevoke(data, JSONObject().put("chatJid", chatJid).put("targetMessageId", id))
+        if (next != data) { data = next; save(next) }
+    }
+
+    fun applyLocalReaction(chatJid: String, targetId: String, emoji: String) {
+        val next = wuppApplyReaction(data, JSONObject().put("chatJid", chatJid).put("targetMessageId", targetId).put("emoji", emoji).put("senderJid", data.selfJid.ifBlank { "me" }))
         if (next != data) { data = next; save(next) }
     }
 

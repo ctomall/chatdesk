@@ -21,7 +21,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-private fun wuppTime(ts: Long): String {
+internal fun wuppTime(ts: Long): String {
     if (ts <= 0L) return ""
     val date = Date(ts)
     val now = Date()
@@ -40,10 +40,10 @@ private fun wuppAvatarColor(jid: String): String {
     return colors[(jid.hashCode() and Int.MAX_VALUE) % colors.size]
 }
 
-private fun wuppDisplayName(c: WuppChat, data: WuppData): String =
+internal fun wuppDisplayName(c: WuppChat, data: WuppData): String =
     c.name.ifBlank { data.names[c.jid].orEmpty() }.ifBlank { wuppShortJid(c.jid) }
 
-private fun wuppMessageDisplay(m: WuppMessage, data: WuppData): String {
+internal fun wuppMessageDisplay(m: WuppMessage, data: WuppData): String {
     if (m.deleted) return "这条消息已撤回"
     val caption = m.caption.ifBlank { m.text }
     return when (m.msgType.uppercase()) {
@@ -94,7 +94,7 @@ fun WuppChatsScreen(store: ChatDeskStore) {
                     Row(
                         Modifier.fillMaxWidth().background(c.bg)
                             .pressClickable(scaleDown = 0.99f, onClick = {
-                                repo.markRead(chat.jid)
+                                WuppBridgeManager.get(context).markChatRead(chat.jid)
                                 store.navigate(Screen.WuppChatDetail(chat.jid))
                             })
                             .padding(horizontal = 16.dp, vertical = 9.dp),
@@ -137,7 +137,7 @@ fun WuppChatsScreen(store: ChatDeskStore) {
 }
 
 @Composable
-fun WuppChatDetailScreen(store: ChatDeskStore, chatJid: String) {
+private fun WuppChatDetailScreenReadOnly(store: ChatDeskStore, chatJid: String) {
     val c = dsColors
     val context = LocalContext.current
     val repo = remember(context) { WuppDataStore.get(context) }

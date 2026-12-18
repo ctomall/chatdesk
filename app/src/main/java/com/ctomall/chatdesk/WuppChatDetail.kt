@@ -1,0 +1,255 @@
+package com.ctomall.chatdesk
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+
+@Composable
+fun WuppChatDetailScreen(store: ChatDeskStore, chatJid: String) {
+    val c = dsColors
+    val context = LocalContext.current
+    val repo = remember(context) { WuppDataStore.get(context) }
+    val manager = remember(context) { WuppBridgeManager.get(context) }
+    val bridgeState = manager.state
+    val connected = bridgeState.phase == "connected"
+    val data = repo.data
+    val chat = data.chats.firstOrNull { it.jid == chatJid }
+    val messages = data.messages[chatJid].orEmpty().sortedBy { it.timestamp }
+    val name = chat?.let { wuppDisplayName(it, data) } ?: data.names[chatJid].orEmpty().ifBlank { wuppShortJid(chatJid) }
+    val clipboard = LocalClipboardManager.current
+    var draft by rememberSaveable(chatJid) { mutableStateOf("") }
+    var replyToId by rememberSaveable(chatJid) { mutableStateOf("") }
+    var selectedId by remember { mutableStateOf<String?>(null) }
+    var reactionTargetId by remember { mutableStateOf<String?>(null) }
+    var editTargetId by remember { mutableStateOf<String?>(null) }
+    var editText by remember { mutableStateOf("") }
+    var revokeTargetId by remember { mutableStateOf<String?>(null) }
+    val selected = selectedId?.let { id -> messages.firstOrNull { it.id == id } }
+    val replyTo = replyToId.takeIf { it.isNotBlank() }?.let { id -> messages.firstOrNull { it.id == id } }
+    val reactionTarget = reactionTargetId?.let { id -> messages.firstOrNull { it.id == id } }
+    val editTarget = editTargetId?.let { id -> messages.firstOrNull { it.id == id } }
+    val revokeTarget = revokeTargetId?.let { id -> messages.firstOrNull { it.id == id } }
+
+    fun submit() {
+        val text = draft.trim()
+        if (text.isEmpty()) return
+        if (!connected) { store.navigate(Screen.Link); return }
+        val q = replyTo
+        manager.sendText(
+            chatJid, text,
+            quotedId = q?.id.orEmpty(),
+            quotedSender = if (q == null) "" else if (q.fromMe) data.selfJid else q.senderJid,
+            quotedBody = if (q == null) "" else wuppMessageDisplay(q, data).lineSequence().firstOrNull().orEmpty()
+        )
+        draft = ""
+        replyToId = ""
+    }
+
+    Column(Modifier.fillMaxSize().background(c.bg)) {
+        DsTopBar(name, onBack = { store.goBack() }) {
+            if (chat?.isGroup == true) DsChip("群组")
+            if (connected) DsChip("已连接", background = c.accentSoft, foreground = c.accentInk)
+        }
+        if (messages.isEmpty()) {
+            Column(Modifier.weight(1f).fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+                Spacer(Modifier.height(36.dp))
+                DsEmptyState("chat", "这个会话还没有消息", "连接 WhatsApp 后输入文字发送第一条消息。")
+            }
+        } else {
+            LazyColumn(
+                Modifier.weight(1f).fillMaxWidth(),
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(7.dp)
+            ) {
+                items(messages, key = { it.id }) { m ->
+                    val mine = m.fromMe
+                    val bubbleColor = if (mine) c.accentSoft else c.surface
+                    val borderColor = if (mine) c.accent.copy(alpha = .22f) else c.line
+                    val shape = RoundedCornerShape(17.dp, 17.dp, if (mine) 4.dp else 17.dp, if (mine) 17.dp else 4.dp)
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = if (mine) Arrangement.End else Arrangement.Start) {
+                        Column(
+                            Modifier.widthIn(max = 310.dp).clip(shape)
+                                .pressClickable(scaleDown = 0.985f, onClick = {
+                                    selectedId = if (selectedId == m.id) null else m.id
+                                    reactionTargetId = null
+                                })
+                                .background(bubbleColor).border(1.dp, borderColor, shape).padding(horizontal = 12.dp, vertical = 8.dp)
+                        ) {
+                            if (chat?.isGroup == true && !mine) {
+                                val sender = m.senderName.ifBlank { data.names[m.senderJid].orEmpty() }.ifBlank { wuppShortJid(m.senderJid) }
+                                Text(sender, color = c.accentInk, fontSize = 11.5.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(bottom = 2.dp))
+                            }
+                            if (m.quotedId.isNotBlank() || m.quotedBody.isNotBlank()) {
+                                Column(
+                                    Modifier.fillMaxWidth().padding(bottom = 5.dp).clip(RoundedCornerShape(8.dp))
+                                        .background(c.accent.copy(alpha = .10f)).padding(horizontal = 8.dp, vertical = 5.dp)
+                                ) {
+                                    Text("回复", color = c.accentInk, fontSize = 10.5.sp, fontWeight = FontWeight.Bold)
+                                    Text(m.quotedBody.ifBlank { "引用消息" }, color = c.text2, fontSize = 12.sp, maxLines = 2)
+                                }
+                            }
+                            Text(wuppMessageDisplay(m, data), color = c.text, fontSize = 15.sp, lineHeight = 21.sp)
+                            if (m.reactions.isNotEmpty()) {
+                                Spacer(Modifier.height(4.dp))
+                                Text(m.reactions.values.joinToString(" "), fontSize = 13.sp, color = c.text)
+                            }
+                            if (mine && m.status == "FAILED" && m.failure.isNotBlank()) {
+                                Spacer(Modifier.height(3.dp))
+                                Text("发送失败：${m.failure.take(160)}", color = c.danger, fontSize = 10.5.sp, lineHeight = 15.sp)
+                            }
+                            Spacer(Modifier.height(3.dp))
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.End) {
+                                if (m.editedAt > 0 && !m.deleted) Text("已编辑 · ", color = c.text3, fontSize = 10.sp)
+                                if (m.isViewOnce) Text("单次查看 · ", color = c.text3, fontSize = 10.sp)
+                                Text(wuppTime(m.timestamp), color = c.text3, fontSize = 10.sp)
+                                if (mine) {
+                                    when (m.status.orEmpty().uppercase()) {
+                                        "PENDING", "SENDING" -> AppIcon("clock", size = 14.dp, tint = c.text3, modifier = Modifier.padding(start = 3.dp))
+                                        "FAILED" -> AppIcon("warning", size = 14.dp, tint = c.danger, modifier = Modifier.padding(start = 3.dp))
+                                        "SENT" -> AppIcon("check", size = 14.dp, tint = c.text3, modifier = Modifier.padding(start = 3.dp))
+                                        "DELIVERED" -> AppIcon("doublecheck", size = 14.dp, tint = c.text3, modifier = Modifier.padding(start = 3.dp))
+                                        "READ", "PLAYED" -> AppIcon("doublecheck", size = 14.dp, tint = c.check, modifier = Modifier.padding(start = 3.dp))
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        if (selected != null) {
+            Column(Modifier.fillMaxWidth().background(c.surface).border(1.dp, c.line.copy(alpha = .7f), RoundedCornerShape(0.dp)).padding(horizontal = 10.dp, vertical = 6.dp)) {
+                Text("消息操作 · 点按气泡可取消选择", color = c.text3, fontSize = 11.sp, modifier = Modifier.padding(start = 4.dp, bottom = 5.dp))
+                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                    if (selected.fromMe && selected.status == "FAILED" && selected.msgType.uppercase() == "TEXT") {
+                        DsButton("重试发送", { manager.retrySend(chatJid, selected.id); selectedId = null }, kind = ButtonKind.Primary, icon = "refresh", small = true)
+                    }
+                    DsButton("回复", { replyToId = selected.id; selectedId = null }, kind = ButtonKind.Soft, icon = "chat", small = true)
+                    DsButton("表情", { reactionTargetId = selected.id; selectedId = null }, kind = ButtonKind.Soft, icon = "heart", small = true)
+                    if (selected.fromMe && selected.msgType.uppercase() == "TEXT" && !selected.deleted) {
+                        DsButton("编辑", { editTargetId = selected.id; editText = selected.text; selectedId = null }, kind = ButtonKind.Soft, icon = "pencil", small = true)
+                    }
+                    if (selected.fromMe && !selected.deleted) {
+                        DsButton("撤回", { revokeTargetId = selected.id; selectedId = null }, kind = ButtonKind.Ghost, icon = "delete", small = true)
+                    }
+                    DsButton("复制", {
+                        clipboard.setText(AnnotatedString(wuppMessageDisplay(selected, data)))
+                        store.showToast("消息内容已复制")
+                        selectedId = null
+                    }, kind = ButtonKind.Soft, icon = "copy", small = true)
+                }
+            }
+        }
+        if (reactionTarget != null) {
+            Column(Modifier.fillMaxWidth().background(c.surface).padding(horizontal = 12.dp, vertical = 8.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("发送表情反应", color = c.text2, fontSize = 12.sp, modifier = Modifier.weight(1f))
+                    DsTextButton("取消", { reactionTargetId = null }, fontSize = 12)
+                }
+                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically) {
+                    for (emoji in listOf("👍", "❤️", "😂", "😮", "😢", "🙏", "👏")) {
+                        Box(Modifier.size(46.dp).pressClickable(scaleDown = 0.86f, onClick = {
+                            manager.sendReaction(chatJid, reactionTarget.id, reactionTarget.senderJid, reactionTarget.fromMe, emoji)
+                            reactionTargetId = null
+                        }), contentAlignment = Alignment.Center) { Text(emoji, fontSize = 24.sp) }
+                    }
+                }
+            }
+        }
+        if (replyTo != null) {
+            Row(Modifier.fillMaxWidth().background(c.surface).padding(start = 14.dp, end = 6.dp, top = 7.dp, bottom = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.width(3.dp).height(34.dp).clip(RoundedCornerShape(2.dp)).background(c.accent))
+                Spacer(Modifier.width(8.dp))
+                Column(Modifier.weight(1f)) {
+                    Text("回复 ${if (replyTo.fromMe) "自己" else replyTo.senderName.ifBlank { data.names[replyTo.senderJid].orEmpty() }.ifBlank { wuppShortJid(replyTo.senderJid) }}", color = c.accentInk, fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
+                    Text(wuppMessageDisplay(replyTo, data), color = c.text2, fontSize = 12.sp, maxLines = 1)
+                }
+                DsIconButton("close", "取消回复", { replyToId = "" })
+            }
+        }
+        if (connected) {
+            Row(Modifier.fillMaxWidth().background(c.bg).padding(horizontal = 8.dp, vertical = 6.dp), verticalAlignment = Alignment.Bottom) {
+                OutlinedTextField(
+                    value = draft, onValueChange = { draft = it }, modifier = Modifier.weight(1f),
+                    placeholder = { Text("输入消息…") }, maxLines = 4, shape = RoundedCornerShape(22.dp),
+                    textStyle = TextStyle(color = c.text, fontSize = 15.sp, lineHeight = 21.sp),
+                    keyboardOptions = KeyboardOptions(imeAction = if (draft.contains('\n')) ImeAction.Default else ImeAction.Send),
+                    keyboardActions = KeyboardActions(onSend = { submit() })
+                )
+                Spacer(Modifier.width(6.dp))
+                DsIconButton(
+                    "send", "发送消息", { submit() },
+                    size = 46.dp, iconSize = 23.dp,
+                    background = if (draft.isNotBlank()) c.accent else c.surface2,
+                    tint = if (draft.isNotBlank()) c.onAccent else c.text3
+                )
+            }
+        } else {
+            Row(Modifier.fillMaxWidth().background(c.bg).padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                AppIcon("lock", size = 16.dp, tint = c.text3)
+                Spacer(Modifier.width(7.dp))
+                Text("尚未连接 WhatsApp。连接后才能真实发送。", color = c.text2, fontSize = 12.sp, modifier = Modifier.weight(1f))
+                DsTextButton("去连接", { store.navigate(Screen.Link) }, fontSize = 12)
+            }
+        }
+    }
+
+    if (editTarget != null) {
+        AlertDialog(
+            onDismissRequest = { editTargetId = null },
+            title = { Text("编辑消息") },
+            text = {
+                Column {
+                    Text("只会修改你发出的文本消息；新正文会发送给 WhatsApp。", color = c.text2, fontSize = 12.5.sp, lineHeight = 18.sp)
+                    Spacer(Modifier.height(8.dp))
+                    OutlinedTextField(editText, { editText = it }, Modifier.fillMaxWidth(), placeholder = { Text("新的消息正文") }, maxLines = 5)
+                }
+            },
+            confirmButton = {
+                TextButton({
+                    val text = editText.trim()
+                    if (text.isNotEmpty() && text != editTarget.text) manager.editMessage(chatJid, editTarget.id, text)
+                    editTargetId = null
+                }, enabled = editText.trim().isNotEmpty() && editText.trim() != editTarget.text) { Text("保存并编辑") }
+            },
+            dismissButton = { TextButton({ editTargetId = null }) { Text("取消") } }
+        )
+    }
+    if (revokeTarget != null) {
+        AlertDialog(
+            onDismissRequest = { revokeTargetId = null },
+            title = { Text("撤回这条消息？") },
+            text = { Text("这会向对方撤回你在当前会话中发送的这条消息。撤回后的消息在对面显示为已删除；本机可保留原文供查看。") },
+            confirmButton = {
+                TextButton({ manager.revokeMessage(chatJid, revokeTarget.id); revokeTargetId = null }) { Text("撤回", color = c.danger) }
+            },
+            dismissButton = { TextButton({ revokeTargetId = null }) { Text("取消") } }
+        )
+    }
+}

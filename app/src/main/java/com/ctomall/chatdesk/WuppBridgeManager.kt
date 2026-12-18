@@ -139,6 +139,10 @@ class WuppBridgeManager private constructor(context: Context) {
         }
     }
 
+    private fun toast(text: String) {
+        main.post { android.widget.Toast.makeText(app, text, android.widget.Toast.LENGTH_SHORT).show() }
+    }
+
     /** Loads the library and starts Wupp's bot runner, which requests a QR code when not linked. */
     fun start() {
         synchronized(initLock) {
@@ -257,6 +261,88 @@ class WuppBridgeManager private constructor(context: Context) {
                 update {
                     it.copy(busy = false, phase = "error", message = "退出登录失败：${t.message ?: t.javaClass.simpleName}")
                 }
+            }
+        }
+    }
+
+    private fun sendTextPending(chatJid: String, id: String, text: String, quotedId: String, quotedSender: String, quotedBody: String) {
+        scope.launch {
+            try {
+                Whatsbridge.sendTextMessage(
+                    chatJid = chatJid, text = text, quotedId = quotedId, quotedSender = quotedSender,
+                    quotedBody = quotedBody, messageId = id, forwardingScore = Whatsbridge.NOT_FORWARDED
+                )
+                main.post { WuppDataStore.get(app).markOutbound(chatJid, id, "SENT") }
+            } catch (t: Throwable) {
+                val message = t.message ?: t.javaClass.simpleName
+                main.post { WuppDataStore.get(app).markOutbound(chatJid, id, "FAILED", message) }
+            }
+        }
+    }
+
+    /** Creates a local PENDING bubble, then sends it through the real Wupp bridge. */
+    fun sendText(chatJid: String, input: String, quotedId: String = "", quotedSender: String = "", quotedBody: String = "") {
+        val text = input.trim()
+        if (text.isEmpty()) return
+        if (state.phase != "connected" || !initialized) {
+            toast("尚未连接 WhatsApp，消息未发送")
+            return
+        }
+        val id = runCatching { Whatsbridge.generateMessageId() }.getOrNull().orEmpty().ifBlank { "local-${System.currentTimeMillis()}" }
+        WuppDataStore.get(app).enqueueLocalText(chatJid, id, text, quotedId, quotedSender, quotedBody)
+        sendTextPending(chatJid, id, text, quotedId, quotedSender, quotedBody)
+    }
+
+    fun retrySend(chatJid: String, id: String) {
+        if (state.phase != "connected") { toast("尚未连接 WhatsApp，无法重试"); return }
+        val repo = WuppDataStore.get(app)
+        val m = repo.message(chatJid, id) ?: return
+        if (!m.fromMe || m.msgType.uppercase() != "TEXT" || m.deleted) return
+        repo.markOutbound(chatJid, id, "PENDING")
+        sendTextPending(chatJid, id, m.text, m.quotedId, m.quotedSender, m.quotedBody)
+    }
+
+    fun editMessage(chatJid: String, messageId: String, newText: String) {
+        val text = newText.trim()
+        if (text.isEmpty() || state.phase != "connected" || !initialized) { toast("尚未连接或内容为空，未编辑"); return }
+        scope.launch {
+            try {
+                Whatsbridge.editMessage(chatJid, messageId, text)
+                main.post { WuppDataStore.get(app).applyLocalEdit(chatJid, messageId, text) }
+            } catch (t: Throwable) { toast("编辑失败：${t.message ?: t.javaClass.simpleName}") }
+        }
+    }
+
+    fun revokeMessage(chatJid: String, messageId: String) {
+        if (state.phase != "connected" || !initialized) { toast("尚未连接 WhatsApp，未撤回"); return }
+        scope.launch {
+            try {
+                Whatsbridge.revokeMessage(chatJid, messageId)
+                main.post { WuppDataStore.get(app).applyLocalRevoke(chatJid, messageId) }
+            } catch (t: Throwable) { toast("撤回失败：${t.message ?: t.javaClass.simpleName}") }
+        }
+    }
+
+    fun sendReaction(chatJid: String, targetId: String, senderJid: String, fromMe: Boolean, emoji: String) {
+        if (state.phase != "connected" || !initialized) { toast("尚未连接 WhatsApp，未发送表情反应"); return }
+        scope.launch {
+            try {
+                Whatsbridge.sendReaction(chatJid, targetId, senderJid, fromMe, emoji)
+                main.post { WuppDataStore.get(app).applyLocalReaction(chatJid, targetId, emoji) }
+            } catch (t: Throwable) { toast("反应发送失败：${t.message ?: t.javaClass.simpleName}") }
+        }
+    }
+
+    /** Explicitly opening a chat marks recent incoming messages read and sends Wupp's manual read receipt when connected. */
+    fun markChatRead(chatJid: String) {
+        val repo = WuppDataStore.get(app)
+        val incoming = repo.data.messages[chatJid].orEmpty().filter { !it.fromMe }.takeLast(25)
+        repo.markRead(chatJid)
+        if (state.phase != "connected" || !initialized || incoming.isEmpty()) return
+        val isGroup = chatJid.endsWith("@g.us")
+        scope.launch {
+            incoming.groupBy { if (isGroup) it.senderJid else "" }.forEach { (sender, list) ->
+                runCatching { Whatsbridge.markReadManual(chatJid, sender, list.joinToString(",") { it.id }) }
             }
         }
     }

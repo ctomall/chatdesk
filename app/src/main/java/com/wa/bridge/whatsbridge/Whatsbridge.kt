@@ -36,6 +36,16 @@ internal object Whatsbridge {
     private external fun nativeGetOwnJID(): String?
     private external fun nativePairWithPhoneNumber(phone: String): String?
     private external fun nativeGenerateMessageId(): String?
+    private external fun nativeSendTextMessage(
+        chatJid: String, text: String, quotedId: String, quotedSender: String, quotedBody: String,
+        mentionsCsv: String, ghostTyping: Boolean, linkPreviewJson: String, messageId: String, forwardingScore: Int
+    ): String?
+    private external fun nativeEditMessage(chatJid: String, messageId: String, newText: String)
+    private external fun nativeRevokeMessage(chatJid: String, messageId: String)
+    private external fun nativeSendReaction(chatJid: String, targetId: String, senderJid: String, fromMe: Boolean, emoji: String)
+    private external fun nativeSendPoll(chatJid: String, question: String, optionsJson: String, multipleAnswers: Boolean): String?
+    private external fun nativeVotePoll(pollId: String, optionsJson: String): String?
+    private external fun nativeMarkReadManual(chatJid: String, senderJid: String, msgIdsCsv: String)
 
     fun initialize(filesDir: String, callback: NativeBridgeCallback) {
         check(isNativeLoaded) { nativeLoadError?.message ?: "原生协议桥未加载" }
@@ -73,6 +83,42 @@ internal object Whatsbridge {
     fun pairWithPhoneNumber(phone: String): String = if (isNativeLoaded) nativePairWithPhoneNumber(phone).orEmpty() else ""
 
     fun generateMessageId(): String = if (isNativeLoaded) nativeGenerateMessageId().orEmpty() else ""
+
+    const val NOT_FORWARDED = -1
+
+    fun sendTextMessage(
+        chatJid: String, text: String, quotedId: String = "", quotedSender: String = "",
+        quotedBody: String = "", messageId: String = "", forwardingScore: Int = NOT_FORWARDED
+    ): String {
+        if (!isNativeLoaded) return ""
+        return nativeSendTextMessage(chatJid, text, quotedId, quotedSender, quotedBody, "", false, "", messageId, forwardingScore).orEmpty()
+    }
+
+    fun editMessage(chatJid: String, messageId: String, newText: String) {
+        if (isNativeLoaded) nativeEditMessage(chatJid, messageId, newText)
+    }
+
+    fun revokeMessage(chatJid: String, messageId: String) {
+        if (isNativeLoaded) nativeRevokeMessage(chatJid, messageId)
+    }
+
+    fun sendReaction(chatJid: String, targetId: String, senderJid: String, fromMe: Boolean, emoji: String) {
+        if (isNativeLoaded) nativeSendReaction(chatJid, targetId, senderJid, fromMe, emoji)
+    }
+
+    fun sendPoll(chatJid: String, question: String, optionsJson: String, multipleAnswers: Boolean): String {
+        if (!isNativeLoaded) return ""
+        return nativeSendPoll(chatJid, question, optionsJson, multipleAnswers).orEmpty()
+    }
+
+    fun votePoll(pollId: String, optionsJson: String): String {
+        if (!isNativeLoaded) return ""
+        return nativeVotePoll(pollId, optionsJson).orEmpty()
+    }
+
+    fun markReadManual(chatJid: String, senderJid: String, msgIdsCsv: String) {
+        if (isNativeLoaded) nativeMarkReadManual(chatJid, senderJid, msgIdsCsv)
+    }
 
     /**
      * Safe read of the native runtime flags. It initializes nothing: before `initialize`

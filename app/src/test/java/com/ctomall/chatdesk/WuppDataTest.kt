@@ -1,5 +1,7 @@
 package com.ctomall.chatdesk
 
+import android.content.Context
+import androidx.test.core.app.ApplicationProvider
 import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -88,5 +90,35 @@ class WuppDataTest {
         val switched = reduceWuppData(d,"CONNECTION_STATE", """{"state":"CONNECTED","ownJid":"888@s.whatsapp.net"}""")
         assertTrue(switched.messages.isEmpty())
         assertEquals("888@s.whatsapp.net",switched.selfJid)
+    }
+
+    @Test fun localOutboxStateAndOptimisticActionsAreStored() {
+        val context: Context = ApplicationProvider.getApplicationContext()
+        val store = WuppDataStore.get(context)
+        store.reset()
+        val chat = "123@s.whatsapp.net"
+        store.enqueueLocalText(chat,"m-out","hello","q1","456@s.whatsapp.net","quoted text")
+        var m = store.message(chat,"m-out")!!
+        assertEquals("PENDING",m.status)
+        assertEquals("hello",m.text)
+        assertEquals("quoted text",m.quotedBody)
+        assertEquals("456@s.whatsapp.net",m.quotedSender)
+        assertEquals("hello",store.data.chats.single().lastMessage)
+        store.markOutbound(chat,"m-out","SENT")
+        assertEquals("SENT",store.message(chat,"m-out")!!.status)
+        store.markOutbound(chat,"m-out","FAILED","network down")
+        m = store.message(chat,"m-out")!!
+        assertEquals("FAILED",m.status)
+        assertEquals("network down",m.failure)
+        store.markOutbound(chat,"m-out","PENDING")
+        store.applyLocalEdit(chat,"m-out","hello edited")
+        assertEquals("hello edited",store.message(chat,"m-out")!!.text)
+        assertEquals("hello edited",store.data.chats.single().lastMessage)
+        store.applyLocalReaction(chat,"m-out","👍")
+        assertEquals("👍",store.message(chat,"m-out")!!.reactions.values.single())
+        store.applyLocalRevoke(chat,"m-out")
+        assertTrue(store.message(chat,"m-out")!!.deleted)
+        assertEquals("已撤回的消息",store.data.chats.single().lastMessage)
+        store.reset()
     }
 }
