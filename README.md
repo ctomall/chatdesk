@@ -4,7 +4,7 @@
 
 [GitHub Releases](https://github.com/ctomall/chatdesk/releases/latest) · [v4.16.0 更新说明](release-notes/v4.16.0.md) · [自有桥改造说明](docs/OWN_BRIDGE_PIVOT.md)
 
-Android 8.0 及以上 · 包名 `com.ctomall.chatdesk` · versionCode `4016000`。**v4.16.0 已发布（入站文件下载与打开，不改原型视觉）：** Rust `message.received`/`chat.history` 文件消息新增 `fileName/mimeType/fileSize`，新 JNI `nativeDownloadDocument` 以 `MediaType::Document` 下载解密到 `filesDir/chatdesk_media` 并发 `media.downloaded(kind=DOCUMENT)`；前端文件卡片显示真实文件名/大小/MIME、未下载提示“点按可下载文件”→操作面板“下载文件”→下载后点按卡片通过 FileProvider + `ACTION_VIEW` 交给系统应用打开，失败提示不崩溃。纯自有库，无 Wupp 条目。
+Android 8.0 及以上 · 包名 `com.ctomall.chatdesk` · versionCode `4016000`。**v4.16.0 已发布（入站文件下载与打开，不改原型视觉）：** 官方 APK 55,092,882 bytes，SHA-256 `7e1a102d252e83fde9f5d3e7f065ad7b86319b2d1765a54ed9cc7785e619a341`；Actions run `50326895288` 成功；v4.15.0 免 API 更新器实测发现 v4.16.0。Rust `message.received`/`chat.history` 文件消息新增 `fileName/mimeType/fileSize`，新 JNI `nativeDownloadDocument` 以 `MediaType::Document` 下载解密到 `filesDir/chatdesk_media` 并发 `media.downloaded(kind=DOCUMENT)`；前端文件卡片显示真实文件名/大小/MIME、未下载提示“点按可下载文件”→操作面板“下载文件”→下载后点按卡片通过 FileProvider + `ACTION_VIEW` 交给系统应用打开，失败提示不崩溃。纯自有库，无 Wupp 条目。
 
 ## 4.16.0 · 入站文件下载与打开（不改原型视觉）
 
