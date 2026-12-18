@@ -1,5 +1,13 @@
 package com.ctomall.chatdesk
 
+import android.content.Context
+import android.content.Intent
+import android.graphics.BitmapFactory
+import android.net.Uri
+import android.provider.OpenableColumns
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
@@ -20,6 +28,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.AnnotatedString
@@ -28,6 +39,68 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.content.FileProvider
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
+
+private val WUPP_MEDIA_TYPES = setOf("IMAGE", "VIDEO", "GIF", "PTT", "AUDIO", "DOCUMENT")
+
+private data class PickedMedia(val file: File, val name: String, val mime: String)
+
+private fun prepareOutboundMedia(context: Context, uri: Uri): PickedMedia? {
+    val resolver = context.contentResolver
+    var name = "media_${System.currentTimeMillis()}"
+    resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
+        if (cursor.moveToFirst()) {
+            val idx = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+            if (idx >= 0) cursor.getString(idx)?.takeIf { it.isNotBlank() }?.let { name = it.substringAfterLast('/').substringAfterLast('\\') }
+        }
+    }
+    val mime = resolver.getType(uri)?.takeIf { it.isNotBlank() } ?: when (name.substringAfterLast('.', "").lowercase()) {
+        "jpg", "jpeg" -> "image/jpeg"
+        "png" -> "image/png"
+        "webp" -> "image/webp"
+        "gif" -> "image/gif"
+        "mp4" -> "video/mp4"
+        "mp3" -> "audio/mpeg"
+        "m4a" -> "audio/mp4"
+        "ogg", "opus" -> "audio/ogg"
+        "pdf" -> "application/pdf"
+        "txt" -> "text/plain"
+        else -> "application/octet-stream"
+    }
+    val dir = File(context.cacheDir, "wupp_out").apply { mkdirs() }
+    val safeName = name.replace(Regex("[^A-Za-z0-9._\\-\\u4e00-\\u9fff]"), "_").take(100).ifBlank { "media" }
+    val file = File(dir, "${System.currentTimeMillis()}_$safeName")
+    resolver.openInputStream(uri)?.use { input -> file.outputStream().use { output -> input.copyTo(output) } } ?: return null
+    if (file.length() <= 0L) { file.delete(); return null }
+    return PickedMedia(file, name, mime)
+}
+
+private fun formatMediaSize(bytes: Long): String = when {
+    bytes >= 1024L * 1024L -> String.format(java.util.Locale.ROOT, "%.1f MB", bytes / (1024.0 * 1024.0))
+    bytes >= 1024L -> String.format(java.util.Locale.ROOT, "%.1f KB", bytes / 1024.0)
+    else -> "$bytes B"
+}
+
+private fun mediaIcon(type: String): String = when (type.uppercase()) {
+    "IMAGE" -> "image"
+    "VIDEO", "GIF" -> "camera"
+    "PTT", "AUDIO" -> "mic"
+    else -> "doc"
+}
+
+private fun mediaTitle(m: WuppMessage): String = when (m.msgType.uppercase()) {
+    "IMAGE" -> m.fileName.ifBlank { "图片" }
+    "VIDEO" -> m.fileName.ifBlank { "视频" }
+    "GIF" -> m.fileName.ifBlank { "GIF" }
+    "PTT" -> "语音消息"
+    "AUDIO" -> m.fileName.ifBlank { "音频" }
+    "DOCUMENT" -> m.fileName.ifBlank { "文件" }
+    else -> m.fileName.ifBlank { m.msgType }
+}
 
 @Composable
 fun WuppChatDetailScreen(store: ChatDeskStore, chatJid: String) {
@@ -58,6 +131,38 @@ fun WuppChatDetailScreen(store: ChatDeskStore, chatJid: String) {
     val reactionTarget = reactionTargetId?.let { id -> messages.firstOrNull { it.id == id } }
     val editTarget = editTargetId?.let { id -> messages.firstOrNull { it.id == id } }
     val revokeTarget = revokeTargetId?.let { id -> messages.firstOrNull { it.id == id } }
+    val scope = rememberCoroutineScope()
+
+    fun openLocal(path: String, mime: String) {
+        val file = File(path)
+        if (!file.isFile) { store.showToast("文件不存在或已清理"); return }
+        runCatching {
+            val uri = FileProvider.getUriForFile(context, "${BuildConfig.APPLICATION_ID}.fileprovider", file)
+            val intent = Intent(Intent.ACTION_VIEW).setDataAndType(uri, mime.ifBlank { "*/*" })
+                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            context.startActivity(Intent.createChooser(intent, "打开媒体"))
+        }.onFailure { store.showToast("没有可用于打开此文件的应用") }
+    }
+
+    val mediaPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            val caption = draft.trim()
+            val q = replyTo
+            val qid = q?.id.orEmpty()
+            val qsender = if (q == null) "" else if (q.fromMe) data.selfJid else q.senderJid
+            val qbody = if (q == null) "" else wuppMessageDisplay(q, data).lineSequence().firstOrNull().orEmpty()
+            scope.launch {
+                val picked = withContext(Dispatchers.IO) { runCatching { prepareOutboundMedia(context, uri) }.getOrNull() }
+                if (picked == null) {
+                    store.showToast("无法读取所选文件")
+                } else {
+                    manager.sendMedia(chatJid, picked.file.absolutePath, picked.name, picked.mime, caption, qid, qsender, qbody)
+                    draft = ""
+                    replyToId = ""
+                }
+            }
+        }
+    }
 
     fun submit() {
         val text = draft.trim()
@@ -121,7 +226,57 @@ fun WuppChatDetailScreen(store: ChatDeskStore, chatJid: String) {
                             if (m.msgType.uppercase() == "POLL") {
                                 WuppPollContent(m) { selection -> manager.votePoll(chatJid, m.id, selection) }
                             } else {
-                                Text(wuppMessageDisplay(m, data), color = c.text, fontSize = 15.sp, lineHeight = 21.sp)
+                                val mediaType = m.msgType.uppercase()
+                                val localFile = m.mediaPath.takeIf { it.isNotBlank() }?.let { File(it) }
+                                val imageBitmap: ImageBitmap? = if (mediaType == "IMAGE" && localFile?.isFile == true) {
+                                    remember(m.mediaPath, localFile.length()) { runCatching { BitmapFactory.decodeFile(m.mediaPath)?.asImageBitmap() }.getOrNull() }
+                                } else null
+                                when {
+                                    imageBitmap != null -> {
+                                        Image(
+                                            bitmap = imageBitmap, contentDescription = "图片消息", contentScale = ContentScale.Crop,
+                                            modifier = Modifier.fillMaxWidth().heightIn(max = 240.dp).clip(RoundedCornerShape(12.dp))
+                                        )
+                                        val cap = m.caption.ifBlank { m.text }
+                                        if (cap.isNotBlank()) { Spacer(Modifier.height(4.dp)); Text(cap, color = c.text, fontSize = 15.sp, lineHeight = 21.sp) }
+                                    }
+                                    mediaType in WUPP_MEDIA_TYPES && localFile?.isFile == true -> {
+                                        Row(
+                                            Modifier.fillMaxWidth().clip(RoundedCornerShape(11.dp)).background(c.field.copy(alpha = .65f))
+                                                .pressClickable(scaleDown = 0.985f, onClick = { openLocal(localFile.absolutePath, m.mimeType) })
+                                                .padding(horizontal = 9.dp, vertical = 8.dp),
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Box(Modifier.size(36.dp).clip(RoundedCornerShape(10.dp)).background(c.accentSoft), contentAlignment = Alignment.Center) {
+                                                AppIcon(mediaIcon(mediaType), size = 20.dp, tint = c.accentInk)
+                                            }
+                                            Spacer(Modifier.width(8.dp))
+                                            Column(Modifier.weight(1f)) {
+                                                Text(mediaTitle(m), color = c.text, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                                                Text("${formatMediaSize(localFile.length())} · 点按用系统应用打开", color = c.text2, fontSize = 10.5.sp)
+                                            }
+                                        }
+                                        val cap = m.caption.ifBlank { m.text }
+                                        if (cap.isNotBlank()) { Spacer(Modifier.height(4.dp)); Text(cap, color = c.text, fontSize = 15.sp, lineHeight = 21.sp) }
+                                    }
+                                    else -> Text(wuppMessageDisplay(m, data), color = c.text, fontSize = 15.sp, lineHeight = 21.sp)
+                                }
+                                if (mediaType in WUPP_MEDIA_TYPES && localFile?.isFile != true) {
+                                    Spacer(Modifier.height(4.dp))
+                                    when (m.mediaStatus.uppercase()) {
+                                        "DOWNLOADING" -> Row(verticalAlignment = Alignment.CenterVertically) {
+                                            AppIcon("clock", size = 14.dp, tint = c.text2)
+                                            Spacer(Modifier.width(5.dp))
+                                            Text("正在下载媒体…", color = c.text2, fontSize = 11.5.sp)
+                                        }
+                                        "FAILED" -> Column {
+                                            if (m.mediaError.isNotBlank()) Text("下载失败：${m.mediaError.take(140)}", color = c.danger, fontSize = 10.5.sp, lineHeight = 15.sp)
+                                            Spacer(Modifier.height(3.dp))
+                                            DsButton("重试下载", { manager.requestMediaDownload(chatJid, m) }, kind = ButtonKind.Soft, icon = "download", small = true)
+                                        }
+                                        else -> DsButton("下载媒体", { manager.requestMediaDownload(chatJid, m) }, kind = ButtonKind.Soft, icon = "download", small = true)
+                                    }
+                                }
                             }
                             if (m.reactions.isNotEmpty()) {
                                 Spacer(Modifier.height(4.dp))
@@ -204,6 +359,11 @@ fun WuppChatDetailScreen(store: ChatDeskStore, chatJid: String) {
         }
         if (connected) {
             Row(Modifier.fillMaxWidth().background(c.bg).padding(horizontal = 8.dp, vertical = 6.dp), verticalAlignment = Alignment.Bottom) {
+                DsIconButton(
+                    "paperclip", "发送图片、视频、音频或文件",
+                    { runCatching { mediaPicker.launch(arrayOf("*/*")) }.onFailure { store.showToast("无法打开文件选择器") } },
+                    size = 44.dp, iconSize = 23.dp, tint = c.text2
+                )
                 OutlinedTextField(
                     value = draft, onValueChange = { draft = it }, modifier = Modifier.weight(1f),
                     placeholder = { Text("输入消息…") }, maxLines = 4, shape = RoundedCornerShape(22.dp),

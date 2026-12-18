@@ -149,4 +149,41 @@ class WuppDataTest {
         assertEquals(listOf("茶","咖啡"),local.pollVotes["me"])
         repo.reset()
     }
+
+    @Test fun mediaMessageDownloadEventsAndLocalMediaAreStored() {
+        var d = data("MESSAGE_UPSERT" to """{"id":"img1","chatJid":"123@s.whatsapp.net","senderJid":"123@s.whatsapp.net","senderName":"Alice","isFromMe":false,"timestamp":1700000000000,"body":"","caption":"看这张图","msgType":"IMAGE","mimeType":"image/jpeg","fileName":"photo.jpg","mediaPath":"","fileSize":2048}""")
+        val msg = d.messages["123@s.whatsapp.net"]!!.single()
+        assertEquals("IMAGE",msg.msgType)
+        assertEquals("photo.jpg",msg.fileName)
+        assertEquals("image/jpeg",msg.mimeType)
+        assertEquals("看这张图",msg.caption)
+        assertTrue(msg.mediaPath.isBlank())
+        d = reduceWuppData(d,"MEDIA_DOWNLOAD_STATUS", """{"messageId":"img1","chatJid":"123@s.whatsapp.net","status":"DOWNLOADING","reason":""}""")
+        assertEquals("DOWNLOADING",d.messages["123@s.whatsapp.net"]!!.single().mediaStatus)
+        d = reduceWuppData(d,"MEDIA_DOWNLOAD_STATUS", """{"messageId":"img1","chatJid":"123@s.whatsapp.net","status":"FAILED","reason":"expired"}""")
+        assertEquals("FAILED",d.messages["123@s.whatsapp.net"]!!.single().mediaStatus)
+        assertEquals("expired",d.messages["123@s.whatsapp.net"]!!.single().mediaError)
+        d = reduceWuppData(d,"MEDIA_DOWNLOADED", """{"messageId":"img1","chatJid":"123@s.whatsapp.net","localPath":"/data/user/0/com.ctomall.chatdesk/files/media/img1.jpg","fileSize":2048,"mimeType":"image/jpeg","mediaType":"image","isViewOnce":false}""")
+        val downloaded = d.messages["123@s.whatsapp.net"]!!.single()
+        assertEquals("READY",downloaded.mediaStatus)
+        assertEquals("/data/user/0/com.ctomall.chatdesk/files/media/img1.jpg",downloaded.mediaPath)
+        assertEquals("IMAGE",downloaded.msgType)
+        assertEquals(2048L,downloaded.fileSize)
+        val context: Context = ApplicationProvider.getApplicationContext()
+        val repo = WuppDataStore.get(context)
+        repo.reset()
+        repo.enqueueLocalMedia("123@s.whatsapp.net","out-img","IMAGE","image/png","截图.png","/cache/wupp_out/x.png",1234L,"说明")
+        var local = repo.message("123@s.whatsapp.net","out-img")!!
+        assertEquals("PENDING",local.status)
+        assertEquals("IMAGE",local.msgType)
+        assertEquals("image/png",local.mimeType)
+        assertEquals("截图.png",local.fileName)
+        assertEquals("说明",local.caption)
+        repo.markOutbound("123@s.whatsapp.net","out-img","SENT")
+        local = repo.message("123@s.whatsapp.net","out-img")!!
+        assertEquals("SENT",local.status)
+        repo.markMediaStatus("123@s.whatsapp.net","out-img","FAILED","offline")
+        assertEquals("offline",repo.message("123@s.whatsapp.net","out-img")!!.mediaError)
+        repo.reset()
+    }
 }

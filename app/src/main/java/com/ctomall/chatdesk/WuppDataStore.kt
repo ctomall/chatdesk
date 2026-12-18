@@ -39,6 +39,8 @@ data class WuppMessage(
     val editedAt: Long = 0L,
     val deleted: Boolean = false,
     val isViewOnce: Boolean = false,
+    val mediaStatus: String = "",
+    val mediaError: String = "",
     val editHistory: List<String> = emptyList(),
     val reactions: Map<String, String> = emptyMap(),
     val pollOptions: List<String> = emptyList(),
@@ -148,6 +150,8 @@ private fun wuppUpsertMessage(data: WuppData, obj: JSONObject, fromHistory: Bool
         editedAt = old?.editedAt ?: 0L,
         deleted = old?.deleted ?: false,
         failure = old?.failure.orEmpty(),
+        mediaStatus = old?.mediaStatus.orEmpty(),
+        mediaError = old?.mediaError.orEmpty(),
         status = if (fromMe) {
             val newStatus = incoming.status
             if (wuppStatusRank(old?.status) > wuppStatusRank(newStatus)) old?.status else newStatus
@@ -308,6 +312,44 @@ private fun wuppApplyPollOptions(data: WuppData, obj: JSONObject): WuppData {
     return wuppReplaceMessage(data, chatJid, old.copy(pollOptions = options))
 }
 
+private fun wuppApplyMediaStatus(data: WuppData, obj: JSONObject): WuppData {
+    val msgId = obj.optString("messageId")
+    val chatHint = wuppNormJid(obj.optString("chatJid"))
+    val direct = if (chatHint.isBlank()) null else wuppFindMessage(data, chatHint, msgId)
+    val found = direct ?: run {
+        data.messages.entries.firstNotNullOfOrNull { (chatJid, list) ->
+            list.firstOrNull { it.id == msgId }?.let { chatJid to it }
+        }
+    } ?: return data
+    val (chatJid, old) = found
+    val status = obj.optString("status").uppercase()
+    val next = old.copy(mediaStatus = status, mediaError = obj.optString("reason"))
+    if (next == old) return data
+    return wuppReplaceMessage(data, chatJid, next)
+}
+
+private fun wuppApplyMediaDownloaded(data: WuppData, obj: JSONObject): WuppData {
+    val msgId = obj.optString("messageId")
+    val chatHint = wuppNormJid(obj.optString("chatJid"))
+    val direct = if (chatHint.isBlank()) null else wuppFindMessage(data, chatHint, msgId)
+    val found = direct ?: run {
+        data.messages.entries.firstNotNullOfOrNull { (chatJid, list) ->
+            list.firstOrNull { it.id == msgId }?.let { chatJid to it }
+        }
+    } ?: return data
+    val (chatJid, old) = found
+    val next = old.copy(
+        mediaPath = obj.optString("localPath").ifBlank { old.mediaPath },
+        fileSize = obj.optLong("fileSize", old.fileSize),
+        mimeType = obj.optString("mimeType").ifBlank { old.mimeType },
+        msgType = obj.optString("mediaType").uppercase().ifBlank { old.msgType },
+        isViewOnce = old.isViewOnce || obj.optBoolean("isViewOnce", false),
+        mediaStatus = "READY", mediaError = ""
+    )
+    if (next == old) return data
+    return wuppReplaceMessage(data, chatJid, next)
+}
+
 private fun wuppApplyHistory(data: WuppData, obj: JSONObject): WuppData {
     var next = data
     val names = data.names.toMutableMap()
@@ -394,6 +436,8 @@ internal fun reduceWuppData(data: WuppData, eventType: String, payloadJson: Stri
         "MESSAGE_REACTION" -> wuppApplyReaction(data, obj)
         "POLL_VOTE" -> wuppApplyPollVote(data, obj)
         "POLL_OPTIONS" -> wuppApplyPollOptions(data, obj)
+        "MEDIA_DOWNLOAD_STATUS" -> wuppApplyMediaStatus(data, obj)
+        "MEDIA_DOWNLOADED" -> wuppApplyMediaDownloaded(data, obj)
         "RECEIPT" -> wuppApplyReceipt(data, obj)
         "CONTACTS_SYNC_BATCH" -> wuppApplyContacts(data, obj)
         "HISTORY_SYNC_BATCH" -> wuppApplyHistory(data, obj)
@@ -472,6 +516,23 @@ class WuppDataStore private constructor(context: Context) {
     fun applyLocalPollVote(chatJid: String, pollId: String, options: List<String>) {
         val next = wuppApplyPollVote(data, JSONObject().put("chatJid", chatJid).put("pollId", pollId).put("voter", "me").put("isFromMe", true).put("options", JSONArray(options)))
         if (next != data) { data = next; save(next) }
+    }
+
+    fun enqueueLocalMedia(chatJid: String, id: String, msgType: String, mimeType: String, fileName: String, filePath: String, fileSize: Long, caption: String, quotedId: String = "", quotedSender: String = "", quotedBody: String = "") {
+        val payload = JSONObject()
+            .put("id", id).put("chatJid", chatJid).put("isFromMe", true).put("timestamp", System.currentTimeMillis())
+            .put("body", caption).put("caption", caption).put("msgType", msgType).put("mimeType", mimeType)
+            .put("fileName", fileName).put("mediaPath", filePath).put("fileSize", fileSize).put("deliveryStatus", "PENDING")
+            .put("quotedId", quotedId).put("quotedSender", quotedSender).put("quotedBody", quotedBody)
+            .put("senderJid", data.selfJid)
+        val next = wuppUpsertMessage(data, payload, false)
+        if (next != data) { data = next; save(next) }
+    }
+
+    fun markMediaStatus(chatJid: String, messageId: String, status: String, error: String = "") {
+        val old = message(chatJid, messageId) ?: return
+        val next = wuppReplaceMessage(data, chatJid, old.copy(mediaStatus = status, mediaError = error))
+        data = next; save(next)
     }
 
     /** Clears the local unread badge without sending a network read receipt. */

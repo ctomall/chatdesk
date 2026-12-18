@@ -362,6 +362,55 @@ class WuppBridgeManager private constructor(context: Context) {
         }
     }
 
+    private fun sendMediaPending(chatJid: String, id: String, filePath: String, mime: String, caption: String, quotedId: String, quotedSender: String, quotedBody: String) {
+        scope.launch {
+            try {
+                val sentId = Whatsbridge.sendMediaMessage(
+                    chatJid = chatJid, filePath = filePath, mimeType = mime, caption = caption, qualityMode = "standard",
+                    isVoiceNote = false, durationSec = 0, waveformCsv = "", quotedId = quotedId, quotedSender = quotedSender,
+                    quotedBody = quotedBody, messageId = id, forwardingScore = Whatsbridge.NOT_FORWARDED, reuseMediaFromId = ""
+                )
+                if (sentId.isBlank()) throw IllegalStateException("没有收到媒体消息 ID")
+                main.post { WuppDataStore.get(app).markOutbound(chatJid, id, "SENT") }
+            } catch (t: Throwable) {
+                val message = t.message ?: t.javaClass.simpleName
+                main.post { WuppDataStore.get(app).markOutbound(chatJid, id, "FAILED", message) }
+            }
+        }
+    }
+
+    /** Sends a local file through Wupp native media upload; caption and reply quote are real message fields. */
+    fun sendMedia(chatJid: String, filePath: String, fileName: String, mimeType: String, caption: String = "", quotedId: String = "", quotedSender: String = "", quotedBody: String = "") {
+        if (state.phase != "connected" || !initialized) { toast("尚未连接 WhatsApp，媒体未发送"); return }
+        val file = java.io.File(filePath)
+        if (!file.isFile || file.length() <= 0L) { toast("无法读取要发送的文件"); return }
+        val mime = mimeType.ifBlank { "application/octet-stream" }
+        val type = when {
+            mime.startsWith("image/") -> "IMAGE"
+            mime.startsWith("video/") -> "VIDEO"
+            mime.startsWith("audio/") -> "AUDIO"
+            else -> "DOCUMENT"
+        }
+        val id = runCatching { Whatsbridge.generateMessageId() }.getOrNull().orEmpty().ifBlank { "local-${System.currentTimeMillis()}" }
+        WuppDataStore.get(app).enqueueLocalMedia(chatJid, id, type, mime, fileName, filePath, file.length(), caption.trim(), quotedId, quotedSender, quotedBody)
+        sendMediaPending(chatJid, id, filePath, mime, caption.trim(), quotedId, quotedSender, quotedBody)
+    }
+
+    fun requestMediaDownload(chatJid: String, message: WuppMessage) {
+        if (state.phase != "connected" || !initialized) { toast("尚未连接 WhatsApp，无法下载媒体"); return }
+        if (message.mediaPath.isNotBlank() && java.io.File(message.mediaPath).isFile) return
+        val repo = WuppDataStore.get(app)
+        repo.markMediaStatus(chatJid, message.id, "DOWNLOADING")
+        scope.launch {
+            try {
+                Whatsbridge.requestMediaDownload(chatJid, message.senderJid, message.id, message.timestamp)
+            } catch (t: Throwable) {
+                val error = t.message ?: t.javaClass.simpleName
+                main.post { repo.markMediaStatus(chatJid, message.id, "FAILED", error) }
+            }
+        }
+    }
+
     /** Explicitly opening a chat marks recent incoming messages read and sends Wupp's manual read receipt when connected. */
     fun markChatRead(chatJid: String) {
         val repo = WuppDataStore.get(app)

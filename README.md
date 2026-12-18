@@ -1,8 +1,16 @@
-# ChatDesk 2.5.0 · 真实协议桥：连接、消息与投票
+# ChatDesk 2.6.0 · 真实协议桥：连接、消息、投票与媒体
 
-[GitHub Releases](https://github.com/ctomall/chatdesk/releases/latest) · [v2.5.0 更新说明](release-notes/v2.5.0.md) · [Wupp 功能与协议桥审计](docs/WUPP_PARITY_AUDIT.md)
+[GitHub Releases](https://github.com/ctomall/chatdesk/releases/latest) · [v2.6.0 更新说明](release-notes/v2.6.0.md) · [Wupp 功能与协议桥审计](docs/WUPP_PARITY_AUDIT.md)
 
-Android 8.0 及以上 · 包名 `com.ctomall.chatdesk` · versionCode `2005000`。v2.4.0 已发布（APK 58,938,795 bytes，SHA-256 `ceda517472eafbc791a6dd2e8180e0d155671b7e675a5716be94e2085b1c49e7`）。**v2.5.0 已发布**，官方 APK 58,955,183 bytes，SHA-256 `6db895f1eafa191d2ea138a6c274894f1a868053da194de6c602e9098e5de566`；v2.4.0 更新器实测发现 v2.5.0。
+Android 8.0 及以上 · 包名 `com.ctomall.chatdesk` · versionCode `2006000`。v2.4.0/v2.5.0 已发布。**v2.6.0 新增真实媒体收发（P4a）**，作为本步独立版本发布；在线更新→重新检查。
+
+## 2.6.0 · 真实媒体收发（P4a）
+
+- 已连接的真实会话新增附件按钮：系统文件选择器选图片/视频/音频/文件，可带说明与引用；`nativeSendMediaMessage` 发送，本机 PENDING→SENT/FAILED 并可重试；发出前复制到应用缓存，图片即时预览。
+- 收到媒体消息提供“下载媒体”按钮，调用 `nativeRequestMediaDownload`；解析 `MEDIA_DOWNLOAD_STATUS`（DOWNLOADING/FAILED/reason）与 `MEDIA_DOWNLOADED`（localPath/fileSize/mimeType/mediaType）；下载成功后图片显示预览，视频/音频/文件显示可点按的系统打开卡片。
+- `FileProvider` 新增缓存/文件目录授权；本机文件仅通过临时 URI 授权给用户选择的查看应用。
+- 测试：媒体字段/下载状态/下载完成/本地出站入队/失败状态与全套回归共 16 项 JVM/Robolectric 通过。真实联网媒体上传/下载仍需在本人手机验证；无头模拟器不能直连 WhatsApp。
+- 后续：语音录制、应用内音视频播放器、相机、贴纸、View Once 完整流程、媒体压缩与自动下载策略。
 
 ## 2.5.0 · 真实投票（P3b）
 

@@ -124,3 +124,12 @@
 - `WuppBridgeManager.sendPoll/votePoll` 调用 `nativeSendPoll`/`nativeVotePoll`；真实会话顶栏有“发起投票”按钮与问题/选项/多选对话框；投票气泡显示选项、票数、占比、参与人数并可点击投票（单选立即提交/再点撤回，多选勾选提交）。
 - 测试新增 poll options/votes/local poll；全套 15 项通过。真实账号发送/投票需用户手机联网验证。
 - **v2.5.0 正式发布**：Actions run `50280824135` 成功；官方 APK 58,955,183 bytes，SHA-256 `6db895f1eafa191d2ea138a6c274894f1a868053da194de6c602e9098e5de566`，签名与旧版一致；v2.4.0 更新器实测发现 v2.5.0。
+
+**P4a 真实媒体收发已实现（v2.6.0，2026-12-18）**
+
+- JNI 新增 `nativeSendMediaMessage`、`nativeRequestMediaDownload`（并保留现有 poll/text 等能力）；Kotlin 封装对应 `sendMediaMessage`/`requestMediaDownload`。
+- `WuppDataStore` 增加 `mediaStatus`/`mediaError`；解析 `MEDIA_DOWNLOAD_STATUS` 与 `MEDIA_DOWNLOADED`；新增本地媒体 outbox（PENDING/SENT/FAILED）与 `mediaPath/fileSize/mimeType/msgType` 更新。`MESSAGE_UPSERT` 的媒体字段（mediaPath/mimeType/fileName/caption/isViewOnce等）已在 P2 读取。
+- 真实会话详情：系统文件选择器（`OpenDocument`）选择任意文件并复制到 `cache/wupp_out`；可带说明和引用发送图片/视频/音频/文件；图片可直接从本机路径解码预览；视频/音频/文件显示文件卡片并通过 FileProvider + `ACTION_VIEW` 交给系统查看器；收到无本机路径的媒体显示下载/下载中/重试。
+- `file_paths.xml` 增加 `wupp_out`、缓存根与 files 根授权；未加入网络上传之外的服务。
+- 测试：新增媒体事件与本地媒体 outbox 测试；全套 16 项通过。真实媒体上传/下载需在本人手机配对后验证。
+- P4b 仍待做：应用内录音/播放、相机/图片编辑、贴纸、View Once 完整流程、媒体压缩与 Wupp 的自动下载策略。

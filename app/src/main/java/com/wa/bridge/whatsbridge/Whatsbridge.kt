@@ -46,6 +46,12 @@ internal object Whatsbridge {
     private external fun nativeSendPoll(chatJid: String, question: String, optionsJson: String, multipleAnswers: Boolean): String?
     private external fun nativeVotePoll(pollId: String, optionsJson: String): String?
     private external fun nativeMarkReadManual(chatJid: String, senderJid: String, msgIdsCsv: String)
+    private external fun nativeSendMediaMessage(
+        chatJid: String, filePath: String, mimeType: String, caption: String, qualityMode: String,
+        isVoiceNote: Boolean, durationSec: Int, waveformCsv: String, quotedId: String, quotedSender: String,
+        quotedBody: String, messageId: String, forwardingScore: Int, reuseMediaFromId: String
+    ): String?
+    private external fun nativeRequestMediaDownload(chatJid: String, senderJid: String, msgId: String, tsMs: Long)
 
     fun initialize(filesDir: String, callback: NativeBridgeCallback) {
         check(isNativeLoaded) { nativeLoadError?.message ?: "原生协议桥未加载" }
@@ -118,6 +124,24 @@ internal object Whatsbridge {
 
     fun markReadManual(chatJid: String, senderJid: String, msgIdsCsv: String) {
         if (isNativeLoaded) nativeMarkReadManual(chatJid, senderJid, msgIdsCsv)
+    }
+
+    fun sendMediaMessage(
+        chatJid: String, filePath: String, mimeType: String, caption: String, qualityMode: String,
+        isVoiceNote: Boolean, durationSec: Long, waveformCsv: String, quotedId: String = "",
+        quotedSender: String = "", quotedBody: String = "", messageId: String = "",
+        forwardingScore: Int = NOT_FORWARDED, reuseMediaFromId: String = ""
+    ): String {
+        if (!isNativeLoaded) return ""
+        return nativeSendMediaMessage(
+            chatJid, filePath, mimeType, caption, qualityMode, isVoiceNote,
+            durationSec.coerceIn(0L, Int.MAX_VALUE.toLong()).toInt(), waveformCsv,
+            quotedId, quotedSender, quotedBody, messageId, forwardingScore, reuseMediaFromId
+        ).orEmpty()
+    }
+
+    fun requestMediaDownload(chatJid: String, senderJid: String, msgId: String, tsMs: Long) {
+        if (isNativeLoaded) nativeRequestMediaDownload(chatJid, senderJid, msgId, tsMs)
     }
 
     /**
