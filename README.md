@@ -1,8 +1,14 @@
-# ChatDesk 3.1.0 · 真实协议桥：消息、媒体、联系人、群组、频道、状态、会话管理与隐私
+# ChatDesk 3.2.0 · 真实协议桥：消息、媒体、联系人、群组、频道、状态、会话管理、隐私与输入辅助
 
-[GitHub Releases](https://github.com/ctomall/chatdesk/releases/latest) · [v3.1.0 更新说明](release-notes/v3.1.0.md) · [Wupp 功能与协议桥审计](docs/WUPP_PARITY_AUDIT.md)
+[GitHub Releases](https://github.com/ctomall/chatdesk/releases/latest) · [v3.2.0 更新说明](release-notes/v3.2.0.md) · [Wupp 功能与协议桥审计](docs/WUPP_PARITY_AUDIT.md)
 
-Android 8.0 及以上 · 包名 `com.ctomall.chatdesk` · versionCode `3001000`。**v3.1.0 已发布**（隐私与在线设置 P6b）：官方 APK 59,053,579 bytes，SHA-256 `3baefc2c42479f0dc43837557530df2ba8530cb297d63106b2952e039acd97d9`；v3.0.0 更新器实测发现 v3.1.0。
+Android 8.0 及以上 · 包名 `com.ctomall.chatdesk` · versionCode `3002000`。v3.1.0 已发布（APK 59,053,579 bytes，SHA-256 `3baefc2c42479f0dc43837557530df2ba8530cb297d63106b2952e039acd97d9`，v3.0.0 更新器实测发现 v3.1.0）。**v3.2.0 新增真实会话内搜索、草稿与常用语（P6c-a）**，作为本步独立版本发布。
+
+## 3.2.0 · 会话内搜索、草稿与常用语（P6c-a）
+
+- 真实会话顶栏新增搜索：`WuppLocalTools.searchMessages` 按正文/说明/文件名/发送者/MIME/消息类型过滤，大小写不敏感，空结果提示；不额外请求网络。
+- 每会话草稿自动保存至本机 `wupp_drafts`（`draft:<jid>`），离开返回可恢复，发送后清空；输入框旁常用语面板支持插入、添加、删除、恢复默认（`wupp_quick_replies`）。
+- 定时消息、全局搜索、备份/导入、多账号与输入状态发送仍待 P6c-b。全套 22 项 JVM/Robolectric 测试通过。
 
 ## 3.1.0 · 隐私与在线设置（P6b）
 

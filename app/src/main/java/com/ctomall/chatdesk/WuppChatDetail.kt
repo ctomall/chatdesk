@@ -11,6 +11,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -115,7 +116,15 @@ fun WuppChatDetailScreen(store: ChatDeskStore, chatJid: String) {
     val messages = data.messages[chatJid].orEmpty().sortedBy { it.timestamp }
     val name = chat?.let { wuppDisplayName(it, data) } ?: data.names[chatJid].orEmpty().ifBlank { wuppShortJid(chatJid) }
     val clipboard = LocalClipboardManager.current
-    var draft by rememberSaveable(chatJid) { mutableStateOf("") }
+    var draft by rememberSaveable(chatJid) { mutableStateOf(WuppLocalTools.getDraft(context, chatJid)) }
+    var searchOpen by rememberSaveable(chatJid) { mutableStateOf(false) }
+    var searchQuery by rememberSaveable(chatJid) { mutableStateOf("") }
+    var showQuickReplies by remember { mutableStateOf(false) }
+    var quickReplies by remember { mutableStateOf(WuppLocalTools.getQuickReplies(context)) }
+    var newQuickReply by remember { mutableStateOf("") }
+    val visibleMessages = remember(messages, searchQuery, data.names, data.contacts, data.ownProfile) {
+        WuppLocalTools.searchMessages(messages, data, searchQuery)
+    }
     var replyToId by rememberSaveable(chatJid) { mutableStateOf("") }
     var selectedId by remember { mutableStateOf<String?>(null) }
     var reactionTargetId by remember { mutableStateOf<String?>(null) }
@@ -158,6 +167,7 @@ fun WuppChatDetailScreen(store: ChatDeskStore, chatJid: String) {
                 } else {
                     manager.sendMedia(chatJid, picked.file.absolutePath, picked.name, picked.mime, caption, qid, qsender, qbody)
                     draft = ""
+                    WuppLocalTools.setDraft(context, chatJid, "")
                     replyToId = ""
                 }
             }
@@ -176,6 +186,7 @@ fun WuppChatDetailScreen(store: ChatDeskStore, chatJid: String) {
             quotedBody = if (q == null) "" else wuppMessageDisplay(q, data).lineSequence().firstOrNull().orEmpty()
         )
         draft = ""
+        WuppLocalTools.setDraft(context, chatJid, "")
         replyToId = ""
     }
 
@@ -184,6 +195,15 @@ fun WuppChatDetailScreen(store: ChatDeskStore, chatJid: String) {
             if (chat?.isGroup == true) DsChip("群组")
             if (connected) DsChip("已连接", background = c.accentSoft, foreground = c.accentInk)
             if (connected) DsIconButton("list", "发起投票", { showPoll = true })
+            DsIconButton("search", "搜索会话消息", { searchOpen = !searchOpen; if (!searchOpen) searchQuery = "" })
+        }
+        if (searchOpen) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.weight(1f)) {
+                    DsSearchField(searchQuery, { searchQuery = it }, placeholder = "搜索消息、文件名或发送者")
+                }
+                DsIconButton("close", "关闭搜索", { searchOpen = false; searchQuery = "" })
+            }
         }
         if (connected) {
             val pinned = (chat?.pinned ?: 0) > 0
@@ -195,10 +215,11 @@ fun WuppChatDetailScreen(store: ChatDeskStore, chatJid: String) {
                 DsButton(if (archived) "取消归档" else "归档", { manager.setArchived(chatJid, !archived) }, kind = ButtonKind.Soft, icon = "archive", small = true)
             }
         }
-        if (messages.isEmpty()) {
+        if (messages.isEmpty() || visibleMessages.isEmpty()) {
             Column(Modifier.weight(1f).fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
                 Spacer(Modifier.height(36.dp))
-                DsEmptyState("chat", "这个会话还没有消息", "连接 WhatsApp 后输入文字发送第一条消息。")
+                if (messages.isEmpty()) DsEmptyState("chat", "这个会话还没有消息", "连接 WhatsApp 后输入文字发送第一条消息。")
+                else DsEmptyState("search", "没有匹配的消息", "换个关键词试试，或关闭搜索查看全部消息。")
             }
         } else {
             LazyColumn(
@@ -206,7 +227,7 @@ fun WuppChatDetailScreen(store: ChatDeskStore, chatJid: String) {
                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(7.dp)
             ) {
-                items(messages, key = { it.id }) { m ->
+                items(visibleMessages, key = { it.id }) { m ->
                     val mine = m.fromMe
                     val bubbleColor = if (mine) c.accentSoft else c.surface
                     val borderColor = if (mine) c.accent.copy(alpha = .22f) else c.line
@@ -374,8 +395,13 @@ fun WuppChatDetailScreen(store: ChatDeskStore, chatJid: String) {
                     { runCatching { mediaPicker.launch(arrayOf("*/*")) }.onFailure { store.showToast("无法打开文件选择器") } },
                     size = 44.dp, iconSize = 23.dp, tint = c.text2
                 )
+                DsIconButton(
+                    "bolt", "常用语",
+                    { showQuickReplies = true; quickReplies = WuppLocalTools.getQuickReplies(context) },
+                    size = 44.dp, iconSize = 23.dp, tint = c.text2
+                )
                 OutlinedTextField(
-                    value = draft, onValueChange = { draft = it }, modifier = Modifier.weight(1f),
+                    value = draft, onValueChange = { draft = it; WuppLocalTools.setDraft(context, chatJid, it) }, modifier = Modifier.weight(1f),
                     placeholder = { Text("输入消息…") }, maxLines = 4, shape = RoundedCornerShape(22.dp),
                     textStyle = TextStyle(color = c.text, fontSize = 15.sp, lineHeight = 21.sp),
                     keyboardOptions = KeyboardOptions(imeAction = if (draft.contains('\n')) ImeAction.Default else ImeAction.Send),
@@ -456,6 +482,56 @@ fun WuppChatDetailScreen(store: ChatDeskStore, chatJid: String) {
                 }, enabled = pollQuestion.trim().isNotEmpty() && parsedOptions.size in 2..12) { Text("发送投票") }
             },
             dismissButton = { TextButton({ showPoll = false }) { Text("取消") } }
+        )
+    }
+    if (showQuickReplies) {
+        AlertDialog(
+            onDismissRequest = { showQuickReplies = false },
+            title = { Text("常用语") },
+            text = {
+                Column {
+                    Text("点按一条插入当前草稿；可自定义、删除或恢复默认。", color = c.text2, fontSize = 12.sp)
+                    Spacer(Modifier.height(8.dp))
+                    Column(Modifier.fillMaxWidth().heightIn(max = 250.dp).verticalScroll(rememberScrollState())) {
+                        quickReplies.forEachIndexed { index, reply ->
+                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                Text(
+                                    reply, color = c.text, fontSize = 14.sp, lineHeight = 20.sp,
+                                    modifier = Modifier.weight(1f).pressClickable(scaleDown = 0.99f, onClick = {
+                                        draft = reply
+                                        WuppLocalTools.setDraft(context, chatJid, reply)
+                                        showQuickReplies = false
+                                    }).padding(vertical = 9.dp)
+                                )
+                                DsIconButton("delete", "删除常用语", {
+                                    val next = quickReplies.filterIndexed { i, _ -> i != index }
+                                    WuppLocalTools.saveQuickReplies(context, next)
+                                    quickReplies = next
+                                }, size = 34.dp, iconSize = 17.dp, tint = c.text3)
+                            }
+                        }
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    OutlinedTextField(newQuickReply, { newQuickReply = it }, Modifier.fillMaxWidth(), placeholder = { Text("添加新的常用语") }, maxLines = 2)
+                    Spacer(Modifier.height(6.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        DsButton("添加", {
+                            val text = newQuickReply.trim()
+                            if (text.isNotEmpty()) {
+                                val next = (quickReplies + text).distinct()
+                                WuppLocalTools.saveQuickReplies(context, next)
+                                quickReplies = next
+                                newQuickReply = ""
+                            }
+                        }, kind = ButtonKind.Primary, icon = "plus", small = true, enabled = newQuickReply.isNotBlank())
+                        DsButton("恢复默认", {
+                            WuppLocalTools.resetQuickReplies(context)
+                            quickReplies = WuppLocalTools.getQuickReplies(context)
+                        }, kind = ButtonKind.Soft, small = true)
+                    }
+                }
+            },
+            confirmButton = { TextButton({ showQuickReplies = false }) { Text("关闭") } }
         )
     }
 }

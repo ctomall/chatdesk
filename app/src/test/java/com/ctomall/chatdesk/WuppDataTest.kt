@@ -330,4 +330,29 @@ class WuppDataTest {
         manager.updateGhostPresence(oldGhost)
         manager.updateSendReadReceipts(oldRead)
     }
+
+    @Test fun draftsQuickRepliesAndMessageSearchWorkLocally() {
+        val context: Context = ApplicationProvider.getApplicationContext()
+        val jid = "123@s.whatsapp.net"
+        WuppLocalTools.setDraft(context, jid, "第一行\n第二行")
+        assertEquals("第一行\n第二行", WuppLocalTools.getDraft(context, jid))
+        WuppLocalTools.setDraft(context, jid, "")
+        assertEquals("", WuppLocalTools.getDraft(context, jid))
+        WuppLocalTools.resetQuickReplies(context)
+        val defaults = WuppLocalTools.getQuickReplies(context)
+        assertTrue(defaults.isNotEmpty())
+        WuppLocalTools.saveQuickReplies(context, listOf("新常用语", "第二条"))
+        assertEquals(listOf("新常用语", "第二条"), WuppLocalTools.getQuickReplies(context))
+        WuppLocalTools.resetQuickReplies(context)
+        assertEquals(defaults, WuppLocalTools.getQuickReplies(context))
+        var d = data("MESSAGE_UPSERT" to """{"id":"s1","chatJid":"123@s.whatsapp.net","senderJid":"123@s.whatsapp.net","senderName":"Alice","isFromMe":false,"timestamp":1700000000000,"body":"今天天气真好","msgType":"TEXT"}""",
+            "MESSAGE_UPSERT" to """{"id":"s2","chatJid":"123@s.whatsapp.net","senderJid":"123@s.whatsapp.net","senderName":"Alice","isFromMe":false,"timestamp":1700000001000,"body":"","caption":"会议纪要","msgType":"DOCUMENT","fileName":"report.pdf","mimeType":"application/pdf"}""")
+        val list = d.messages["123@s.whatsapp.net"].orEmpty()
+        assertEquals(2, list.size)
+        assertEquals(listOf("s1"), WuppLocalTools.searchMessages(list, d, "天气").map { it.id })
+        assertEquals(listOf("s2"), WuppLocalTools.searchMessages(list, d, "PDF").map { it.id })
+        assertEquals(listOf("s1", "s2"), WuppLocalTools.searchMessages(list, d, "ALICE").map { it.id })
+        assertEquals(2, WuppLocalTools.searchMessages(list, d, "").size)
+        assertEquals(0, WuppLocalTools.searchMessages(list, d, "不存在").size)
+    }
 }
