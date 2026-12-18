@@ -4,7 +4,7 @@
 
 [GitHub Releases](https://github.com/ctomall/chatdesk/releases/latest) · [v4.22.0 更新说明](release-notes/v4.22.0.md) · [自有桥改造说明](docs/OWN_BRIDGE_PIVOT.md)
 
-Android 8.0 及以上 · 包名 `com.ctomall.chatdesk` · versionCode `4022000`。v4.21.0 已发布（位置/联系人卡片，官方 APK 55,203,862 bytes，SHA-256 `66433f8ec4fede34d89e0af1f93b213122a1d19d619d51a794f79c919324a32e`，Actions run `50336398286` attempt 2）。**v4.22.0 新增失败消息手动重发（不改原型视觉）：** 缓存 `markRetrying` 仅把自发 FAILED 消息重置为 SENDING（清 failure，保留 ID/正文/媒体路径/时长/说明）；Manager `retryMessage` 按 TEXT/IMAGE/DOCUMENT/VIDEO/AUDIO 复用原生发送 JNI；操作面板为失败气泡增加“重发”按钮；成功替换为服务器 ID、失败回 FAILED 并 Toast。Rust 库未改（22 JNI）。纯自有库，无 Wupp 条目。
+Android 8.0 及以上 · 包名 `com.ctomall.chatdesk` · versionCode `4022000`。**v4.22.0 已发布（失败消息手动重发，不改原型视觉）：** 官方 APK 55,203,862 bytes，SHA-256 `5656eb302146578773a9cebb1226563fc7b919499f394851a1dbff9a324a0ac3`；Actions run `50340065026` 成功；v4.21.0 免 API 更新器实测发现 v4.22.0。缓存 `markRetrying` 仅把自发 FAILED 消息重置为 SENDING（清 failure，保留 ID/正文/媒体路径/时长/说明）；Manager `retryMessage` 按 TEXT/IMAGE/DOCUMENT/VIDEO/AUDIO 复用原生发送 JNI；操作面板为失败气泡增加“重发”按钮；成功替换为服务器 ID、失败回 FAILED 并 Toast。Rust 库未改（22 JNI）。纯自有库，无 Wupp 条目。
 
 ## 4.22.0 · 失败消息手动重发（不改原型视觉）
 
