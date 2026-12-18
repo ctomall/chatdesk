@@ -4,6 +4,7 @@ import android.graphics.Bitmap
 import android.graphics.Color as AndroidColor
 import android.graphics.BitmapFactory
 import android.net.Uri
+import android.provider.OpenableColumns
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
@@ -75,6 +76,32 @@ private fun prepareOutboundImage(context: android.content.Context, uri: Uri): Fi
     val file = File(dir, "img_${System.currentTimeMillis()}.$ext")
     context.contentResolver.openInputStream(uri)?.use { input -> file.outputStream().use { output -> input.copyTo(output) } } ?: return null
     return if (file.length() > 0L) file else null
+}
+
+private data class OutboundDocument(val file: File, val name: String, val mime: String)
+
+private fun prepareOutboundDocument(context: android.content.Context, uri: Uri): OutboundDocument? {
+    val resolver = context.contentResolver
+    var name = "file_${System.currentTimeMillis()}"
+    resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
+        if (cursor.moveToFirst()) {
+            val idx = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+            if (idx >= 0) cursor.getString(idx)?.takeIf { it.isNotBlank() }?.let { name = it.substringAfterLast('/').substringAfterLast('\\') }
+        }
+    }
+    val mime = resolver.getType(uri)?.takeIf { it.isNotBlank() } ?: "application/octet-stream"
+    val dir = File(context.cacheDir, "chatdesk_out").apply { mkdirs() }
+    val safe = name.replace(Regex("[^A-Za-z0-9._\\-\\u4e00-\\u9fff]"), "_").take(100).ifBlank { "file" }
+    val file = File(dir, "doc_${System.currentTimeMillis()}_$safe")
+    resolver.openInputStream(uri)?.use { input -> file.outputStream().use { output -> input.copyTo(output) } } ?: return null
+    if (file.length() <= 0L) return null
+    return OutboundDocument(file, name, mime)
+}
+
+private fun formatBridgeBytes(bytes: Long): String = when {
+    bytes >= 1024L * 1024L -> String.format(Locale.ROOT, "%.1f MB", bytes / (1024.0 * 1024.0))
+    bytes >= 1024L -> String.format(Locale.ROOT, "%.1f KB", bytes / 1024.0)
+    else -> "$bytes B"
 }
 
 @Composable
@@ -268,6 +295,20 @@ fun ChatDeskBridgeChatDetailScreen(store: ChatDeskStore, chatJid: String) {
             }
         }
     }
+    val documentPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            val caption = draft.trim()
+            scope.launch {
+                val picked = withContext(Dispatchers.IO) { runCatching { prepareOutboundDocument(context, uri) }.getOrNull() }
+                if (picked == null) {
+                    store.showToast("无法读取所选文件")
+                } else {
+                    manager.sendDocument(chatJid, picked.file.absolutePath, picked.name, picked.mime, caption)
+                    draft = ""
+                }
+            }
+        }
+    }
     fun submit() {
         val text = draft.trim()
         if (text.isEmpty()) return
@@ -305,6 +346,21 @@ fun ChatDeskBridgeChatDetailScreen(store: ChatDeskStore, chatJid: String) {
                                     if (line.text.isNotBlank() && line.text != "[图片]") { Spacer(Modifier.height(4.dp)); Text(line.text, color = c.text, fontSize = 15.sp, lineHeight = 21.sp) }
                                 } else Text(line.text.ifBlank { "[图片]" }, color = c.text, fontSize = 15.sp, lineHeight = 21.sp)
                             }
+                            else if (line.msgType.uppercase() == "DOCUMENT") {
+                                Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(11.dp)).background(c.surface2).padding(8.dp)) {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Box(Modifier.size(34.dp).clip(RoundedCornerShape(10.dp)).background(c.accentSoft), contentAlignment = Alignment.Center) { AppIcon("doc", size = 19.dp, tint = c.accentInk) }
+                                        Spacer(Modifier.width(8.dp))
+                                        Column(Modifier.weight(1f)) {
+                                            Text(line.fileName.ifBlank { "文件" }, color = c.text, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                            Text("${formatBridgeBytes(line.fileSize)} · ${line.mimeType.ifBlank { "application/octet-stream" }}", color = c.text2, fontSize = 10.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        }
+                                    }
+                                    if (line.text.isNotBlank() && !line.text.startsWith("[文件]")) {
+                                        Spacer(Modifier.height(4.dp)); Text(line.text, color = c.text, fontSize = 15.sp, lineHeight = 21.sp)
+                                    }
+                                }
+                            }
                             else Text(line.text, color = c.text, fontSize = 15.sp, lineHeight = 21.sp)
                             if (line.msgType.uppercase() == "IMAGE" && line.mediaPath.isBlank() && !line.deleted) {
                                 Text("点按可下载图片", color = c.text3, fontSize = 10.sp, modifier = Modifier.padding(top = 2.dp))
@@ -325,6 +381,11 @@ fun ChatDeskBridgeChatDetailScreen(store: ChatDeskStore, chatJid: String) {
                 DsIconButton(
                     "image", "发送图片",
                     { runCatching { imagePicker.launch(arrayOf("image/*")) }.onFailure { store.showToast("无法打开图片选择器") } },
+                    size = 44.dp, iconSize = 23.dp, tint = c.text2
+                )
+                DsIconButton(
+                    "paperclip", "发送文件",
+                    { runCatching { documentPicker.launch(arrayOf("*/*")) }.onFailure { store.showToast("无法打开文件选择器") } },
                     size = 44.dp, iconSize = 23.dp, tint = c.text2
                 )
                 OutlinedTextField(
@@ -369,7 +430,7 @@ fun ChatDeskBridgeChatDetailScreen(store: ChatDeskStore, chatJid: String) {
                         if (target.fromMe) {
                             Spacer(Modifier.height(9.dp))
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                DsButton("编辑", { editText = target.text; editTargetId = target.id; actionTargetId = null }, kind = ButtonKind.Soft, icon = "pencil", small = true, enabled = target.id.isNotBlank() && !target.id.startsWith("local-"))
+                                DsButton("编辑", { editText = target.text; editTargetId = target.id; actionTargetId = null }, kind = ButtonKind.Soft, icon = "pencil", small = true, enabled = target.msgType.equals("TEXT", ignoreCase = true) && target.id.isNotBlank() && !target.id.startsWith("local-"))
                                 DsButton("撤回", { revokeTargetId = target.id; actionTargetId = null }, kind = ButtonKind.Soft, icon = "delete", small = true, enabled = target.id.isNotBlank() && !target.id.startsWith("local-"))
                             }
                         } else {

@@ -137,3 +137,10 @@
 - 前端：契约新增 `MediaDownloaded` 与解析；缓存 `applyMediaDownloaded` 为图片行附加 `mediaPath`；Manager `downloadImage` 生成 `chatdesk_media/img_<hash>_<ts>.jpg` 调用原生、成功后保存缓存、失败删临时文件并 Toast；气泡在未下载图片上提示“点按可下载图片”，操作对话框增加“下载图片”；下载成功后已有 `BitmapFactory` 本地预览直接显示。
 - 测试：新增 `media.downloaded` 解析与下载路径附加/未知消息忽略测试，全套 19 项通过。只支持入站本会话图片；历史图片（未缓存原消息）及其他媒体待后续。
 - **v4.9.0 正式发布**：Actions run `50315196789` 成功；官方 APK 54,915,262 bytes，SHA-256 `1773dc1580dbc33ea9b95c949ad7988e68216773080b2c59cf68b7e5414a77bc`（本地构建 `724f1c02…`）；v2/v3 签名、zipalign 通过；官方 APK lib 仅含新版自有 `libchatdesk_bridge.so`（arm64 20,022,560 / x86_64 23,413,552），`wupp|whatsbridge` 命名条目 0；v4.8.0 免 API 更新器实测发现 v4.9.0。
+
+## Round 24：自有桥真实文件发送（v4.10.0）
+
+- Rust 新增 `nativeSendDocument(chatJid,filePath,fileName,mimeType,caption)`：`std::fs::read` → `client.upload(data, MediaType::Document, UploadOptions::default())` → `DocumentOptions{mimetype,file_name,caption}` + `whatsapp_rust::media::document_message` → `client.send_message`；成功 `message.sent`（kind=DOCUMENT）返回 ID，失败 `bridge.error`。
+- 新库：x86_64 23,419,952 bytes SHA-256 `754c2db6d237051b846dcabb5498c3285268baabb5357fff5025a6801f073034`；arm64-v8a 20,037,536 bytes SHA-256 `79a5a7f200b7482be0160abee70dafbd1af16d5810089173ac8d1a6571a9979c`；新增 `nativeSendDocument`（共 16 个自有 JNI 导出）。
+- 前端 `ChatDeskNativeBridge.sendDocument`；`ChatDeskLine` 新增 fileName/mimeType/fileSize；`appendPendingDocument` + Manager `sendDocument`；`ChatDeskBridgeScreens` 回形针选择任意文件（OpenableColumns 读显示文件名、MIME、大小）、`cache/chatdesk_out/doc_*` 复制、caption、文件卡片（doc 图标/文件名/大小/MIME/说明）、PENDING→SENT/FAILED；编辑按钮仅对 TEXT 启用。
+- 测试：新增文件元数据/成功/失败缓存测试，全套 20 项通过。本轮仅发送文件，不含入站文件下载，视频/语音发送待后续。

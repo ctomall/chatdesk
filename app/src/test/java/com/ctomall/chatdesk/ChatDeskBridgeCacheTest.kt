@@ -183,4 +183,32 @@ class ChatDeskBridgeCacheTest {
         val unchanged = ChatDeskBridgeCacheOps.applyMediaDownloaded(cache, "123@s.whatsapp.net", "unknown", "/tmp/x.jpg")
         assertEquals(cache, unchanged)
     }
+
+    @Test fun pendingDocumentStoresFileMetadataAndStatus() {
+        var cache = ChatDeskBridgeCacheOps.appendPendingDocument(
+            ChatDeskBridgeCache(), "123@s.whatsapp.net", "local-doc-1", "/cache/out/report.pdf", "report.pdf",
+            "application/pdf", 20480L, "周报", 9000L
+        )
+        val pending = cache.messages["123@s.whatsapp.net"]!!.single()
+        assertEquals("DOCUMENT", pending.msgType)
+        assertEquals("report.pdf", pending.fileName)
+        assertEquals("application/pdf", pending.mimeType)
+        assertEquals(20480L, pending.fileSize)
+        assertEquals("/cache/out/report.pdf", pending.mediaPath)
+        assertEquals("周报", pending.text)
+        assertEquals("SENDING", pending.status)
+        cache = ChatDeskBridgeCacheOps.mark(cache, "123@s.whatsapp.net", "local-doc-1", "SENT", serverId = "doc-srv-1")
+        val sent = cache.messages["123@s.whatsapp.net"]!!.single()
+        assertEquals("doc-srv-1", sent.id)
+        assertEquals("SENT", sent.status)
+        assertEquals("report.pdf", sent.fileName)
+        assertEquals(20480L, sent.fileSize)
+        cache = ChatDeskBridgeCacheOps.appendPendingDocument(cache, "123@s.whatsapp.net", "local-doc-2", "/cache/out/a.bin", "a.bin", "application/octet-stream", 10L, "", 10000L)
+        cache = ChatDeskBridgeCacheOps.mark(cache, "123@s.whatsapp.net", "local-doc-2", "FAILED", failure = "upload failed")
+        val failed = cache.messages["123@s.whatsapp.net"]!!.first { it.id == "local-doc-2" }
+        assertEquals("[文件] a.bin", failed.text)
+        assertEquals("FAILED", failed.status)
+        assertEquals("upload failed", failed.failure)
+        assertEquals("a.bin", failed.fileName)
+    }
 }

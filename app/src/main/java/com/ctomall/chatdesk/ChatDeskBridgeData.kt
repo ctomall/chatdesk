@@ -29,7 +29,10 @@ data class ChatDeskLine(
     val edited: Boolean = false,
     val deleted: Boolean = false,
     val msgType: String = "TEXT",
-    val mediaPath: String = ""
+    val mediaPath: String = "",
+    val fileName: String = "",
+    val mimeType: String = "",
+    val fileSize: Long = 0L
 )
 
 @Serializable
@@ -86,6 +89,26 @@ object ChatDeskBridgeCacheOps {
         val line = ChatDeskLine(
             id = localId, chatJid = chatJid, senderName = "我", fromMe = true, timestamp = timestamp, text = preview,
             status = "SENDING", msgType = "IMAGE", mediaPath = filePath
+        )
+        val lines = (cache.messages[chatJid].orEmpty() + line).sortedBy { it.timestamp }
+        val old = cache.threads.firstOrNull { it.jid == chatJid }
+        val thread = ChatDeskThread(
+            jid = chatJid, name = old?.name.orEmpty().ifBlank { shortBridgeJid(chatJid) }, lastText = preview, lastTimestamp = timestamp,
+            archived = old?.archived ?: false, pinned = old?.pinned ?: 0, unread = old?.unread ?: 0
+        )
+        val threads = (cache.threads.filterNot { it.jid == chatJid } + thread).sortedByDescending { it.lastTimestamp }
+        return cache.copy(threads = threads, messages = cache.messages + (chatJid to lines.takeLast(800)))
+    }
+
+    fun appendPendingDocument(
+        cache: ChatDeskBridgeCache, chatJid: String, localId: String, filePath: String, fileName: String,
+        mimeType: String, fileSize: Long, caption: String, timestamp: Long
+    ): ChatDeskBridgeCache {
+        val preview = caption.trim().ifBlank { "[文件] $fileName" }
+        val line = ChatDeskLine(
+            id = localId, chatJid = chatJid, senderName = "我", fromMe = true, timestamp = timestamp, text = preview,
+            status = "SENDING", msgType = "DOCUMENT", mediaPath = filePath, fileName = fileName,
+            mimeType = mimeType, fileSize = fileSize
         )
         val lines = (cache.messages[chatJid].orEmpty() + line).sortedBy { it.timestamp }
         val old = cache.threads.firstOrNull { it.jid == chatJid }

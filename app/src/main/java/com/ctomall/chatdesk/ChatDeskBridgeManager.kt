@@ -202,6 +202,26 @@ class ChatDeskBridgeManager private constructor(context: Context) {
         }
     }
 
+    fun sendDocument(chatJid: String, filePath: String, fileName: String, mimeType: String, caption: String) {
+        if (state.phase != "connected" || !initialized) { toast("尚未连接 WhatsApp，文件未发送"); return }
+        val file = File(filePath)
+        if (!file.isFile || file.length() <= 0L) { toast("无法读取要发送的文件"); return }
+        val now = System.currentTimeMillis()
+        val localId = "local-doc-$now"
+        val mime = mimeType.ifBlank { "application/octet-stream" }
+        val name = fileName.ifBlank { file.name }
+        cache = ChatDeskBridgeCacheOps.appendPendingDocument(cache, chatJid, localId, filePath, name, mime, file.length(), caption, now)
+        save()
+        scope.launch {
+            val serverId = ChatDeskNativeBridge.sendDocument(chatJid, filePath, name, mime, caption.trim())
+            main.post {
+                cache = if (serverId.isNullOrBlank()) ChatDeskBridgeCacheOps.mark(cache, chatJid, localId, "FAILED", failure = "文件上传或发送失败")
+                else ChatDeskBridgeCacheOps.mark(cache, chatJid, localId, "SENT", serverId = serverId)
+                save()
+            }
+        }
+    }
+
     fun sendReaction(chatJid: String, line: ChatDeskLine, emoji: String) {
         if (state.phase != "connected" || !initialized) { toast("尚未连接 WhatsApp，无法发送表情"); return }
         if (line.id.startsWith("local-")) { toast("消息尚未发送完成，稍后再试"); return }

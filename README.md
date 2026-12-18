@@ -1,10 +1,16 @@
-# ChatDesk 4.9.0 · 自有 Rust 协议桥：入站图片下载与预览
+# ChatDesk 4.10.0 · 自有 Rust 协议桥：图片收发 + 通用文件发送
 
 > v4.0.0 是方向纠正后的第一个 ChatDesk 自有协议桥版本：使用 ChatDesk 自己的 Rust crate（基于 MIT `whatsapp-rust`）、自有 JNI 与自有事件信封，移除 Wupp 预编译库、JNI 包、Wupp 前端文件与资产。当前自有桥范围：连接、二维码/配对码与文本收发；更多能力在后续版本逐项迁移。详见 [自有 Rust 桥改造说明](docs/OWN_BRIDGE_PIVOT.md)。
 
-[GitHub Releases](https://github.com/ctomall/chatdesk/releases/latest) · [v4.9.0 更新说明](release-notes/v4.9.0.md) · [自有桥改造说明](docs/OWN_BRIDGE_PIVOT.md)
+[GitHub Releases](https://github.com/ctomall/chatdesk/releases/latest) · [v4.10.0 更新说明](release-notes/v4.10.0.md) · [自有桥改造说明](docs/OWN_BRIDGE_PIVOT.md)
 
-Android 8.0 及以上 · 包名 `com.ctomall.chatdesk` · versionCode `4009000`。**v4.9.0 已发布（入站图片下载与预览）：** 官方 APK 54,915,262 bytes，SHA-256 `1773dc1580dbc33ea9b95c949ad7988e68216773080b2c59cf68b7e5414a77bc`；Actions run `50315196789` 成功；v4.8.0 免 API 更新器实测发现 v4.9.0。Rust 暂存图片原始消息并通过 `DownloadParams::encrypted` + `client.download` 保存到应用目录，发出 `media.downloaded`；前端图片气泡“点按可下载图片”→“下载图片”按钮→成功后本地解码预览。纯自有库，无 Wupp 条目。
+Android 8.0 及以上 · 包名 `com.ctomall.chatdesk` · versionCode `4010000`。v4.9.0 已发布（入站图片下载与预览，官方 APK 54,915,262 bytes，SHA-256 `1773dc1580dbc33ea9b95c949ad7988e68216773080b2c59cf68b7e5414a77bc`，Actions run `50315196789`）。**v4.10.0 新增真实文件发送：** Rust `client.upload(MediaType::Document)` + `media::document_message` 发送；前端回形针选择任意文件、本地文件名/大小/MIME 卡片、caption、PENDING→SENT/FAILED 状态。纯自有库，无 Wupp 条目。
+
+## 4.10.0 · 自有桥真实文件发送
+
+- Rust 新增 JNI `nativeSendDocument(chatJid,filePath,fileName,mimeType,caption)`：读本地文件 → `client.upload(data, MediaType::Document, UploadOptions::default())` → `DocumentOptions{mimetype,file_name,caption}` + `media::document_message` → `client.send_message`；成功发 `message.sent`（kind=DOCUMENT）返回 ID，失败发 `bridge.error`。
+- 前端：回形针按钮（OpenDocument `*/*`），复制到 `cache/chatdesk_out/doc_*`，读取显示文件名/MIME/大小；`appendPendingDocument` 与 `ChatDeskLine.fileName/mimeType/fileSize`；文件卡片渲染与 PENDING→SENT/FAILED；非 TEXT 消息禁用编辑。
+- 全套 20 项 JVM/Robolectric 测试通过（新增文件待发元数据/成功/失败状态测试）。真实上传发送需本人手机验证；入站文件暂为占位。
 
 ## 4.9.0 · 入站图片下载与气泡预览
 

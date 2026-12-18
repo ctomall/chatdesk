@@ -686,6 +686,59 @@ pub extern "system" fn Java_com_ctomall_chatdesk_bridge_ChatDeskNativeBridge_nat
     }
 }
 
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_ctomall_chatdesk_bridge_ChatDeskNativeBridge_nativeSendDocument(
+    mut env: JNIEnv,
+    _this: JObject,
+    chat_jid: JString,
+    file_path: JString,
+    file_name: JString,
+    mime_type: JString,
+    caption: JString,
+) -> jstring {
+    let chat = jstring_to_rust(&mut env, &chat_jid).unwrap_or_default();
+    let path = jstring_to_rust(&mut env, &file_path).unwrap_or_default();
+    let file_name = jstring_to_rust(&mut env, &file_name).unwrap_or_default();
+    let mime = jstring_to_rust(&mut env, &mime_type).unwrap_or_default();
+    let caption = jstring_to_rust(&mut env, &caption).unwrap_or_default();
+    let client = match BOT.lock().ok().and_then(|g| g.as_ref().map(|h| h.client())) {
+        Some(c) => c,
+        None => { emit("bridge.error", json!({"message": "bridge not connected"})); return std::ptr::null_mut(); }
+    };
+    let jid: Jid = match chat.parse() {
+        Ok(j) => j,
+        Err(e) => { emit("bridge.error", json!({"message": format!("invalid chat JID: {e}")})); return std::ptr::null_mut(); }
+    };
+    let data = match std::fs::read(&path) {
+        Ok(bytes) if !bytes.is_empty() => bytes,
+        Ok(_) => { emit("bridge.error", json!({"message": "document file is empty"})); return std::ptr::null_mut(); }
+        Err(e) => { emit("bridge.error", json!({"message": format!("read document failed: {e}")})); return std::ptr::null_mut(); }
+    };
+    let result = runtime().block_on(async {
+        let upload = match client.upload(data, whatsapp_rust::wacore::download::MediaType::Document, whatsapp_rust::UploadOptions::default()).await {
+            Ok(upload) => upload,
+            Err(e) => return Err(format!("upload failed: {e}")),
+        };
+        let mut opts = whatsapp_rust::media::DocumentOptions::default();
+        opts.mimetype = Some(if mime.trim().is_empty() { "application/octet-stream".to_string() } else { mime.clone() });
+        opts.file_name = Some(if file_name.trim().is_empty() { "file".to_string() } else { file_name.clone() });
+        opts.caption = if caption.trim().is_empty() { None } else { Some(caption.trim().to_string()) };
+        let message = whatsapp_rust::media::document_message(upload, opts);
+        client.send_message(jid, message).await.map_err(|e| format!("send failed: {e}"))
+    });
+    match result {
+        Ok(sent) => {
+            let sent_id = sent.message_id.to_string();
+            emit("message.sent", json!({"id": sent_id, "chatJid": chat, "kind": "DOCUMENT"}));
+            env.new_string(sent_id).map(|s| s.into_raw()).unwrap_or(std::ptr::null_mut())
+        }
+        Err(e) => {
+            emit("bridge.error", json!({"message": format!("send document failed: {e}")}));
+            std::ptr::null_mut()
+        }
+    }
+}
+
 /// Keep the callback class descriptor referenced in Rust so a future event router cannot
 /// silently drift from the Kotlin interface package.
 #[allow(dead_code)]
