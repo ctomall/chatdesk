@@ -282,7 +282,15 @@ object ChatDeskBridgeCacheOps {
     fun applyMediaDownloaded(cache: ChatDeskBridgeCache, chatJid: String, messageId: String, localPath: String): ChatDeskBridgeCache {
         if (localPath.isBlank()) return cache
         return updateLine(cache, chatJid, messageId) { line ->
-            line.copy(mediaPath = localPath, msgType = line.msgType.ifBlank { "IMAGE" }, text = line.text.ifBlank { "[图片]" })
+            val type = line.msgType.ifBlank { "IMAGE" }
+            val fallback = when (type.uppercase()) {
+                "STICKER" -> "[贴纸]"
+                "DOCUMENT" -> "[文件]"
+                "AUDIO" -> "[语音/音频]"
+                "VIDEO" -> "[视频]"
+                else -> "[图片]"
+            }
+            line.copy(mediaPath = localPath, msgType = type, text = line.text.ifBlank { fallback })
         }
     }
 

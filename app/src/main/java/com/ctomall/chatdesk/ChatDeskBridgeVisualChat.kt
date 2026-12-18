@@ -253,6 +253,15 @@ private fun VisualBridgeBubble(
                         Image(bitmap, contentDescription = "图片消息", contentScale = ContentScale.Crop, modifier = Modifier.fillMaxWidth().heightIn(max = 220.dp).clip(RoundedCornerShape(14.dp)))
                         if (line.text.isNotBlank() && line.text != "[图片]") { Spacer(Modifier.height(4.dp)); Text(line.text, color = textColor, fontSize = 15.sp, lineHeight = 21.sp) }
                     } else Text(line.text.ifBlank { "[图片]" }, color = textColor, fontSize = 15.sp, lineHeight = 21.sp)
+                } else if (line.msgType.uppercase() == "STICKER") {
+                    val stickerPath = line.mediaPath
+                    val stickerFile = File(stickerPath)
+                    val sticker = remember(stickerPath, stickerFile.length()) {
+                        if (stickerPath.isNotBlank() && stickerFile.isFile) runCatching { BitmapFactory.decodeFile(stickerPath)?.asImageBitmap() }.getOrNull() else null
+                    }
+                    if (sticker != null) {
+                        Image(sticker, contentDescription = "贴纸", contentScale = ContentScale.Fit, modifier = Modifier.widthIn(max = 140.dp).heightIn(max = 140.dp).clip(RoundedCornerShape(12.dp)))
+                    } else Text(line.text.ifBlank { "[贴纸]" }, color = textColor, fontSize = 15.sp, lineHeight = 21.sp)
                 } else if (line.msgType.uppercase() == "DOCUMENT") {
                     val docReady = line.mediaPath.isNotBlank() && File(line.mediaPath).isFile
                     val docBase = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(c.field.copy(alpha = if (mine) .55f else .85f)).padding(8.dp)
@@ -297,6 +306,9 @@ private fun VisualBridgeBubble(
                 }
                 if (line.msgType.uppercase() == "VIDEO" && line.mediaPath.isBlank() && !line.deleted) {
                     Text("点按可下载视频", color = metaColor, fontSize = 10.sp, modifier = Modifier.padding(top = 2.dp))
+                }
+                if (line.msgType.uppercase() == "STICKER" && line.mediaPath.isBlank() && !line.deleted) {
+                    Text("点按可下载贴纸", color = metaColor, fontSize = 10.sp, modifier = Modifier.padding(top = 2.dp))
                 }
                 if (line.reaction.isNotBlank()) Text(line.reaction, color = textColor, fontSize = 17.sp, modifier = Modifier.padding(top = 2.dp))
             }
@@ -513,6 +525,10 @@ fun ChatDeskBridgeStyledChatDetailScreen(store: ChatDeskStore, chatJid: String) 
                         if (target.msgType.uppercase() == "VIDEO" && target.mediaPath.isBlank()) {
                             Spacer(Modifier.height(9.dp))
                             DsButton("下载视频", { manager.downloadVideo(chatJid, target); actionTargetId = null }, kind = ButtonKind.Soft, icon = "download", small = true)
+                        }
+                        if (target.msgType.uppercase() == "STICKER" && target.mediaPath.isBlank()) {
+                            Spacer(Modifier.height(9.dp))
+                            DsButton("下载贴纸", { manager.downloadSticker(chatJid, target); actionTargetId = null }, kind = ButtonKind.Soft, icon = "download", small = true)
                         }
                         if (target.fromMe) {
                             Spacer(Modifier.height(9.dp))

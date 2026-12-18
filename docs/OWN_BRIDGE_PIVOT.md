@@ -210,3 +210,9 @@
 - 修复：`ChatDeskBridgeCacheOps.markThreadRead`（canonical 别名 → 目标线程 unread=0，其它线程不变，幂等）；`ChatDeskBridgeManager.activeChatJid` + `setActiveChat/clearActiveChat`；`MessageReceived` 入站后若聊天页正在查看该 canonical 会话则清除本地未读（仍保留消息/预览/回执逻辑）；`ChatDeskBridgeStyledChatDetailScreen` 用 `DisposableEffect(chatJid)` 进入 `setActiveChat`、离开 `clearActiveChat`。
 - 仅清本机未读徽标，不发送 WhatsApp 已读回执；无任何视觉样式改动；Rust 库未改（21 JNI）。测试：cache 新增 1 项（清零/其它线程保留/重复读取幂等/LID 别名清零），全套 30 项通过。
 - **v4.19.0 正式发布**：Actions run `50331210950` 成功；官方 APK 55,180,694 bytes，SHA-256 `b6b8f88e9c64d0d0008f8af8e8eabfec0eeee53425287c3a2efb040741403dce`（本地构建 `d4ab66c9…`）；v2/v3 签名、zipalign 通过；官方 APK lib 仅含自有 `libchatdesk_bridge.so`（arm64 20,110,752 / x86_64 23,531,440），`wupp|whatsbridge` 命名条目 0；v4.18.0 免 API 更新器实测发现 v4.19.0。
+
+## Round 34：入站贴纸下载与预览（v4.20.0，不改原型视觉）
+
+- Rust：存储条件加 `|| base.sticker_message.is_set()`；新增 `nativeDownloadSticker(chatJid,messageId,outPath)`：`sticker_message` 取 direct_path/media_key/file_sha256/file_enc_sha256/file_length → `DownloadParams::encrypted(...MediaType::Sticker)` → `client.download(DownloadLimits::default())` → 写 `out`；成功 `media.downloaded(kind=STICKER)`，失败 `bridge.error`。新库：x86_64 23,527,856 bytes SHA-256 `2e7c8581923466f3f72c23d8ea98e9ff07091b96414700bbcb732434f0b1fd27`；arm64-v8a 20,108,320 bytes SHA-256 `69878403362d14b64030659f9bf67e3129661406782e96b74e84a827add5d5f2`；JNI 22 个。
+- 前端：`applyMediaDownloaded` 按 msgType 补兜底文本；Manager `downloadSticker` 输出 `chatdesk_media/sticker_<hash>_<ts>.webp`、成功 `applyMediaDownloaded`/失败清理 Toast“贴纸下载失败”；未下载贴纸气泡提示“点按可下载贴纸”、操作面板“下载贴纸”；VisualBridgeBubble STICKER 分支：未下载 `[贴纸]`，有本地文件 `BitmapFactory.decodeFile` 显示（max 140dp、Fit、圆角12dp）。
+- 测试：cache 新增 STICKER 占位→下载保留类型/文本/路径，全套 31 项通过。限制：仅本会话暂存贴纸可下载；静态首帧；发送贴纸/动画/商店/收藏未做；真机待验证。

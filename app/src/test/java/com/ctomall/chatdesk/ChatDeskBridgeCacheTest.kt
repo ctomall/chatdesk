@@ -443,4 +443,20 @@ class ChatDeskBridgeCacheTest {
         assertEquals(0, read.threads.single().unread)
         assertEquals(pn, read.threads.single().jid)
     }
+
+    @Test fun incomingStickerGetsPlaceholderThenLocalPathAfterDownload() {
+        val incoming = ChatDeskIncomingMessage("sticker-1", "123@s.whatsapp.net", "123@s.whatsapp.net", "Alice", false, 22000L, "", "STICKER", "999@s.whatsapp.net")
+        var cache = ChatDeskBridgeCacheOps.ingest(ChatDeskBridgeCache(), incoming)
+        val pending = cache.messages["123@s.whatsapp.net"]!!.single()
+        assertEquals("STICKER", pending.msgType)
+        assertEquals("[贴纸]", pending.text)
+        assertEquals("", pending.mediaPath)
+        assertEquals("[贴纸]", cache.threads.single().lastText)
+        cache = ChatDeskBridgeCacheOps.applyMediaDownloaded(cache, "123@s.whatsapp.net", "sticker-1", "/files/chatdesk_media/sticker-1.webp")
+        val downloaded = cache.messages["123@s.whatsapp.net"]!!.single()
+        assertEquals("STICKER", downloaded.msgType)
+        assertEquals("[贴纸]", downloaded.text)
+        assertEquals("/files/chatdesk_media/sticker-1.webp", downloaded.mediaPath)
+        assertEquals("[贴纸]", cache.threads.single().lastText)
+    }
 }

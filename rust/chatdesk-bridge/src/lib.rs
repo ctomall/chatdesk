@@ -261,7 +261,7 @@ async fn build_and_spawn(pair_phone: Option<String>) -> Result<(), String> {
             let own = ctx.client.pn().map(|j| j.to_string()).unwrap_or_default();
             let ts = info.timestamp.as_millis();
             let base = ctx.message.get_base_message();
-            if base.image_message.is_set() || base.audio_message.is_set() || base.document_message.is_set() || base.video_message.is_set() {
+            if base.image_message.is_set() || base.audio_message.is_set() || base.document_message.is_set() || base.video_message.is_set() || base.sticker_message.is_set() {
                 if let Ok(mut guard) = MEDIA_MESSAGES.lock() {
                     let map = guard.get_or_insert_with(HashMap::new);
                     if map.len() >= 300 { map.clear(); }
@@ -1040,6 +1040,60 @@ pub extern "system" fn Java_com_ctomall_chatdesk_bridge_ChatDeskNativeBridge_nat
             }
         }
         Err(e) => { emit("bridge.error", json!({"message": format!("download video failed: {e}")})); JNI_FALSE }
+    }
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_ctomall_chatdesk_bridge_ChatDeskNativeBridge_nativeDownloadSticker(
+    mut env: JNIEnv,
+    _this: JObject,
+    chat_jid: JString,
+    message_id: JString,
+    out_path: JString,
+) -> jboolean {
+    let chat = jstring_to_rust(&mut env, &chat_jid).unwrap_or_default();
+    let msg_id = jstring_to_rust(&mut env, &message_id).unwrap_or_default();
+    let out = jstring_to_rust(&mut env, &out_path).unwrap_or_default();
+    let client = match BOT.lock().ok().and_then(|g| g.as_ref().map(|h| h.client())) {
+        Some(c) => c,
+        None => { emit("bridge.error", json!({"message": "bridge not connected"})); return JNI_FALSE; }
+    };
+    let message = MEDIA_MESSAGES.lock().ok().and_then(|g| g.as_ref().and_then(|m| m.get(&msg_id)).cloned());
+    let Some(message) = message else {
+        emit("bridge.error", json!({"message": "sticker message is not available in this session"}));
+        return JNI_FALSE;
+    };
+    let base = message.get_base_message();
+    let Some(sticker) = base.sticker_message.as_option() else {
+        emit("bridge.error", json!({"message": "message is not a sticker"}));
+        return JNI_FALSE;
+    };
+    let direct_path = sticker.direct_path.clone().unwrap_or_default();
+    let media_key = sticker.media_key.clone().unwrap_or_default();
+    let file_sha = sticker.file_sha256.clone().unwrap_or_default();
+    let enc_sha = sticker.file_enc_sha256.clone().unwrap_or_default();
+    let file_length = sticker.file_length.unwrap_or(0);
+    let params = match whatsapp_rust::download::DownloadParams::encrypted(
+        direct_path, &media_key, &file_sha, &enc_sha, file_length, whatsapp_rust::wacore::download::MediaType::Sticker,
+    ) {
+        Ok(p) => p,
+        Err(e) => { emit("bridge.error", json!({"message": format!("invalid sticker metadata: {e}")})); return JNI_FALSE; }
+    };
+    let result = runtime().block_on(async {
+        client.download(&params, whatsapp_rust::download::DownloadLimits::default()).await
+    });
+    match result {
+        Ok(bytes) => {
+            if let Some(parent) = std::path::Path::new(&out).parent() { let _ = std::fs::create_dir_all(parent); }
+            match std::fs::write(&out, &bytes) {
+                Ok(_) => {
+                    emit("media.downloaded", json!({"chatJid": chat, "messageId": msg_id, "localPath": out, "fileSize": bytes.len(), "kind": "STICKER"}));
+                    JNI_TRUE
+                }
+                Err(e) => { emit("bridge.error", json!({"message": format!("save sticker failed: {e}")})); JNI_FALSE }
+            }
+        }
+        Err(e) => { emit("bridge.error", json!({"message": format!("download sticker failed: {e}")})); JNI_FALSE }
     }
 }
 

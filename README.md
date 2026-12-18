@@ -1,10 +1,16 @@
-# ChatDesk 4.19.0 · 自有 Rust 协议桥：本地未读状态修复（不改原型视觉）
+# ChatDesk 4.20.0 · 自有 Rust 协议桥：贴纸下载与预览（不改原型视觉）
 
 > v4.0.0 是方向纠正后的第一个 ChatDesk 自有协议桥版本：使用 ChatDesk 自己的 Rust crate（基于 MIT `whatsapp-rust`）、自有 JNI 与自有事件信封，移除 Wupp 预编译库、JNI 包、Wupp 前端文件与资产。当前自有桥范围：连接、二维码/配对码与文本收发；更多能力在后续版本逐项迁移。详见 [自有 Rust 桥改造说明](docs/OWN_BRIDGE_PIVOT.md)。
 
-[GitHub Releases](https://github.com/ctomall/chatdesk/releases/latest) · [v4.19.0 更新说明](release-notes/v4.19.0.md) · [自有桥改造说明](docs/OWN_BRIDGE_PIVOT.md)
+[GitHub Releases](https://github.com/ctomall/chatdesk/releases/latest) · [v4.20.0 更新说明](release-notes/v4.20.0.md) · [自有桥改造说明](docs/OWN_BRIDGE_PIVOT.md)
 
-Android 8.0 及以上 · 包名 `com.ctomall.chatdesk` · versionCode `4019000`。**v4.19.0 已发布（本地未读徽标修复，不改原型视觉）：** 官方 APK 55,180,694 bytes，SHA-256 `b6b8f88e9c64d0d0008f8af8e8eabfec0eeee53425287c3a2efb040741403dce`；Actions run `50331210950` 成功；v4.18.0 免 API 更新器实测发现 v4.19.0。打开真实桥聊天页自动把该线程本机未读清零（经 `canonical()` 解析 LID/PN 别名）；正在查看的会话新入站消息不累计未读；离开后新消息恢复累计；仅本机未读，不向 WhatsApp 发送已读回执。Rust 库未改（21 个自有 JNI）。
+Android 8.0 及以上 · 包名 `com.ctomall.chatdesk` · versionCode `4020000`。v4.19.0 已发布（本地未读徽标修复，官方 APK 55,180,694 bytes，SHA-256 `b6b8f88e9c64d0d0008f8af8e8eabfec0eeee53425287c3a2efb040741403dce`，Actions run `50331210950`）。**v4.20.0 新增入站贴纸下载与预览（不改原型视觉）：** Rust 暂存贴纸原消息；新 JNI `nativeDownloadSticker` 以 `MediaType::Sticker` 下载解密写 `chatdesk_media` 并发 `media.downloaded(kind=STICKER)`；前端 `[贴纸]` 占位、“点按可下载贴纸”→操作面板“下载贴纸”→下载后气泡内 BitmapFactory 解码显示（最大 140dp，Fit）；仅入站静态首帧预览，不支持发送贴纸/动画/商店。纯自有库，无 Wupp 条目。
+
+## 4.20.0 · 入站贴纸下载与预览（不改原型视觉）
+
+- Rust：`MEDIA_MESSAGES` 暂存条件扩展加 `sticker_message.is_set()`；新增 `nativeDownloadSticker(chatJid,messageId,outPath)`：`sticker_message` 的 direct_path/media_key/file_sha256/file_enc_sha256/file_length → `DownloadParams::encrypted(...MediaType::Sticker)` → `client.download(DownloadLimits::default())` → 写 `chatdesk_media`；成功 `media.downloaded(kind=STICKER)`，失败 `bridge.error`；共 22 个自有 JNI 导出。
+- 前端：`applyMediaDownloaded` 按类型补空文本兜底；Manager `downloadSticker` 生成 `sticker_<hash>_<ts>.webp`，成功 `applyMediaDownloaded`、失败删文件 Toast“贴纸下载失败”；未下载贴纸气泡提示“点按可下载贴纸”，操作面板“下载贴纸”；下载后 VisualBridgeBubble 的 STICKER 分支用 `BitmapFactory.decodeFile` 显示贴纸（最大 140dp、Fit）；不动布局/壁纸。
+- 全套 31 项 JVM/Robolectric 测试通过（新增 STICKER 占位→下载保留类型/文本/本地路径）。限制：仅本会话暂存贴纸可下载；静态首帧；不支持发送贴纸/动画/商店/收藏；真机待验证。
 
 ## 4.19.0 · 本地未读状态修复（不改原型视觉）
 
