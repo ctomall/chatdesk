@@ -4,7 +4,7 @@
 
 [GitHub Releases](https://github.com/ctomall/chatdesk/releases/latest) · [v4.15.0 更新说明](release-notes/v4.15.0.md) · [自有桥改造说明](docs/OWN_BRIDGE_PIVOT.md)
 
-Android 8.0 及以上 · 包名 `com.ctomall.chatdesk` · versionCode `4015000`。v4.14.0 已发布（语音录制/音频发送，官方 APK 55,027,930 bytes，SHA-256 `7e0edc24c1c6c6383666de26a88617ac5fd56a655e200f87961886b76ea3e615`，Actions run `50323423977`）。**v4.15.0 新增入站语音下载与播放（不改原型视觉）：** Rust 暂存入站音频原始消息，新 JNI `nativeDownloadAudio` 按 `ptt` 选 `MediaType::Ptt`/`Audio` 下载并解密到 `filesDir/chatdesk_media`，发 `media.downloaded(kind=AUDIO)`；前端音频消息带 `durationSec`、`[语音] m:ss` 预览，未下载时操作面板“下载语音”，下载后点按卡片用 `MediaPlayer` 播放/暂停/停止，失败提示不崩溃。纯自有库，无 Wupp 条目。
+Android 8.0 及以上 · 包名 `com.ctomall.chatdesk` · versionCode `4015000`。**v4.15.0 已发布（入站语音下载与播放，不改原型视觉）：** 官方 APK 55,056,606 bytes，SHA-256 `524b7c3f1ab1e92876be2dcaa97c416210862e15b6a9007f0c40d24226973147`；Actions run `50325094258` 成功；v4.14.0 免 API 更新器实测发现 v4.15.0。Rust 暂存入站音频原始消息，新 JNI `nativeDownloadAudio` 按 `ptt` 选 `MediaType::Ptt`/`Audio` 下载并解密到 `filesDir/chatdesk_media`，发 `media.downloaded(kind=AUDIO)`；前端音频消息带 `durationSec`、`[语音] m:ss` 预览，未下载时操作面板“下载语音”，下载后点按卡片用 `MediaPlayer` 播放/暂停/停止，失败提示不崩溃。纯自有库，无 Wupp 条目。
 
 ## 4.15.0 · 入站语音下载与播放（不改原型视觉）
 
