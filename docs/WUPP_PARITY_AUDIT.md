@@ -134,3 +134,12 @@
 - 测试：新增媒体事件与本地媒体 outbox 测试；全套 16 项通过。真实媒体上传/下载需在本人手机配对后验证。
 - P4b 仍待做：应用内录音/播放、相机/图片编辑、贴纸、View Once 完整流程、媒体压缩与 Wupp 的自动下载策略。
 - **v2.6.0 正式发布**：Actions run `50281906884` 成功；官方 APK 58,955,279 bytes，SHA-256 `d6821baedb712a1c01541421ada15adbe68d41522ea8659d4eb00e0c7fad42b9`，签名与旧版一致；v2.5.0 更新器实测发现 v2.6.0。
+
+**P5a 真实联系人与资料已实现（v2.7.0，2026-12-18）**
+
+- JNI 新增 `nativeSyncContactsAndAvatars`、`nativeGetOwnProfileJson`、`nativeFetchFullProfilePicture`、`nativeSetContactBlocked`（并声明 `nativeSetOwnPushName`/`nativeSetOwnAbout` 为后续编辑资料备用）。
+- `WuppDataStore` 新增 `WuppContact`（jid/altJid/name/about/avatarPath/blocked）与 `WuppProfile`（ownJid/phone/pushName/about/avatarPath/username）；扩展 `CONTACTS_SYNC_BATCH` 更新联系人表、新增 `PROFILE_UPDATE`（移除时清空）、`applyOwnProfile`/`applyContactProfile`/`markBlocked`。既有名称批次仍同步会话显示名。
+- `WuppBridgeManager`：连接建立后每账号自动触发一次联系人和头像同步并读取本人资料；手动 `syncContacts`、`refreshOwnProfile`、`refreshAvatar`、`setContactBlocked` 在 IO 调用真实 JNI，失败弹提示。
+- UI 新增 `WuppSocialScreens.kt`：联系人列表（本人资料卡/搜索/真实头像路径解码/未读无），联系人详情（JID/备用 JID、关于、打开会话、刷新头像、同步联系人、拉黑/解除拉黑）；真实会话右上角入口。
+- 测试：新增联系人/资料/移除/本地资料/拉黑状态测试，全套 17 项通过。真实资料同步与拉黑需在本人手机联网验证。
+- P5b/P5c 仍待：群组/频道/社区、状态发布/查看/回复。

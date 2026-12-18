@@ -1,8 +1,17 @@
-# ChatDesk 2.6.0 · 真实协议桥：连接、消息、投票与媒体
+# ChatDesk 2.7.0 · 真实协议桥：连接、消息、媒体与联系人资料
 
-[GitHub Releases](https://github.com/ctomall/chatdesk/releases/latest) · [v2.6.0 更新说明](release-notes/v2.6.0.md) · [Wupp 功能与协议桥审计](docs/WUPP_PARITY_AUDIT.md)
+[GitHub Releases](https://github.com/ctomall/chatdesk/releases/latest) · [v2.7.0 更新说明](release-notes/v2.7.0.md) · [Wupp 功能与协议桥审计](docs/WUPP_PARITY_AUDIT.md)
 
-Android 8.0 及以上 · 包名 `com.ctomall.chatdesk` · versionCode `2006000`。v2.4.0/v2.5.0 已发布。**v2.6.0 已发布**（真实媒体收发 P4a）：官方 APK 58,955,279 bytes，SHA-256 `d6821baedb712a1c01541421ada15adbe68d41522ea8659d4eb00e0c7fad42b9`；v2.5.0 更新器实测发现 v2.6.0。
+Android 8.0 及以上 · 包名 `com.ctomall.chatdesk` · versionCode `2007000`。v2.6.0 已发布（APK 58,955,279 bytes，SHA-256 `d6821baedb712a1c01541421ada15adbe68d41522ea8659d4eb00e0c7fad42b9`，v2.5.0 更新器实测发现 v2.6.0）。**v2.7.0 新增真实联系人与资料（P5a）**，作为本步独立版本发布。
+
+## 2.7.0 · 真实联系人与资料（P5a）
+
+- 真实会话右上角新增“联系人”：显示本人资料卡（JID、手机号、推送名、关于、头像、用户名）与联系人列表，可搜索、查看详情。
+- 连接 WhatsApp 后自动请求一次 `nativeSyncContactsAndAvatars("")` 并读取 `nativeGetOwnProfileJson`；可手动再次同步、刷新自己的资料或联系人头像 `nativeFetchFullProfilePicture`。
+- 解析 `CONTACTS_SYNC_BATCH`、`PROFILE_UPDATE`（含 removed 清空头像/关于）到 `WuppContact`/`WuppProfile`；头像仅用本机路径解码显示，无头像时用姓名首字母。
+- 联系人资料页可打开已有会话、刷新头像、执行真实 `nativeSetContactBlocked` 拉黑/解除拉黑并提示结果；失败不伪装成功。
+- 测试：联系人/资料/拉黑/本人资料状态测试新增，全套 17 项 JVM/Robolectric 通过。真实同步与拉黑需在本人手机联网验证；无头模拟器不能直连 WhatsApp。
+- 后续：群组/频道/社区、状态发布与查看等仍归 P5b/P5c。
 
 ## 2.6.0 · 真实媒体收发（P4a）
 

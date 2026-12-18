@@ -186,4 +186,38 @@ class WuppDataTest {
         assertEquals("offline",repo.message("123@s.whatsapp.net","out-img")!!.mediaError)
         repo.reset()
     }
+
+    @Test fun contactsProfilesBlockAndOwnProfileAreStored() {
+        var d = data("CONNECTION_STATE" to """{"state":"CONNECTED","ownJid":"999@s.whatsapp.net"}""",
+            "CONTACTS_SYNC_BATCH" to """{"contacts":[{"jid":"123@s.whatsapp.net","altJid":"456@lid","name":"Alice"}]}""")
+        val contact = d.contacts["123@s.whatsapp.net"]!!
+        assertEquals("Alice",contact.name)
+        assertEquals("456@lid",contact.altJid)
+        assertEquals("Alice",d.names["123@s.whatsapp.net"])
+        d = reduceWuppData(d,"PROFILE_UPDATE", """{"jid":"123@s.whatsapp.net","altJid":"456@lid","avatarPath":"/files/avatars/123.jpg","aboutText":"咖啡爱好者","removed":false}""")
+        val updated = d.contacts["123@s.whatsapp.net"]!!
+        assertEquals("Alice",updated.name)
+        assertEquals("/files/avatars/123.jpg",updated.avatarPath)
+        assertEquals("咖啡爱好者",updated.about)
+        d = reduceWuppData(d,"PROFILE_UPDATE", """{"jid":"123@s.whatsapp.net","altJid":"456@lid","removed":true}""")
+        assertEquals("",d.contacts["123@s.whatsapp.net"]!!.avatarPath)
+        assertEquals("",d.contacts["123@s.whatsapp.net"]!!.about)
+        d = reduceWuppData(d,"PROFILE_UPDATE", """{"jid":"999@s.whatsapp.net","avatarPath":"/files/avatars/me.jpg","aboutText":"你好"}""")
+        assertEquals("/files/avatars/me.jpg",d.ownProfile.avatarPath)
+        val context: Context = ApplicationProvider.getApplicationContext()
+        val repo = WuppDataStore.get(context)
+        repo.reset()
+        repo.ingest("CONNECTION_STATE", """{"state":"CONNECTED","ownJid":"999@s.whatsapp.net"}""")
+        repo.ingest("CONTACTS_SYNC_BATCH", """{"contacts":[{"jid":"123@s.whatsapp.net","name":"Alice"}]}""")
+        repo.applyOwnProfile(WuppProfile(ownJid="999@s.whatsapp.net",phone="+86 138 0000 0000",pushName="我",about="本机资料",avatarPath="/a.jpg",username="me"))
+        assertEquals("我",repo.data.ownProfile.pushName)
+        repo.applyContactProfile("123@s.whatsapp.net","/avatar.jpg","关于我")
+        assertEquals("/avatar.jpg",repo.data.contacts["123@s.whatsapp.net"]!!.avatarPath)
+        assertEquals("关于我",repo.data.contacts["123@s.whatsapp.net"]!!.about)
+        repo.markBlocked("123@s.whatsapp.net",true)
+        assertTrue(repo.data.contacts["123@s.whatsapp.net"]!!.blocked)
+        repo.markBlocked("123@s.whatsapp.net",false)
+        assertFalse(repo.data.contacts["123@s.whatsapp.net"]!!.blocked)
+        repo.reset()
+    }
 }

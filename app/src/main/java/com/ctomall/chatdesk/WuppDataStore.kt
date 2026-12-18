@@ -63,6 +63,26 @@ data class WuppChat(
 )
 
 @Serializable
+data class WuppContact(
+    val jid: String,
+    val altJid: String = "",
+    val name: String = "",
+    val about: String = "",
+    val avatarPath: String = "",
+    val blocked: Boolean = false
+)
+
+@Serializable
+data class WuppProfile(
+    val ownJid: String = "",
+    val phone: String = "",
+    val pushName: String = "",
+    val about: String = "",
+    val avatarPath: String = "",
+    val username: String = ""
+)
+
+@Serializable
 data class WuppData(
     val selfJid: String = "",
     val chats: List<WuppChat> = emptyList(),
@@ -72,7 +92,9 @@ data class WuppData(
     val syncProgress: Int = 0,
     val syncing: Boolean = false,
     val eventCount: Long = 0,
-    val lastEventAt: Long = 0L
+    val lastEventAt: Long = 0L,
+    val contacts: Map<String, WuppContact> = emptyMap(),
+    val ownProfile: WuppProfile = WuppProfile()
 )
 
 internal fun wuppNormJid(raw: String): String {
@@ -267,20 +289,52 @@ private fun wuppApplyReceipt(data: WuppData, obj: JSONObject): WuppData {
 private fun wuppApplyContacts(data: WuppData, obj: JSONObject): WuppData {
     val arr = obj.optJSONArray("contacts") ?: return data
     val names = data.names.toMutableMap()
+    val contacts = data.contacts.toMutableMap()
     for (i in 0 until arr.length()) {
         val c = arr.optJSONObject(i) ?: continue
         val jid = wuppNormJid(c.optString("jid"))
         val alt = wuppNormJid(c.optString("altJid"))
         val name = c.optString("name").trim()
-        if (name.isBlank()) continue
-        if (jid.isNotBlank()) names[jid] = name
-        if (alt.isNotBlank()) names[alt] = name
+        val key = jid.ifBlank { alt }
+        if (key.isBlank()) continue
+        val old = contacts[key] ?: contacts[alt].takeIf { alt.isNotBlank() }
+        contacts[key] = (old ?: WuppContact(jid = key)).copy(
+            jid = key, altJid = alt.ifBlank { old?.altJid.orEmpty() },
+            name = name.ifBlank { old?.name.orEmpty() }
+        )
+        if (name.isNotBlank()) {
+            if (jid.isNotBlank()) names[jid] = name
+            if (alt.isNotBlank()) names[alt] = name
+        }
     }
     val chats = data.chats.map { c ->
         val n = names[c.jid].orEmpty().ifBlank { names[c.altJid].orEmpty() }
         if (c.isGroup) c else c.copy(name = if (n.isNotBlank()) n else c.name)
     }
-    return data.copy(names = names, chats = chats, eventCount = data.eventCount + 1, lastEventAt = System.currentTimeMillis())
+    return data.copy(names = names, chats = chats, contacts = contacts, eventCount = data.eventCount + 1, lastEventAt = System.currentTimeMillis())
+}
+
+private fun wuppApplyProfile(data: WuppData, obj: JSONObject): WuppData {
+    val jid = wuppNormJid(obj.optString("jid"))
+    val alt = wuppNormJid(obj.optString("altJid"))
+    val key = jid.ifBlank { alt }
+    if (key.isBlank()) return data
+    val removed = obj.optBoolean("removed", false)
+    val avatar = if (removed) "" else obj.optString("avatarPath").ifBlank { data.contacts[key]?.avatarPath.orEmpty() }
+    val about = if (removed) "" else obj.optString("aboutText").ifBlank { data.contacts[key]?.about.orEmpty() }
+    val old = data.contacts[key] ?: data.contacts[alt].takeIf { alt.isNotBlank() }
+    val contact = (old ?: WuppContact(jid = key, name = data.names[key].orEmpty())).copy(
+        jid = key, altJid = alt.ifBlank { old?.altJid.orEmpty() }, avatarPath = avatar, about = about
+    )
+    val contacts = data.contacts + (key to contact)
+    val names = data.names.toMutableMap().also { if (contact.name.isNotBlank()) it[key] = contact.name }
+    val isOwn = key == data.selfJid || (alt.isNotBlank() && alt == data.selfJid)
+    val profile = if (isOwn) data.ownProfile.copy(
+        ownJid = data.ownProfile.ownJid.ifBlank { data.selfJid },
+        avatarPath = avatar.ifBlank { data.ownProfile.avatarPath },
+        about = if (avatar.isNotEmpty() || about.isNotEmpty() || removed) about else data.ownProfile.about
+    ) else data.ownProfile
+    return data.copy(contacts = contacts, names = names, ownProfile = profile, eventCount = data.eventCount + 1, lastEventAt = System.currentTimeMillis())
 }
 
 private fun wuppFindPoll(data: WuppData, pollId: String): Pair<String, WuppMessage>? {
@@ -440,6 +494,7 @@ internal fun reduceWuppData(data: WuppData, eventType: String, payloadJson: Stri
         "MEDIA_DOWNLOADED" -> wuppApplyMediaDownloaded(data, obj)
         "RECEIPT" -> wuppApplyReceipt(data, obj)
         "CONTACTS_SYNC_BATCH" -> wuppApplyContacts(data, obj)
+        "PROFILE_UPDATE" -> wuppApplyProfile(data, obj)
         "HISTORY_SYNC_BATCH" -> wuppApplyHistory(data, obj)
         else -> data
     }
@@ -532,6 +587,27 @@ class WuppDataStore private constructor(context: Context) {
     fun markMediaStatus(chatJid: String, messageId: String, status: String, error: String = "") {
         val old = message(chatJid, messageId) ?: return
         val next = wuppReplaceMessage(data, chatJid, old.copy(mediaStatus = status, mediaError = error))
+        data = next; save(next)
+    }
+
+    fun applyOwnProfile(profile: WuppProfile) {
+        if (profile == data.ownProfile) return
+        val next = data.copy(ownProfile = profile)
+        data = next; save(next)
+    }
+
+    fun applyContactProfile(jid: String, avatarPath: String, about: String) {
+        val key = wuppNormJid(jid)
+        val old = data.contacts[key] ?: WuppContact(jid = key, name = data.names[key].orEmpty())
+        val contact = old.copy(avatarPath = avatarPath.ifBlank { old.avatarPath }, about = about.ifBlank { old.about })
+        val next = data.copy(contacts = data.contacts + (key to contact), eventCount = data.eventCount + 1, lastEventAt = System.currentTimeMillis())
+        data = next; save(next)
+    }
+
+    fun markBlocked(jid: String, blocked: Boolean) {
+        val key = wuppNormJid(jid)
+        val old = data.contacts[key] ?: WuppContact(jid = key, name = data.names[key].orEmpty())
+        val next = data.copy(contacts = data.contacts + (key to old.copy(blocked = blocked)), eventCount = data.eventCount + 1, lastEventAt = System.currentTimeMillis())
         data = next; save(next)
     }
 

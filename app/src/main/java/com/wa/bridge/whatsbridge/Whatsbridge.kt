@@ -52,6 +52,12 @@ internal object Whatsbridge {
         quotedBody: String, messageId: String, forwardingScore: Int, reuseMediaFromId: String
     ): String?
     private external fun nativeRequestMediaDownload(chatJid: String, senderJid: String, msgId: String, tsMs: Long)
+    private external fun nativeSyncContactsAndAvatars(filterCsv: String)
+    private external fun nativeGetOwnProfileJson(): String?
+    private external fun nativeFetchFullProfilePicture(jidStr: String): String?
+    private external fun nativeSetOwnPushName(name: String)
+    private external fun nativeSetOwnAbout(about: String)
+    private external fun nativeSetContactBlocked(jidStr: String, blocked: Boolean)
 
     fun initialize(filesDir: String, callback: NativeBridgeCallback) {
         check(isNativeLoaded) { nativeLoadError?.message ?: "原生协议桥未加载" }
@@ -142,6 +148,26 @@ internal object Whatsbridge {
 
     fun requestMediaDownload(chatJid: String, senderJid: String, msgId: String, tsMs: Long) {
         if (isNativeLoaded) nativeRequestMediaDownload(chatJid, senderJid, msgId, tsMs)
+    }
+
+    fun syncContactsAndAvatars(filterCsv: String = "") {
+        if (isNativeLoaded) nativeSyncContactsAndAvatars(filterCsv)
+    }
+
+    fun getOwnProfileJson(): String = if (isNativeLoaded) nativeGetOwnProfileJson().orEmpty() else ""
+
+    fun fetchFullProfilePicture(jid: String): String = if (isNativeLoaded) nativeFetchFullProfilePicture(jid).orEmpty() else ""
+
+    fun setOwnPushName(name: String) {
+        if (isNativeLoaded) nativeSetOwnPushName(name)
+    }
+
+    fun setOwnAbout(about: String) {
+        if (isNativeLoaded) nativeSetOwnAbout(about)
+    }
+
+    fun setContactBlocked(jid: String, blocked: Boolean) {
+        if (isNativeLoaded) nativeSetContactBlocked(jid, blocked)
     }
 
     /**

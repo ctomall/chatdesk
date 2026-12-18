@@ -72,6 +72,7 @@ fun WuppChatsScreen(store: ChatDeskStore) {
     Column(Modifier.fillMaxSize().background(c.bg)) {
         DsTopBar("WhatsApp 会话", onBack = { store.goBack() }) {
             DsChip(if (data.syncing) "同步中 ${data.syncProgress}%" else "${chats.size} 个会话")
+            DsIconButton("person", "联系人", { store.navigate(Screen.WuppContacts) })
         }
         if (data.syncing || data.syncProgress in 1..99) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {

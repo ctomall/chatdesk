@@ -108,6 +108,7 @@ class WuppBridgeManager private constructor(context: Context) {
     private val initLock = Any()
     private val starting = AtomicBoolean(false)
     @Volatile private var initialized = false
+    @Volatile private var socialSyncedFor = ""
 
     var state by mutableStateOf(WuppBridgeState())
         private set
@@ -136,6 +137,7 @@ class WuppBridgeManager private constructor(context: Context) {
         main.post {
             state = reduceWuppBridgeEvent(state, type, payload)
             WuppDataStore.get(app).ingest(type, payload)
+            if (type == "CONNECTION_STATE") maybeAutoSyncSocial()
         }
     }
 
@@ -408,6 +410,75 @@ class WuppBridgeManager private constructor(context: Context) {
                 val error = t.message ?: t.javaClass.simpleName
                 main.post { repo.markMediaStatus(chatJid, message.id, "FAILED", error) }
             }
+        }
+    }
+
+    private fun maybeAutoSyncSocial() {
+        if (state.phase != "connected" || !initialized) return
+        val repo = WuppDataStore.get(app)
+        val own = repo.data.selfJid.ifBlank { state.ownJid }
+        if (own.isBlank() || socialSyncedFor == own) return
+        socialSyncedFor = own
+        scope.launch {
+            runCatching { Whatsbridge.syncContactsAndAvatars("") }
+            runCatching { fetchOwnProfileBlocking() }
+        }
+    }
+
+    fun syncContacts() {
+        if (state.phase != "connected" || !initialized) { toast("尚未连接 WhatsApp，无法同步联系人"); return }
+        scope.launch {
+            try {
+                Whatsbridge.syncContactsAndAvatars("")
+                toast("已请求同步联系人和头像")
+            } catch (t: Throwable) { toast("联系人同步失败：${t.message ?: t.javaClass.simpleName}") }
+        }
+    }
+
+    private fun fetchOwnProfileBlocking(): Boolean {
+        val json = Whatsbridge.getOwnProfileJson()
+        if (json.isBlank()) return false
+        val o = JSONObject(json)
+        val profile = WuppProfile(
+            ownJid = o.optString("ownJid"), phone = o.optString("phone"), pushName = o.optString("pushName"),
+            about = o.optString("about"), avatarPath = o.optString("avatarPath"), username = o.optString("username")
+        )
+        main.post { WuppDataStore.get(app).applyOwnProfile(profile) }
+        return true
+    }
+
+    fun refreshOwnProfile() {
+        if (state.phase != "connected" || !initialized) { toast("尚未连接 WhatsApp，无法读取资料"); return }
+        scope.launch {
+            try {
+                if (!fetchOwnProfileBlocking()) toast("没有读取到个人资料")
+            } catch (t: Throwable) { toast("个人资料读取失败：${t.message ?: t.javaClass.simpleName}") }
+        }
+    }
+
+    fun refreshAvatar(jid: String) {
+        if (state.phase != "connected" || !initialized) { toast("尚未连接 WhatsApp，无法获取头像"); return }
+        scope.launch {
+            try {
+                val path = Whatsbridge.fetchFullProfilePicture(jid)
+                main.post {
+                    if (path.isNotBlank()) WuppDataStore.get(app).applyContactProfile(jid, path, "")
+                    else toast("没有获取到头像")
+                }
+            } catch (t: Throwable) { toast("头像获取失败：${t.message ?: t.javaClass.simpleName}") }
+        }
+    }
+
+    fun setContactBlocked(jid: String, blocked: Boolean) {
+        if (state.phase != "connected" || !initialized) { toast("尚未连接 WhatsApp，无法修改拉黑状态"); return }
+        scope.launch {
+            try {
+                Whatsbridge.setContactBlocked(jid, blocked)
+                main.post {
+                    WuppDataStore.get(app).markBlocked(jid, blocked)
+                    toast(if (blocked) "已向 WhatsApp 设置拉黑" else "已解除拉黑")
+                }
+            } catch (t: Throwable) { toast("拉黑操作失败：${t.message ?: t.javaClass.simpleName}") }
         }
     }
 
