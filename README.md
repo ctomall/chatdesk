@@ -4,7 +4,7 @@
 
 [GitHub Releases](https://github.com/ctomall/chatdesk/releases/latest) · [v4.26.0 更新说明](release-notes/v4.26.0.md) · [自有桥改造说明](docs/OWN_BRIDGE_PIVOT.md)
 
-Android 8.0 及以上 · 包名 `com.ctomall.chatdesk` · versionCode `4026000`。v4.25.0 已发布（创建投票与投票卡片，官方 APK 55,329,870 bytes，SHA-256 `c717c64ee4c6bed5b25dd6ea0c15347db7f32c821684495c7e94eb30edbfa034`，Actions run `50344809798`）。**v4.26.0 新增私聊真实已读回执（不改原型视觉）：** Rust 新 JNI `nativeMarkRead(chatJid,idsText)` 调 `client.mark_as_read(&jid,None,&ids)`，成功发 `message.read_sent`；前端 `ChatDeskThread.unreadIds` 累积入站未读 ID（合并取并集、pending 保留），打开私聊或正在查看时收到新消息→本地清零并异步发已读回执；失败 Toast 不影响本地；群聊/状态暂不发送已读；共 26 个自有 JNI。纯自有库，无 Wupp 条目。
+Android 8.0 及以上 · 包名 `com.ctomall.chatdesk` · versionCode `4026000`。**v4.26.0 已发布（私聊真实已读回执，不改原型视觉）：** 官方 APK 55,487,690 bytes，SHA-256 `ee34d499a9d296574c923a04374c13b2c7eacf8bb7b64a176338be26d0dc0b37`；Actions run `50346678699` 成功；v4.25.0 免 API 更新器实测发现 v4.26.0。Rust 新 JNI `nativeMarkRead(chatJid,idsText)` 调 `client.mark_as_read(&jid,None,&ids)`，成功发 `message.read_sent`；前端 `ChatDeskThread.unreadIds` 累积入站未读 ID（合并取并集、pending 保留），打开私聊或正在查看时收到新消息→本地清零并异步发已读回执；失败 Toast 不影响本地；群聊/状态暂不发送已读；共 26 个自有 JNI。纯自有库，无 Wupp 条目。
 
 ## 4.26.0 · 私聊真实已读回执（不改原型视觉）
 
