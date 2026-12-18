@@ -1,0 +1,267 @@
+package com.ctomall.chatdesk
+
+import android.content.Context
+import android.os.Handler
+import android.os.Looper
+import android.util.Log
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import com.wa.bridge.whatsbridge.NativeBridgeCallback
+import com.wa.bridge.whatsbridge.Whatsbridge
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
+import org.json.JSONObject
+import java.util.concurrent.atomic.AtomicBoolean
+
+data class WuppBridgeState(
+    val phase: String = "idle",
+    val qrCode: String? = null,
+    val pairCode: String? = null,
+    val ownJid: String = "",
+    val message: String = "",
+    val busy: Boolean = false,
+    val eventCount: Int = 0
+)
+
+/** Pure event reducer so Wupp's native JSON event contract can be tested without loading the library. */
+internal fun reduceWuppBridgeEvent(current: WuppBridgeState, eventType: String, payloadJson: String): WuppBridgeState {
+    val json = runCatching { JSONObject(payloadJson) }.getOrDefault(JSONObject())
+    val next = current.copy(eventCount = current.eventCount + 1)
+    return when (eventType) {
+        "QR" -> {
+            val code = json.optString("code")
+            if (code.isBlank()) current else next.copy(
+                phase = "qr", qrCode = code, pairCode = null,
+                message = "用手机 WhatsApp 扫描二维码", busy = false
+            )
+        }
+        "PAIR_CODE" -> {
+            val code = json.optString("code")
+            if (code.isBlank()) current else next.copy(
+                phase = "pairCode", pairCode = code, qrCode = null,
+                message = "请在手机 WhatsApp 中输入配对码", busy = false
+            )
+        }
+        "CONNECTION_STATE" -> when (val state = json.optString("state")) {
+            "PAIRED" -> next.copy(
+                phase = "paired", qrCode = null, pairCode = null,
+                ownJid = json.optString("ownJid").ifBlank { current.ownJid },
+                message = "配对成功，正在完成登录…", busy = true
+            )
+            "CONNECTED" -> {
+                val logged = json.optBoolean("isLoggedIn", true)
+                next.copy(
+                    phase = if (logged) "connected" else "paired",
+                    qrCode = null, pairCode = null,
+                    ownJid = json.optString("ownJid").ifBlank { current.ownJid },
+                    message = if (logged) "已连接到 WhatsApp" else "正在完成登录…", busy = !logged
+                )
+            }
+            "QR_EXPIRED" -> next.copy(
+                phase = "expired", qrCode = null, busy = false,
+                message = "二维码已过期，请重新生成"
+            )
+            "CONNECT_FAILURE" -> next.copy(
+                phase = "error", qrCode = null, pairCode = null, busy = false,
+                message = json.optString("reason").ifBlank { json.optString("message") }.ifBlank { "连接失败" }
+            )
+            "DISCONNECTED" -> next.copy(
+                phase = "disconnected", qrCode = null, busy = false, message = "连接已断开"
+            )
+            "LOGGED_OUT" -> next.copy(
+                phase = "loggedOut", qrCode = null, pairCode = null, ownJid = "", busy = false,
+                message = "已退出登录并移除此设备会话"
+            )
+            "RATE_LIMITED" -> next.copy(
+                phase = "error", qrCode = null, pairCode = null, busy = false,
+                message = "请求过于频繁，请稍后再试" + json.optString("reason").takeIf { it.isNotBlank() }?.let { "：$it" }.orEmpty()
+            )
+            "STREAM_REPLACED" -> next.copy(
+                phase = "error", qrCode = null, pairCode = null, busy = false,
+                message = "连接已被另一个活动会话替换"
+            )
+            "TEMPORARY_BAN" -> next.copy(
+                phase = "error", qrCode = null, pairCode = null, busy = false,
+                message = "账号暂时受到限制，请先在官方 WhatsApp 检查账号状态"
+            )
+            "CLIENT_OUTDATED" -> next.copy(
+                phase = "error", qrCode = null, pairCode = null, busy = false,
+                message = "协议桥版本被服务器拒绝，需要更新原生库"
+            )
+            else -> next
+        }
+        else -> next
+    }
+}
+
+/**
+ * Holds the single native client runtime in this process and turns Wupp's JSON callback
+ * stream into observable UI state. Networking starts only when the user opens the linker.
+ */
+class WuppBridgeManager private constructor(context: Context) {
+    private val app = context.applicationContext
+    private val main = Handler(Looper.getMainLooper())
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val initLock = Any()
+    private val starting = AtomicBoolean(false)
+    @Volatile private var initialized = false
+
+    var state by mutableStateOf(WuppBridgeState())
+        private set
+
+    private fun update(block: (WuppBridgeState) -> WuppBridgeState) {
+        if (Looper.myLooper() == Looper.getMainLooper()) state = block(state)
+        else main.post { state = block(state) }
+    }
+
+    private fun onNativeEvent(type: String, payload: String) {
+        if (type == "BRIDGE_LOG") {
+            Log.d("WuppBridge", payload.take(600))
+            val text = runCatching { JSONObject(payload).optString("msg") }.getOrDefault("")
+            if (text.contains("Failed to connect") || text.contains("HTTP request timed out")) {
+                main.post {
+                    if (state.phase in setOf("starting", "requestingCode", "paired")) {
+                        state = state.copy(
+                            phase = "error", busy = false,
+                            message = "原生协议桥已启动，但连接 WhatsApp 超时。请检查设备网络或代理后重试。"
+                        )
+                    }
+                }
+            }
+            return
+        }
+        main.post { state = reduceWuppBridgeEvent(state, type, payload) }
+    }
+
+    /** Loads the library and starts Wupp's bot runner, which requests a QR code when not linked. */
+    fun start() {
+        synchronized(initLock) {
+            if (initialized || !starting.compareAndSet(false, true)) return
+        }
+        update {
+            it.copy(
+                phase = "starting", qrCode = null, pairCode = null, busy = true,
+                message = "正在初始化原生协议桥…"
+            )
+        }
+        scope.launch {
+            try {
+                if (!Whatsbridge.isNativeLoaded) {
+                    throw IllegalStateException(Whatsbridge.nativeLoadError?.message ?: "whatsbridge_rs 未加载")
+                }
+                Whatsbridge.initialize(app.filesDir.absolutePath, NativeBridgeCallback { type, payload -> onNativeEvent(type, payload) })
+                initialized = true
+                starting.set(false)
+                update {
+                    if (it.phase == "starting") it.copy(message = "正在连接 WhatsApp，等待二维码…", busy = true) else it
+                }
+            } catch (t: Throwable) {
+                starting.set(false)
+                update {
+                    it.copy(
+                        phase = "error", qrCode = null, pairCode = null, busy = false,
+                        message = "协议桥初始化失败：${t.message ?: t.javaClass.simpleName}"
+                    )
+                }
+            }
+        }
+    }
+
+    /**
+     * Requests the 8-character phone link code. Wupp's native method blocks until WhatsApp
+     * answers, so it must run on the IO dispatcher. Pairing still has to be confirmed on the phone.
+     */
+    fun requestPairCode(input: String) {
+        val digits = input.filter { it.isDigit() }
+        if (digits.length < 7) {
+            update { it.copy(message = "请输入含国家代码的手机号（至少 7 位数字）") }
+            return
+        }
+        if (!initialized) {
+            start()
+            update { it.copy(message = "正在初始化协议桥，请稍候再获取配对口令") }
+            return
+        }
+        if (state.busy) return
+        update { it.copy(busy = true, qrCode = null, pairCode = null, phase = "requestingCode", message = "正在向 WhatsApp 请求配对码…") }
+        scope.launch {
+            try {
+                val code = Whatsbridge.pairWithPhoneNumber(digits)
+                if (code.isBlank()) {
+                    update { it.copy(phase = "error", busy = false, message = "没有收到配对码，请重试") }
+                } else {
+                    update { it.copy(phase = "pairCode", pairCode = code, qrCode = null, busy = false, message = "请在手机 WhatsApp 中输入配对码") }
+                }
+            } catch (t: Throwable) {
+                update {
+                    it.copy(
+                        phase = "error", qrCode = null, pairCode = null, busy = false,
+                        message = "无法获取配对码：${t.message ?: t.javaClass.simpleName}"
+                    )
+                }
+            }
+        }
+    }
+
+    /** Resets the socket / asks the runner to reconnect after a QR expiry or disconnect. */
+    fun reconnect() {
+        if (!initialized) {
+            start()
+            return
+        }
+        update { it.copy(phase = "starting", qrCode = null, pairCode = null, busy = true, message = "正在重新连接 WhatsApp…") }
+        scope.launch {
+            try {
+                Whatsbridge.resetSocket()
+                Whatsbridge.connect()
+            } catch (t: Throwable) {
+                update {
+                    it.copy(
+                        phase = "error", busy = false,
+                        message = "重新连接失败：${t.message ?: t.javaClass.simpleName}。可尝试重启应用后再连接。"
+                    )
+                }
+            }
+        }
+    }
+
+    fun disconnect() {
+        if (!initialized) return
+        update { it.copy(busy = true, message = "正在断开连接…") }
+        scope.launch {
+            runCatching { Whatsbridge.disconnect() }
+            update { it.copy(phase = "disconnected", qrCode = null, pairCode = null, busy = false, message = "已断开连接（登录会话仍保存在本机）") }
+        }
+    }
+
+    fun logout() {
+        if (!initialized) return
+        update { it.copy(busy = true, message = "正在退出登录并移除设备会话…") }
+        scope.launch {
+            try {
+                Whatsbridge.logout()
+                update {
+                    it.copy(
+                        phase = "loggedOut", qrCode = null, pairCode = null, ownJid = "", busy = false,
+                        message = "已退出登录并移除此设备会话"
+                    )
+                }
+            } catch (t: Throwable) {
+                update {
+                    it.copy(busy = false, phase = "error", message = "退出登录失败：${t.message ?: t.javaClass.simpleName}")
+                }
+            }
+        }
+    }
+
+    companion object {
+        @Volatile private var instance: WuppBridgeManager? = null
+        fun get(context: Context): WuppBridgeManager =
+            instance ?: synchronized(this) {
+                instance ?: WuppBridgeManager(context).also { instance = it }
+            }
+    }
+}

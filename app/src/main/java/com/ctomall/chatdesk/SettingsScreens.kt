@@ -55,7 +55,7 @@ fun SettingsScreen(store: ChatDeskStore, updateController: UpdateController) {
                             Text("数据保存在这台设备 · 无需登录", color = c.text2, fontSize = 13.sp, modifier = Modifier.padding(top = 2.dp))
                         }
                     }
-                    DsIconButton("qr", "二维码", { store.openSheet(SheetKind.Qr) })
+                    DsIconButton("qr", "连接 WhatsApp", { store.navigate(Screen.Link) })
                     DsIconButton("plus", "添加账户", { store.showToast("本机模式无需多账户") })
                 }
             }
@@ -134,12 +134,12 @@ fun SettingsDetailScreen(store: ChatDeskStore, key: String) {
 @Composable
 private fun DevicesDetail(store: ChatDeskStore) {
     if (BuildConfig.BUILD_TYPE == "bridge") {
-        BridgeCard()
+        BridgeCard({ store.navigate(Screen.Link) })
         return
     }
     val c = dsColors
     if (BuildConfig.BUILD_TYPE == "release") {
-        BridgeCard()
+        BridgeCard({ store.navigate(Screen.Link) })
         Spacer(Modifier.height(12.dp))
     }
     Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth().padding(top = 14.dp)) {
@@ -163,10 +163,8 @@ private fun DevicesDetail(store: ChatDeskStore) {
         }
     }
     Spacer(Modifier.height(11.dp))
-    DsInfoNote("关于设备关联", "当前版本无需登录，也没有关联其他设备或账号。设备配对服务尚未接入。上方“检查原生桥”只查询 Wupp 原生库的本机离线状态，不代表已登录 WhatsApp。")
+    DsInfoNote("关于设备关联", "ChatDesk 本机工作台不需要登录。上方“连接 WhatsApp”使用 Wupp v1.1.2 的真实 Rust 协议桥，把你本人已登录的 WhatsApp 账号关联为独立伴随设备；配对需要手机的官方 WhatsApp 确认。当前阶段只验证连接与登录状态，消息收发将在后续阶段逐项接入。")
     Spacer(Modifier.height(14.dp))
-    DsButton("设备配对", { store.openSheet(SheetKind.Qr) }, Modifier.fillMaxWidth(), kind = ButtonKind.Primary, icon = "qr")
-    Spacer(Modifier.height(10.dp))
     DsButton("账户与隐私", { store.navigate(Screen.SettingsDetail("account")) }, Modifier.fillMaxWidth(), kind = ButtonKind.Ghost, icon = "key")
 }
 

@@ -1,8 +1,16 @@
-# ChatDesk 2.3.0 · 完整界面回归版
+# ChatDesk 2.4.0 · 真实协议桥接入（第一阶段）
 
-[GitHub Releases](https://github.com/ctomall/chatdesk/releases/latest) · [v2.3.0 更新说明](release-notes/v2.3.0.md)
+[GitHub Releases](https://github.com/ctomall/chatdesk/releases/latest) · [v2.4.0 更新说明](release-notes/v2.4.0.md) · [Wupp 功能与协议桥审计](docs/WUPP_PARITY_AUDIT.md)
 
-Android 8.0 及以上 · 包名 `com.ctomall.chatdesk` · versionCode `2003000`。原生 2.0.2 及以上版本可在 **工具 → 在线更新** 升级，或直接覆盖安装，不要卸载。
+Android 8.0 及以上 · 包名 `com.ctomall.chatdesk` · versionCode `2004000`。已发布版为 2.3.0；2.4.0 已完成本地构建与模拟器验证，待发布到 GitHub 时才推标签。
+
+## 2.4.0 · 真实协议桥 P1
+
+- 设置 → 已关联的设备 → 连接 WhatsApp（或设置页右上角二维码图标）进入 `WuppLinkScreen`。
+- 使用随包的 Wupp v1.1.2（MIT）Rust 库初始化真实会话：请求二维码/手机号配对码，监听 `QR`、`PAIR_CODE`、`CONNECTION_STATE`（`PAIRED`、`CONNECTED`、`QR_EXPIRED`、`CONNECT_FAILURE`、`RATE_LIMITED`、`LOGGED_OUT` 等），支持断开、重连与确认后退出登录。
+- 本阶段只接入连接/登录状态；聊天页仍是本机记录，真实消息、联系人、媒体与通话按审计中的 P2–P7 逐项实现。已确认 x86_64 `.so` 导出全部 79 个 JNI 函数；应用现已声明并调用会话相关子集。
+- 模拟器实测：原生库加载、`whatsapp-rust` 初始化与连接尝试成功；当前无头模拟器直连 `web.whatsapp.com` 超时，因此尚未完成真实二维码/配对码握手。超时会在界面如实显示并提供重试，不显示虚假二维码。
+- 非官方客户端可能违反 WhatsApp 服务条款并导致账号限流或受限，请只绑定本人账号，不用于群发或骚扰。
 
 ## 已恢复的 2.0.3 页面
 
@@ -17,7 +25,7 @@ Android 8.0 及以上 · 包名 `com.ctomall.chatdesk` · versionCode `2003000`�
 - **没有预置数据**：联系人、会话、消息、通话和近况首次安装均为空。可新建本机联系人和文字记录。
 - **没有假回执/假通话**：文字记录标记为“本机”，不显示送达/已读；拨号请求通过 `ACTION_DIAL` 交给系统拨号器，界面如实显示“已请求打开”；回电通过系统日历新建事件，由用户确认保存。
 - **附件走系统分享**：图片或文件由系统文件选择器选取，经系统分享面板交给其他应用，不上传到 ChatDesk。
-- **未连接的服务如实说明**：WhatsApp 登录/消息、推送、商品目录、群组、云同步等尚未接入，对应入口显示说明或本机空状态，不展示虚构内容。
+- **未连接的服务如实说明**：WhatsApp 登录已进入第一阶段真实接入；消息、推送、商品目录、群组、云同步等尚未接入，对应入口显示说明或本机空状态，不展示虚构内容。
 
 ## 升级兼容
 

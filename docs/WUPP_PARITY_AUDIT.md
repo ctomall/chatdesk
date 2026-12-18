@@ -1,0 +1,102 @@
+# Wupp v1.1.2 功能与协议桥审计（ChatDesk 对标实现）
+
+> 审计对象：`hanzalaramz/Wupp` 标签 **v1.1.2**（MIT）。该标签共 492 个文件，其中 Android/Kotlin 196 个、`rustbridge` Rust 文件 17 个。
+> 不复制后来改为 PolyForm Strict 的提交或资源。ChatDesk 保留自己的品牌、包名、签名、界面和更新通道；只按功能行为自行实现，并保留 MIT 声明。
+
+## 1. 总体分层
+
+| 层 | Wupp 的做法 | ChatDesk 现状 | 目标做法 |
+|---|---|---|---|
+| Compose UI | `ui/screens`、`ui/components`、`ui/icons` 共 113 个文件；底部多 Tab、会话/通话/更新/社区/频道/工具 | ChatDesk 已有自己的四栏与设置中心（2.3.0） | 保留 ChatDesk 视觉，按功能逐项改为真实数据源 |
+| 应用服务 | `WaRealtimeService` 前台服务（约 8000 行）：初始化桥、事件路由、Room 写入、通知、心跳、重连、发送队列、限额保护 | 当前没有长期存活的协议服务 | 先做应用内单例会话控制，再升级前台服务 |
+| 本地数据 | Room：chats/messages、编辑历史、反应、polls、outbox、contacts、status 等 | `SharedPreferences` 本机工作台 | 协议数据独立存储，先只读同步与文本核心 |
+| JNI 包装 | `com.wa.bridge.whatsbridge.Whatsbridge`：79 个 `native*` 方法；`NativeBridgeCallback.onJsonEvent(type,json)` | 只声明了 2 个状态方法；库是 Wupp v1.1.2 官方 APK 原样提取 | 同一个 `.so` 已导出全部 79 个 JNI 符号；可以逐项声明并调用，无需先重编译 Rust |
+| Rust 桥 | `rustbridge/src`：`client.rs`、`events.rs`、`jni_api.rs`、`runtime.rs`、`messaging.rs`、`contacts_groups.rs`、`interactive.rs`、`polls.rs`、`voip*.rs`、`scheduled.rs`、`meta_db.rs`、`mobile_companion.rs` | 未使用源码；随包三 ABI `.so` | 短期直接使用既有 v1.1.2 二进制 JNI；如需补丁，再从 MIT 标签的源码与锁定依赖重建 |
+| 协议引擎 | 依赖 `hanzalaramz/whatsapp-rust` 固定 rev `d1e0791…`，features 包含 SQLite、tokio、mobile-core、VoIP（mlow/encoded/relay） | `.so` 内已包含 | 不重写协议算法；按插件式边界调用现成桥，逐项暴露能力 |
+
+### 1.1 已证实的桥能力
+
+对 `app/src/bridge/jniLibs/x86_64/libwhatsbridge_rs.so` 执行 `llvm-nm -D --defined-only`：
+
+- 79 个已导出 `Java_com_wa_bridge_whatsbridge_Whatsbridge_native*` 符号，包含 `nativeInitClient`、`nativeConnectClient`、`nativePairWithPhoneNumber`、`nativeSendTextMessage`、`nativeRequestMediaDownload`、`nativeStartOutgoingCall` 等。
+- 因此可以把 ChatDesk 的 JNI 声明从 2 个逐步扩充到完整能力，不需要改 JNI 方法名或重新打包原生库。
+
+## 2. 协议桥工作流（Rust + Kotlin）
+
+### 2.1 初始化与配对
+
+1. 应用在 `filesDir` 下初始化桥：`Whatsbridge.initClient(filesDir.absolutePath, NativeBridgeCallback)`。
+2. `rustbridge/src/client.rs::init_client` 打开 `wa_rust.db`（SQLite/WAL，保存设备密钥、Signal 会话、LID/PN 映射、元数据等），创建 `whatsapp-rust` 客户端并启动 runner。
+3. `initClient` 自己会开始连接；Wupp 注释明确提醒不要在初始化后立刻调用 `connectClient()`，否则 Noise 握手可能被打断。
+4. 未登录时事件流发出 `QR`（`{code}`），或应用调用 `pairWithPhoneNumber(phone)` 等待 `PAIR_CODE`（`{code}`）。
+5. `events.rs` 将 SDK 事件转成 JSON：`PAIRED`（已完成配对但可能还要等 515 重启/认证）→ `CONNECTED`（携带 ownJid/ownLid/isLoggedIn）；失败/过期/限流/被替换分别发 `CONNECT_FAILURE`、`QR_EXPIRED`、`RATE_LIMITED`、`STREAM_REPLACED` 等。
+6. 回调在专用 JVM 线程执行 `NativeBridgeCallback.onJsonEvent(type, payloadJson)`；Kotlin 侧再分发给主线程/业务协程。
+
+### 2.2 Wupp 事件分发清单（`WaRealtimeService.dispatchEvent`）
+
+- 会话：`QR`、`PAIR_CODE`、`CONNECTION_STATE`（等价旧事件 `CONNECTED`/`CONNECT_FAILURE`/`LOGGED_OUT`/`TEMPORARY_BAN`/`CLIENT_OUTDATED`/`RATE_LIMITED`/`STREAM_REPLACED`）。
+- 消息：`MESSAGE_UPSERT`、`MESSAGE_EDIT`、`MESSAGE_REVOKE`、`MESSAGE_REACTION`、`POLL_VOTE`、`POLL_OPTIONS`、`MESSAGE_PIN_IN_CHAT`、`RECEIPT`、`CHAT_PRESENCE`、`PRESENCE`、`VIEW_ONCE_*`、`UNDECRYPTABLE_*`。
+- 媒体：`MEDIA_DOWNLOAD_STATUS`、`MEDIA_DOWNLOADED`、`STICKER_ACTION`。
+- 同步：`HISTORY_SYNC_BATCH`、`CONTACTS_SYNC_BATCH`、`GROUPS_SYNC_BATCH`、`NEWSLETTERS_SYNC_BATCH`、`LID_PN_MAPPINGS`、`MEMBER_LABEL*`、`USERNAMES_UPDATE`。
+- 状态/资料：`STATUS_UPSERT`、`PROFILE_UPDATE`、`CHAT_META_UPDATE`。
+- 通话：`CALL_INCOMING`、`CALL_LOG_UPSERT`、`CALL_STATE_UPDATE`、`CALL_VIDEO_STATE`、`CALL_KEYFRAME_NEEDED`、`CALL_NETWORK`、`CALL_TERMINATED`、`CALL_ACCEPTED_ELSEWHERE`。
+- 日志：`BRIDGE_LOG`（仅诊断，不并入业务状态）。
+
+### 2.3 Wupp 的 JNI 能力分组
+
+| 能力组 | 代表 native 方法 |
+|---|---|
+| 会话 | `nativeInitClient`、`nativeConnectClient`、`nativeDisconnectClient`、`nativeShutdownClient`、`nativeLogoutClient`、`nativeResetSocket`、`nativeReconnectAfterNetworkSwitch`、`nativePairWithPhoneNumber`、`nativeIsLoggedIn`、`nativeIsConnected`、`nativeGetOwnJID` |
+| 文本/交互 | `nativeSendTextMessage`、`nativeGenerateMessageId`、`nativeEditMessage`、`nativeRevokeMessage`、`nativeSendReaction`、`nativePinChatMessage`、`nativeSendPoll`、`nativeVotePoll`、`nativeFindByUsername`、`nativeResolveInviteLink`、`nativeJoinInvite` |
+| 媒体/位置/名片 | `nativeSendMediaMessage`、`nativeSendGifMessage`、`nativeSendLocationMessage`、`nativeSendContactMessage`、`nativeRequestMediaDownload`、`nativeSetOutboundMediaMeta`、`nativeFetchFullProfilePicture`、`nativeHasCachedMediaMeta`、`nativeIsMediaDownloadInFlight` |
+| 同步/资料 | `nativeSyncContactsAndAvatars`、`nativeVerifyNumbersOnWhatsApp`、`nativeGetGroupParticipantsJson`、`nativeGetGroupInfoJson`、`nativeResolveParticipantNamesJson`、`nativeGetOwnProfileJson`、`nativeSetOwnPushName`、`nativeSetOwnAbout`、`nativeGetAccountPrivacySettingsJson`、`nativeSetAccountPrivacySetting`、`nativeSetContactBlocked`、`nativeGetBlocklistJson` |
+| 会话元数据/已读 | `nativePinChat`、`nativeMuteChat`、`nativeArchiveChat`、`nativeDeleteChatRemote`、`nativeMarkReadManual`、`nativeSendPlayedReceiptManual`、`nativeSendChatPresenceManual`、`nativeSubscribeContactPresence`、`nativeRequestOlderMessages`、`nativeRequestGroupHistoryBackfill`、`nativeFetchNewsletterMessages`、`nativeToggleNewsletterMute` |
+| 自动下载 | `nativeSetAutoDownloadPolicy`、`nativeSetChatAutoDownload`、`nativeSetPerChatAutoDownloadJson` |
+| 通话/VoIP | `nativeStartOutgoingCall`、`nativeAcceptIncomingCall`、`nativeRejectCall`、`nativeTerminateCall`、`nativeSetCallMuted`、`nativeSetCallVideoEnabled`、`nativeSetCallVideoOrientation`、`nativeRequestPeerKeyframe`、`nativePush/PullVoipAudio*`、`nativePush/PullVoipVideo*`、`nativeVoipVideoTargetBitrate` |
+| 幽灵在线 | `nativeSetGhostPresence` |
+
+### 2.4 稳定性/限流保护（`ARCHITECTURE.md` 与源码注释）
+
+- 联系人/头像全局同步最多每 10 分钟一次；头像请求 700ms 合并、每批 ≤35 个 JID，并加 350–650ms 抖动。
+- 频道 15 分钟内不重复拉取；列表请求 500–900ms 抖动。
+- 任意 429/503 触发 60 秒（流 429 为 180 秒）全局熔断，后台自动同步停。
+- 自动媒体下载 4 并发信号量 + 去重；头像未命中缓存 12–24 小时。
+- 群/频道历史补拉、占位消息重发、号码验证均有冷却；验证号码 30 秒冷却、≤25 个/批。
+- 对“无历史私聊”发起出站之前本地拦截（Wupp 称 Error 463 guard），提醒先从官方手机发首条；群组/状态/频道不受限。
+
+## 3. 前端功能矩阵与实现顺序
+
+| 阶段 | 功能（Wupp v1.1.2 对应） | 关键实现点 | ChatDesk 当前状态 |
+|---|---|---|---|
+| **P1 本次** | 连接/登录：二维码、手机号配对码、连接状态、退出 | 扩 JNI 声明；初始化 `filesDir`；回调收敛为状态；二维码用 ZXing 渲染；断开/注销确认 | 原来只有离线 `probe()`；本次新增 `WuppBridgeManager` + `WuppLinkScreen`，接入设备设置卡 |
+| P2 | 真实会话与文本 | `MESSAGE_UPSERT`、`MESSAGE_EDIT/REVOKE/REACTION`、`RECEIPT`、已读/输入状态、历史同步；把 ChatDesk 联系人/会话切到桥事件 | 目前是 SharedPreferences 本机记录，不连网 |
+| P3 | 发送文本/引用/表情/编辑/撤回/投票 | `sendTextMessage`、`editMessage`、`revokeMessage`、`sendReaction`、`sendPoll/votePoll`；先做 outbox 状态与失败重试 | 未接入 |
+| P4 | 媒体消息 | 图片/视频/语音/文件/GIF/贴纸、View Once、下载队列、缩略图与播放；`Media3`/Coil/相机需按需引入 | 目前仅系统分享附件，无真实收发 |
+| P5 | 联系人/资料/群组/频道/状态 | 联系人同步、头像、备注、拉黑、群元数据/成员、邀请链接、社区、频道、状态发布/查看/回复 | 仅本机手动增删联系人 |
+| P6 | 产品化增强 | 草稿、常用语、定时消息、归档/置顶/静音、全局搜索、导出/备份、多账户、自动下载策略、隐私开关（幽灵在线、隐藏已读、保留撤回） | 主题/通用语/近况已有本机版 |
+| P7 | 原生 VoIP 通话 | `voip.rs`/`voip_net.rs` + Kotlin `core/calling` 音频/视频管线、Telecom、前台服务、权限与铃声 | 当前只打开系统拨号器 |
+| P8 | 视觉/动效 | AMOLED/玻璃材质、壁纸、图标包、三种主页布局、底部导航编辑器、动效 token | ChatDesk 自有主题/动效已完整 |
+
+> 每个阶段都必须在此之前明确：新增权限、数据迁移、离线空状态、失败/重试路径、自动化测试、真机或模拟器验证。不把未验证的真实账号步骤写成“已通过”。
+
+## 4. 风险与边界
+
+- **WhatsApp 条款/账号风险**：Wupp 是独立非官方伴随客户端，接入的是 WhatsApp 多设备协议；可能违反服务条款并导致限流、临时限制或封号。只绑定自己的账号，不做群发/自动化骚扰。保持 Wupp 的限流冷却、抖动、未知号码出站保护；不要承诺零风险。
+- **许可**：只使用 v1.1.2（MIT）代码/二进制；保留版权与许可文本。不能把 v1.1.2 之后改为 PolyForm Strict 的代码或素材搬进 ChatDesk。对 Wupp 图标、字体、音频等品牌资源不直接复制，界面继续用 ChatDesk 自己的资源。
+- **测试限制**：配对二维码/手机配对码需要真实手机扫描或输入，代理环境还可能阻断握手。自动化只验证事件状态机、JNI 加载和模拟器上的本地 UI；真账号连通性需用户在本人设备上确认。
+
+## 5. P1 验收
+
+- [x] 原生库由应用自身加载，初始化真实 `NativeBridgeCallback`，不自动在启动时联网（只有进入“连接 WhatsApp”页面并开始连接）。
+- [x] 展示二维码（ZXing）或手机号配对码，以及等待/过期/失败/已连接/已断开/已退出状态。
+- [x] 可请求手机号配对码、重新连接、断开、确认后退出登录。
+- [x] 设备页的旧离线测试卡改为“连接 WhatsApp”真实入口，并保留 MIT 归属。
+- [x] 单元测试覆盖事件状态机和配对校验；构建/升级验证记录在案。
+
+**P1 实测记录（2026-12-18）**
+
+- 9 项 JVM/Robolectric 测试通过：既有 6 项回归 + 3 项桥事件状态机测试。
+- Android 16 x86_64 模拟器安装官方 v2.3.0 后覆盖安装本地签名 v2.4.0；进入设置 → 已关联的设备 → 连接 WhatsApp。
+- 应用进程 logcat 证明 `libwhatsbridge_rs.so` 由应用加载，`whatsapp_rust::bot` 创建客户端并输出 `INIT mode=WEB_COMPANION_WS loggedIn=false`。
+- 无头模拟器未配置可用代理，Rust 侧请求 `https://web.whatsapp.com/sw.js` 超时并进入重试；UI 如实显示连接失败。真实二维码/手机配对码握手和本人账号登录尚未在该模拟器完成，需要用户在可访问 WhatsApp 的手机上配对后确认；在此之前不宣称真机登录通过。
+- 官方 GitHub v2.4.0 发布**尚未执行**；需要单独发布时再提交/推标签。

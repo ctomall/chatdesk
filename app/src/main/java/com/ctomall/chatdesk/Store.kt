@@ -37,6 +37,7 @@ sealed interface Screen {
     data object Settings : Screen
     data object Update : Screen
     data object About : Screen
+    data object Link : Screen
 }
 
 enum class MenuKind { ChatList, Calls, Tools, Chat, Contact }
