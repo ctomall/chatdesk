@@ -4,7 +4,7 @@
 
 [GitHub Releases](https://github.com/ctomall/chatdesk/releases/latest) · [v4.8.0 更新说明](release-notes/v4.8.0.md) · [自有桥改造说明](docs/OWN_BRIDGE_PIVOT.md)
 
-Android 8.0 及以上 · 包名 `com.ctomall.chatdesk` · versionCode `4008000`。v4.7.0 已发布（免 API 在线更新、历史同步、图片发送等，Actions run `50311468430`）。**v4.8.0 恢复主聊天列表原样式：** 移除“真实 WhatsApp”分区标题与每行“真实”标签，真实桥会话自然排入主列表；隐藏旧版 `[暂不支持的旧消息]` 占位主列表条目（仍保留在真实会话子页）；未解析 LID 显示为“联系人 …后6位”。纯自有 Rust 桥未改，APK 无 Wupp 条目。
+Android 8.0 及以上 · 包名 `com.ctomall.chatdesk` · versionCode `4008000`。**v4.8.0 已发布（恢复主聊天列表原样式）：** 官方 APK 54,198,718 bytes，SHA-256 `a76c39eedc83ead549a46984844a54ce315dd4970f0c915c719fd65e3dd8bd2a`；Actions run `50313497335` 成功；v4.7.0 免 API 更新器实测发现 v4.8.0。移除“真实 WhatsApp”分区标题与每行“真实”标签，真实桥会话自然排入主列表；隐藏旧版 `[暂不支持的旧消息]` 占位主列表条目（仍保留在真实会话子页）；未解析 LID 显示为“联系人 …后6位”。纯自有 Rust 桥未改，APK 无 Wupp 条目。
 
 ## 4.8.0 · 主聊天列表回归原样式
 
