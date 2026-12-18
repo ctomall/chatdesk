@@ -181,3 +181,4 @@
 - 新增 `WuppPrivacyScreen.kt`：真实桥连接状态说明、两个 Material3 Switch、隐私边界与效果说明；入口位于连接 WhatsApp 页面。
 - 测试：新增隐私偏好持久化与切换测试，全套 21 项通过。真实幽灵在线与已读回执效果需在本人手机联网验证；不宣称零风控。
 - P6c 仍待：输入/录音状态发送与隐藏、草稿/常用语接入真实会话、定时消息、搜索、备份、多账号等。
+- **v3.1.0 正式发布**：Actions run `50289652366` 成功；测试统一使用 Robolectric SDK 35，离线仅需单个 `android-all-instrumented:15-robolectric-12650502-i7`，避开 Maven 对 SDK 14 大包的 429。官方 APK 59,053,579 bytes，SHA-256 `3baefc2c42479f0dc43837557530df2ba8530cb297d63106b2952e039acd97d9`，签名与旧版一致；v3.0.0 更新器实测发现 v3.1.0。

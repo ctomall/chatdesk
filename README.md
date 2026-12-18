@@ -2,7 +2,7 @@
 
 [GitHub Releases](https://github.com/ctomall/chatdesk/releases/latest) · [v3.1.0 更新说明](release-notes/v3.1.0.md) · [Wupp 功能与协议桥审计](docs/WUPP_PARITY_AUDIT.md)
 
-Android 8.0 及以上 · 包名 `com.ctomall.chatdesk` · versionCode `3001000`。v3.0.0 已发布（APK 59,037,195 bytes，SHA-256 `470553f0c4c7c44dcd2424cb06135ce311bba30f7e45c436edcf2335d491d58f`，v2.9.0 更新器实测发现 v3.0.0）。**v3.1.0 新增隐私与在线设置（P6b）**，作为本步独立版本发布。
+Android 8.0 及以上 · 包名 `com.ctomall.chatdesk` · versionCode `3001000`。**v3.1.0 已发布**（隐私与在线设置 P6b）：官方 APK 59,053,579 bytes，SHA-256 `3baefc2c42479f0dc43837557530df2ba8530cb297d63106b2952e039acd97d9`；v3.0.0 更新器实测发现 v3.1.0。
 
 ## 3.1.0 · 隐私与在线设置（P6b）
 
