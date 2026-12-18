@@ -4,7 +4,7 @@
 
 [GitHub Releases](https://github.com/ctomall/chatdesk/releases/latest) · [v4.18.0 更新说明](release-notes/v4.18.0.md) · [自有桥改造说明](docs/OWN_BRIDGE_PIVOT.md)
 
-Android 8.0 及以上 · 包名 `com.ctomall.chatdesk` · versionCode `4018000`。v4.17.0 已发布（视频上传与发送，官方 APK 55,130,390 bytes，SHA-256 `31b6818e539020882a0d5caa7ac6215aaca8aa18c80e731211ca9ceb8c356e49`，Actions run `50328419266`）。**v4.18.0 新增入站视频下载与外部播放（不改原型视觉）：** Rust 暂存视频原消息，`durationSec` 取 `video_message.seconds`；新 JNI `nativeDownloadVideo` 用 `DownloadParams::encrypted(...MediaType::Video)` + `client.download` 下载解密到 `filesDir/chatdesk_media`，发 `media.downloaded(kind=VIDEO)`；前端 `[视频] m:ss` 预览、未下载提示“点按可下载视频”、操作面板“下载视频”、下载后点按视频卡片用 FileProvider + ACTION_VIEW 交系统应用播放。纯自有库，无 Wupp 条目。
+Android 8.0 及以上 · 包名 `com.ctomall.chatdesk` · versionCode `4018000`。**v4.18.0 已发布（入站视频下载与外部播放，不改原型视觉）：** 官方 APK 55,180,690 bytes，SHA-256 `8e61ab566d18520c1dd38e55271e4aa1f206323c2ff78b821b7f3ad07b515d04`；Actions run `50329903808` 成功；v4.17.0 免 API 更新器实测发现 v4.18.0。Rust 暂存视频原消息，`durationSec` 取 `video_message.seconds`；新 JNI `nativeDownloadVideo` 用 `DownloadParams::encrypted(...MediaType::Video)` + `client.download` 下载解密到 `filesDir/chatdesk_media`，发 `media.downloaded(kind=VIDEO)`；前端 `[视频] m:ss` 预览、未下载提示“点按可下载视频”、操作面板“下载视频”、下载后点按视频卡片用 FileProvider + ACTION_VIEW 交系统应用播放。纯自有库，无 Wupp 条目。
 
 ## 4.18.0 · 入站视频下载与外部播放（不改原型视觉）
 
