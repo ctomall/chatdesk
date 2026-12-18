@@ -1,10 +1,16 @@
-# ChatDesk 4.5.0 · 自有 Rust 协议桥：历史同步、旧会话与会话名回填
+# ChatDesk 4.6.0 · 自有 Rust 协议桥：历史同步 + 真实图片发送
 
 > v4.0.0 是方向纠正后的第一个 ChatDesk 自有协议桥版本：使用 ChatDesk 自己的 Rust crate（基于 MIT `whatsapp-rust`）、自有 JNI 与自有事件信封，移除 Wupp 预编译库、JNI 包、Wupp 前端文件与资产。当前自有桥范围：连接、二维码/配对码与文本收发；更多能力在后续版本逐项迁移。详见 [自有 Rust 桥改造说明](docs/OWN_BRIDGE_PIVOT.md)。
 
-[GitHub Releases](https://github.com/ctomall/chatdesk/releases/latest) · [v4.5.0 更新说明](release-notes/v4.5.0.md) · [自有桥改造说明](docs/OWN_BRIDGE_PIVOT.md)
+[GitHub Releases](https://github.com/ctomall/chatdesk/releases/latest) · [v4.6.0 更新说明](release-notes/v4.6.0.md) · [自有桥改造说明](docs/OWN_BRIDGE_PIVOT.md)
 
-Android 8.0 及以上 · 包名 `com.ctomall.chatdesk` · versionCode `4005000`。**v4.5.0 已发布（自有桥历史同步）：** 官方 APK 53,848,254 bytes，SHA-256 `cd6e0987f4e566b5f4e9327a820774360bbb526c44afdb4506896e576291317d`；Actions run `50308421391` 成功；v4.4.0 官方更新器实测发现 v4.5.0。Rust 订阅 `HistorySync`，发出自有 `chat.history`（会话名/归档/置顶/未读/最近时间 + 历史消息）与 `history.progress`；前端合并去重历史会话与消息、回填旧聊天到主列表并显示同步进度。仍只含纯自有 `libchatdesk_bridge.so`，APK 无 Wupp `.so`/包名/资产。
+Android 8.0 及以上 · 包名 `com.ctomall.chatdesk` · versionCode `4006000`。v4.5.0 已发布（自有桥历史同步，官方 APK 53,848,254 bytes，SHA-256 `cd6e0987f4e566b5f4e9327a820774360bbb526c44afdb4506896e576291317d`，Actions run `50308421391`）。**v4.6.0 新增真实图片发送：** Rust 用 `client.upload` 上传图片并 `media::image_message` 发送；前端图片选择器、本地预览、caption、PENDING→SENT/FAILED 状态。仍只含纯自有 `libchatdesk_bridge.so`，APK 无 Wupp `.so`/包名/资产。
+
+## 4.6.0 · 自有桥真实图片发送
+
+- Rust 新增 JNI `nativeSendImage(chatJid,filePath,caption,mimeType)`：读本地图片 → `client.upload(MediaType::Image, UploadOptions::default())` → `media::image_message(ImageOptions{caption,mimetype})` → `client.send_message`；成功发 `message.sent`（kind=IMAGE）并返回消息 ID，失败发 `bridge.error`。
+- 前端：自有桥聊天详情输入框旁新增图片按钮（系统 `OpenDocument` image/*），复制到 `cache/chatdesk_out`，当前输入作 caption；本地图片预览气泡 PENDING→SENT/FAILED，保留图片路径；`ChatDeskLine` 新增 msgType/mediaPath；入站图片仍显示 `[图片]` 占位，不做下载。
+- 全套 17 项 JVM/Robolectric 测试通过（新增待发图片本地预览/发送或失败状态测试）。真实上传发送需本人手机验证。
 
 ## 4.5.0 · 自有桥历史同步与会话回填
 

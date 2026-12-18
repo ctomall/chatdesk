@@ -106,3 +106,11 @@
 - 新库：x86_64 22,838,064 bytes SHA-256 `1b312c982bab3377ea701d3c2ddb64f8dec5c861bc7e87519711c294d2b8b704`；arm64-v8a 19,542,944 bytes SHA-256 `55053b9158c16996b35bcd5569dc78645f1b13e09cba9293275b13dbd3f3345f`。
 - 测试：新增 `chat.history`/`history.progress` 解析；新增历史合并/去重/元数据/图片预览测试，全套 16 项通过。真实历史下发依赖本人手机与 WhatsApp，自动化环境未验证；媒体正文下载、投票、联系人头像、群管理、状态与通话仍待。
 - **v4.5.0 正式发布**：Actions run `50308421391` 成功；官方 APK 53,848,254 bytes，SHA-256 `cd6e0987f4e566b5f4e9327a820774360bbb526c44afdb4506896e576291317d`（本地构建 `8c15bd27…`）；v2/v3 签名、zipalign 通过；官方 APK lib 仅含新版自有 `libchatdesk_bridge.so`（arm64 19,542,944 / x86_64 22,838,064），`wupp|whatsbridge` 命名条目 0；v4.4.0 官方更新器实测发现 v4.5.0。
+
+## Round 20：自有桥真实图片发送（v4.6.0）
+
+- 继续“前端和协议桥一块设计开发”：同版本增加 Rust 图片上传发送 JNI、前端图片选择/预览/状态与本地缓存字段。
+- Rust 新增 `nativeSendImage(chatJid,filePath,caption,mimeType)`：`std::fs::read` → `client.upload(data, whatsapp_rust::wacore::download::MediaType::Image, whatsapp_rust::UploadOptions::default())` → `ImageOptions{caption,mimetype}` + `whatsapp_rust::media::image_message` → `client.send_message(jid,message)`；成功发 `message.sent`（kind=IMAGE）返回消息 ID；失败发 `bridge.error`。
+- 新库：x86_64 23,024,688 bytes SHA-256 `f87bcf3ddbaec600ff02d809ad8d72ae6418e47881952d0f9c2d201c2a47f476`；arm64-v8a 19,697,440 bytes SHA-256 `8c7b9325d201b2e222a16700032f89aa8851f3b0bbf0a3438f581dcc406e73bf`；各新增 `nativeSendImage`（共 14 个自有 JNI 导出）。
+- 前端 `ChatDeskNativeBridge.sendImage`；`ChatDeskLine` 新增 msgType/mediaPath；`appendPendingImage` 生成带本地路径的 PENDING 图片气泡；`ChatDeskBridgeManager.sendImage` 成功后保留本地图片并 mark SENT/FAILED；`ChatDeskBridgeScreens` 图片按钮、OpenDocument image/*、`cache/chatdesk_out` 复制、caption、Bitmap 预览气泡、失败保留预览。
+- 测试：缓存新增待发图片预览/成功后保留路径/失败状态测试，全套 17 项通过。本轮不含入站图片下载，视频/语音/文件发送仍待。

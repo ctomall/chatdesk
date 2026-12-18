@@ -2,6 +2,10 @@ package com.ctomall.chatdesk
 
 import android.graphics.Bitmap
 import android.graphics.Color as AndroidColor
+import android.graphics.BitmapFactory
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -39,6 +43,10 @@ import com.google.zxing.qrcode.QRCodeWriter
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import java.io.File
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 private fun bridgeTime(timestamp: Long): String {
     if (timestamp <= 0L) return "--:--"
@@ -53,6 +61,20 @@ private fun bridgeLineStatus(status: String): String = when (status.uppercase())
     "PLAYED" -> "已播放"
     "FAILED" -> "发送失败"
     else -> status
+}
+
+private fun prepareOutboundImage(context: android.content.Context, uri: Uri): File? {
+    val mime = context.contentResolver.getType(uri) ?: "image/jpeg"
+    val ext = when {
+        mime.contains("png") -> "png"
+        mime.contains("webp") -> "webp"
+        mime.contains("gif") -> "gif"
+        else -> "jpg"
+    }
+    val dir = File(context.cacheDir, "chatdesk_out").apply { mkdirs() }
+    val file = File(dir, "img_${System.currentTimeMillis()}.$ext")
+    context.contentResolver.openInputStream(uri)?.use { input -> file.outputStream().use { output -> input.copyTo(output) } } ?: return null
+    return if (file.length() > 0L) file else null
 }
 
 @Composable
@@ -230,6 +252,22 @@ fun ChatDeskBridgeChatDetailScreen(store: ChatDeskStore, chatJid: String) {
     val actionTarget = actionTargetId?.let { id -> lines.firstOrNull { it.id == id } }
     val editTarget = editTargetId?.let { id -> lines.firstOrNull { it.id == id } }
     val revokeTarget = revokeTargetId?.let { id -> lines.firstOrNull { it.id == id } }
+    val scope = rememberCoroutineScope()
+    val imagePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            val caption = draft.trim()
+            val mime = context.contentResolver.getType(uri) ?: "image/jpeg"
+            scope.launch {
+                val file = withContext(Dispatchers.IO) { runCatching { prepareOutboundImage(context, uri) }.getOrNull() }
+                if (file == null) {
+                    store.showToast("无法读取所选图片")
+                } else {
+                    manager.sendImage(chatJid, file.absolutePath, caption, mime)
+                    draft = ""
+                }
+            }
+        }
+    }
     fun submit() {
         val text = draft.trim()
         if (text.isEmpty()) return
@@ -257,6 +295,16 @@ fun ChatDeskBridgeChatDetailScreen(store: ChatDeskStore, chatJid: String) {
                         ) {
                             if (!mine && line.senderName.isNotBlank()) Text(line.senderName, color = c.accentInk, fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
                             if (line.deleted) Text("此消息已撤回", color = c.text2, fontSize = 14.sp, lineHeight = 21.sp)
+                            else if (line.msgType.uppercase() == "IMAGE" && line.mediaPath.isNotBlank()) {
+                                val imageFile = File(line.mediaPath)
+                                val image = remember(line.mediaPath, imageFile.length()) {
+                                    if (imageFile.isFile) runCatching { BitmapFactory.decodeFile(imageFile.absolutePath)?.asImageBitmap() }.getOrNull() else null
+                                }
+                                if (image != null) {
+                                    Image(image, contentDescription = "图片消息", contentScale = ContentScale.Crop, modifier = Modifier.widthIn(max = 220.dp).heightIn(max = 220.dp).clip(RoundedCornerShape(12.dp)))
+                                    if (line.text.isNotBlank() && line.text != "[图片]") { Spacer(Modifier.height(4.dp)); Text(line.text, color = c.text, fontSize = 15.sp, lineHeight = 21.sp) }
+                                } else Text(line.text.ifBlank { "[图片]" }, color = c.text, fontSize = 15.sp, lineHeight = 21.sp)
+                            }
                             else Text(line.text, color = c.text, fontSize = 15.sp, lineHeight = 21.sp)
                             if (line.reaction.isNotBlank()) Text(line.reaction, color = c.text, fontSize = 17.sp, modifier = Modifier.padding(top = 2.dp))
                             Row(Modifier.padding(top = 3.dp), horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -271,6 +319,11 @@ fun ChatDeskBridgeChatDetailScreen(store: ChatDeskStore, chatJid: String) {
         }
         if (connected) {
             Row(Modifier.fillMaxWidth().background(c.bg).padding(horizontal = 8.dp, vertical = 6.dp), verticalAlignment = Alignment.Bottom) {
+                DsIconButton(
+                    "image", "发送图片",
+                    { runCatching { imagePicker.launch(arrayOf("image/*")) }.onFailure { store.showToast("无法打开图片选择器") } },
+                    size = 44.dp, iconSize = 23.dp, tint = c.text2
+                )
                 OutlinedTextField(
                     value = draft, onValueChange = { draft = it }, modifier = Modifier.weight(1f), placeholder = { Text("输入真实消息…") }, maxLines = 4,
                     shape = RoundedCornerShape(22.dp), textStyle = TextStyle(color = c.text, fontSize = 15.sp, lineHeight = 21.sp),

@@ -139,4 +139,26 @@ class ChatDeskBridgeCacheTest {
         assertEquals("[图片]", bob.lastText)
         assertEquals(0, bob.unread)
     }
+
+    @Test fun pendingImageKeepsLocalPreviewAndMarksSentOrFailed() {
+        var cache = ChatDeskBridgeCacheOps.appendPendingImage(ChatDeskBridgeCache(), "123@s.whatsapp.net", "local-img-1", "/cache/out/a.jpg", "海边", 7000L)
+        val pending = cache.messages["123@s.whatsapp.net"]!!.single()
+        assertEquals("IMAGE", pending.msgType)
+        assertEquals("/cache/out/a.jpg", pending.mediaPath)
+        assertEquals("海边", pending.text)
+        assertEquals("SENDING", pending.status)
+        assertEquals("海边", cache.threads.single().lastText)
+        cache = ChatDeskBridgeCacheOps.mark(cache, "123@s.whatsapp.net", "local-img-1", "SENT", serverId = "img-srv-1")
+        val sent = cache.messages["123@s.whatsapp.net"]!!.single()
+        assertEquals("img-srv-1", sent.id)
+        assertEquals("SENT", sent.status)
+        assertEquals("/cache/out/a.jpg", sent.mediaPath)
+        cache = ChatDeskBridgeCacheOps.appendPendingImage(cache, "123@s.whatsapp.net", "local-img-2", "/cache/out/b.jpg", "", 8000L)
+        cache = ChatDeskBridgeCacheOps.mark(cache, "123@s.whatsapp.net", "local-img-2", "FAILED", failure = "upload failed")
+        val failed = cache.messages["123@s.whatsapp.net"]!!.first { it.id == "local-img-2" }
+        assertEquals("[图片]", failed.text)
+        assertEquals("FAILED", failed.status)
+        assertEquals("upload failed", failed.failure)
+        assertEquals("/cache/out/b.jpg", failed.mediaPath)
+    }
 }

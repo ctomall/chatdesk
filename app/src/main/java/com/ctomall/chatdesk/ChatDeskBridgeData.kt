@@ -27,7 +27,9 @@ data class ChatDeskLine(
     val failure: String = "",
     val reaction: String = "",
     val edited: Boolean = false,
-    val deleted: Boolean = false
+    val deleted: Boolean = false,
+    val msgType: String = "TEXT",
+    val mediaPath: String = ""
 )
 
 @Serializable
@@ -47,7 +49,8 @@ object ChatDeskBridgeCacheOps {
         val line = ChatDeskLine(
             id = message.id, chatJid = message.chatJid, senderJid = message.senderJid,
             senderName = message.senderName, fromMe = message.fromMe, timestamp = message.timestamp,
-            text = preview, status = if (message.fromMe) "SENT" else "RECEIVED"
+            text = preview, status = if (message.fromMe) "SENT" else "RECEIVED",
+            msgType = message.msgType
         )
         val lines = (existing + line).sortedBy { it.timestamp }
         val old = cache.threads.firstOrNull { it.jid == message.chatJid }
@@ -67,11 +70,27 @@ object ChatDeskBridgeCacheOps {
     }
 
     fun appendPending(cache: ChatDeskBridgeCache, chatJid: String, text: String, localId: String, timestamp: Long): ChatDeskBridgeCache {
-        val line = ChatDeskLine(id = localId, chatJid = chatJid, senderName = "我", fromMe = true, timestamp = timestamp, text = text, status = "SENDING")
+        val line = ChatDeskLine(id = localId, chatJid = chatJid, senderName = "我", fromMe = true, timestamp = timestamp, text = text, status = "SENDING", msgType = "TEXT")
         val lines = (cache.messages[chatJid].orEmpty() + line).sortedBy { it.timestamp }
         val old = cache.threads.firstOrNull { it.jid == chatJid }
         val thread = ChatDeskThread(
             jid = chatJid, name = old?.name.orEmpty().ifBlank { shortBridgeJid(chatJid) }, lastText = text, lastTimestamp = timestamp,
+            archived = old?.archived ?: false, pinned = old?.pinned ?: 0, unread = old?.unread ?: 0
+        )
+        val threads = (cache.threads.filterNot { it.jid == chatJid } + thread).sortedByDescending { it.lastTimestamp }
+        return cache.copy(threads = threads, messages = cache.messages + (chatJid to lines.takeLast(800)))
+    }
+
+    fun appendPendingImage(cache: ChatDeskBridgeCache, chatJid: String, localId: String, filePath: String, caption: String, timestamp: Long): ChatDeskBridgeCache {
+        val preview = caption.trim().ifBlank { "[图片]" }
+        val line = ChatDeskLine(
+            id = localId, chatJid = chatJid, senderName = "我", fromMe = true, timestamp = timestamp, text = preview,
+            status = "SENDING", msgType = "IMAGE", mediaPath = filePath
+        )
+        val lines = (cache.messages[chatJid].orEmpty() + line).sortedBy { it.timestamp }
+        val old = cache.threads.firstOrNull { it.jid == chatJid }
+        val thread = ChatDeskThread(
+            jid = chatJid, name = old?.name.orEmpty().ifBlank { shortBridgeJid(chatJid) }, lastText = preview, lastTimestamp = timestamp,
             archived = old?.archived ?: false, pinned = old?.pinned ?: 0, unread = old?.unread ?: 0
         )
         val threads = (cache.threads.filterNot { it.jid == chatJid } + thread).sortedByDescending { it.lastTimestamp }
@@ -179,7 +198,7 @@ object ChatDeskBridgeCacheOps {
             val preview = m.text.ifBlank { if (m.msgType == "TEXT") "" else bridgeMessageLabel(m.msgType) }
             ChatDeskLine(
                 id = m.id, chatJid = chatJid, senderJid = m.senderJid, senderName = m.senderName, fromMe = m.fromMe,
-                timestamp = m.timestamp, text = preview, status = if (m.fromMe) "SENT" else "RECEIVED"
+                timestamp = m.timestamp, text = preview, status = if (m.fromMe) "SENT" else "RECEIVED", msgType = m.msgType
             )
         }
         val all = (existing + newLines).sortedBy { it.timestamp }.takeLast(800)

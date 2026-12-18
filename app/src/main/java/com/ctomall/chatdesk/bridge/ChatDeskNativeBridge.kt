@@ -35,6 +35,7 @@ object ChatDeskNativeBridge {
     private external fun nativeSendReaction(chatJid: String, messageId: String, fromMe: Boolean, senderJid: String, emoji: String): Boolean
     private external fun nativeEditMessage(chatJid: String, messageId: String, newText: String): Boolean
     private external fun nativeRevokeMessage(chatJid: String, messageId: String): Boolean
+    private external fun nativeSendImage(chatJid: String, filePath: String, caption: String, mimeType: String): String?
 
     fun version(): String = if (isLoaded) runCatching { nativeVersion() }.getOrDefault("") else ""
     fun init(filesDir: String, listener: BridgeEventListener): Boolean =
@@ -54,4 +55,6 @@ object ChatDeskNativeBridge {
         isLoaded && runCatching { nativeEditMessage(chatJid, messageId, newText) }.getOrDefault(false)
     fun revokeMessage(chatJid: String, messageId: String): Boolean =
         isLoaded && runCatching { nativeRevokeMessage(chatJid, messageId) }.getOrDefault(false)
+    fun sendImage(chatJid: String, filePath: String, caption: String, mimeType: String): String? =
+        if (isLoaded) runCatching { nativeSendImage(chatJid, filePath, caption, mimeType) }.getOrNull() else null
 }
