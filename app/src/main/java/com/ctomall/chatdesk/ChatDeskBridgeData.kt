@@ -214,6 +214,27 @@ object ChatDeskBridgeCacheOps {
         return cache.copy(threads = threads, messages = cache.messages + (chatJid to lines.takeLast(800)))
     }
 
+    fun appendPendingContact(
+        cache: ChatDeskBridgeCache, chatJid: String, localId: String, name: String, phone: String, timestamp: Long
+    ): ChatDeskBridgeCache {
+        val label = name.trim()
+        if (label.isEmpty()) return cache
+        val phoneClean = phone.trim()
+        val preview = "[联系人] $label"
+        val line = ChatDeskLine(
+            id = localId, chatJid = chatJid, senderName = "我", fromMe = true, timestamp = timestamp, text = preview,
+            status = "SENDING", msgType = "CONTACT", contactName = label, contactPhone = phoneClean
+        )
+        val lines = (cache.messages[chatJid].orEmpty() + line).sortedBy { it.timestamp }
+        val old = cache.threads.firstOrNull { it.jid == chatJid }
+        val thread = ChatDeskThread(
+            jid = chatJid, name = old?.name.orEmpty().ifBlank { shortBridgeJid(chatJid) }, lastText = preview, lastTimestamp = timestamp,
+            archived = old?.archived ?: false, pinned = old?.pinned ?: 0, unread = old?.unread ?: 0
+        )
+        val threads = (cache.threads.filterNot { it.jid == chatJid } + thread).sortedByDescending { it.lastTimestamp }
+        return cache.copy(threads = threads, messages = cache.messages + (chatJid to lines.takeLast(800)))
+    }
+
     fun mark(cache: ChatDeskBridgeCache, chatJid: String, localId: String, status: String, serverId: String = "", failure: String = ""): ChatDeskBridgeCache {
         val key = canonical(cache, chatJid)
         val lines = cache.messages[key].orEmpty()

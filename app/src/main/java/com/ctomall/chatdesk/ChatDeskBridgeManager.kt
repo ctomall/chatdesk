@@ -378,9 +378,9 @@ class ChatDeskBridgeManager private constructor(context: Context) {
         if (state.phase != "connected" || !initialized) { toast("尚未连接 WhatsApp，无法重发"); return }
         if (!line.fromMe || line.deleted || line.status.uppercase() != "FAILED") { toast("只有发送失败的消息可以重发"); return }
         val type = line.msgType.uppercase()
-        if (type !in setOf("TEXT", "IMAGE", "DOCUMENT", "VIDEO", "AUDIO", "LOCATION")) { toast("暂不支持重发此类消息"); return }
+        if (type !in setOf("TEXT", "IMAGE", "DOCUMENT", "VIDEO", "AUDIO", "LOCATION", "CONTACT")) { toast("暂不支持重发此类消息"); return }
         val key = ChatDeskBridgeCacheOps.canonical(cache, chatJid)
-        if (type != "TEXT" && type != "LOCATION" && (line.mediaPath.isBlank() || !File(line.mediaPath).isFile)) { toast("原始媒体文件已不存在，无法重发"); return }
+        if (type != "TEXT" && type != "LOCATION" && type != "CONTACT" && (line.mediaPath.isBlank() || !File(line.mediaPath).isFile)) { toast("原始媒体文件已不存在，无法重发"); return }
         val next = ChatDeskBridgeCacheOps.markRetrying(cache, key, line.id)
         if (next == cache) return
         cache = next
@@ -399,6 +399,7 @@ class ChatDeskBridgeManager private constructor(context: Context) {
                 "VIDEO" -> ChatDeskNativeBridge.sendVideo(key, line.mediaPath, caption, line.mimeType.ifBlank { "video/mp4" }, line.durationSeconds.coerceAtLeast(1))
                 "AUDIO" -> ChatDeskNativeBridge.sendAudio(key, line.mediaPath, line.mimeType.ifBlank { "audio/mp4" }, line.durationSeconds.coerceAtLeast(1))
                 "LOCATION" -> ChatDeskNativeBridge.sendLocation(key, line.latitude, line.longitude, line.locationName.ifBlank { "我的位置" })
+                "CONTACT" -> ChatDeskNativeBridge.sendContact(key, line.contactName, line.contactPhone)
                 else -> null
             }
             main.post {
@@ -424,6 +425,26 @@ class ChatDeskBridgeManager private constructor(context: Context) {
                 else ChatDeskBridgeCacheOps.mark(cache, chatJid, localId, "SENT", serverId = serverId)
                 save()
                 if (serverId.isNullOrBlank()) toast("位置发送失败")
+            }
+        }
+    }
+
+    fun sendContact(chatJid: String, name: String, phone: String) {
+        if (state.phase != "connected" || !initialized) { toast("尚未连接 WhatsApp，联系人名片未发送"); return }
+        val cleanName = name.trim()
+        if (cleanName.isEmpty()) { toast("联系人名称为空，未发送"); return }
+        val cleanPhone = phone.trim()
+        val now = System.currentTimeMillis()
+        val localId = "local-contact-$now"
+        cache = ChatDeskBridgeCacheOps.appendPendingContact(cache, chatJid, localId, cleanName, cleanPhone, now)
+        save()
+        scope.launch {
+            val serverId = ChatDeskNativeBridge.sendContact(chatJid, cleanName, cleanPhone)
+            main.post {
+                cache = if (serverId.isNullOrBlank()) ChatDeskBridgeCacheOps.mark(cache, chatJid, localId, "FAILED", failure = "联系人名片发送失败")
+                else ChatDeskBridgeCacheOps.mark(cache, chatJid, localId, "SENT", serverId = serverId)
+                save()
+                if (serverId.isNullOrBlank()) toast("联系人名片发送失败")
             }
         }
     }

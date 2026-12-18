@@ -239,3 +239,9 @@
 - 缓存/经理：`appendPendingLocation` 生成 LOCATION 自发 `[位置] 我的位置` SENDING 行（保留 locationName/lat/lng）；Manager `sendLocation` 调原生，成功 mark SENT 换服务器 ID/失败 FAILED+Toast；`retryMessage` set 新增 LOCATION 且无需本地媒体文件；发送后位置气泡走已存在的 LOCATION 卡片/地图。
 - 测试：cache 新增 1 项待发位置字段/预览/FAILED→SENDING 重试保留坐标/成功服务器 ID 保留坐标/空名称回退；全套 35 项通过。限制：无地址反地理编码、手动选点、实时共享；后台不定位；真机 GPS/权限/对方接收待验证。
 - **v4.23.0 正式发布**：Actions run `50341733848` attempt 1 成功；官方 APK 55,227,338 bytes，SHA-256 `215bc0a647e9123b2daee75134aaf51dfbc790fb3dd773f39e641736fc7fefe4`（本地构建 `50e3392e…`）；v2/v3 签名、zipalign 通过；官方 APK lib 仅含新版自有 `libchatdesk_bridge.so`（arm64 20,133,536 / x86_64 23,545,264），`wupp|whatsbridge` 命名条目 0；v4.22.0 免 API 更新器实测发现 v4.23.0。
+
+## Round 38：发送联系人名片（v4.24.0，不改原型视觉）
+
+- Rust 新增 `nativeSendContact(chatJid,displayName,phone)`：名称 trim 非空校验；vCard3.0（BEGIN/VERSION:3.0/FN/TEL;TYPE=CELL（有号码时）/END）；`wa::message::ContactMessage::default()` 设 display_name/vcard；`wa::Message.contact_message = whatsapp_rust::protobuf::MessageField::some(contact)`；`client.send_message`；成功 `message.sent(kind=CONTACT)` 返回 ID；失败 `bridge.error`。新库：x86_64 23,579,696 bytes SHA-256 `8545f422b8c315be60c2dabc96503c1ad5bd5c0add97cf768c42f25e63a755d8`；arm64-v8a 20,145,952 bytes SHA-256 `1041565851ae5e4ca56ecfd8be2238d5fd1ca721fa9e8c32558de30ed6ec1672`；JNI 24 个。
+- 前端：`readPickedContact` 查询系统选择器 URI 的 DISPLAY_NAME 与 Phone.CONTENT_URI（CONTACT_ID 条件，runCatching 读不到号码则空）；`PickContact()` launcher 在 IO 读取后 `manager.sendContact`；不声明 READ_CONTACTS；菜单新增“发送联系人名片”；`appendPendingContact` 生成自发 CONTACT 行（空名返回原 cache）；`sendContact` 成功 SENT 换服务器 ID/失败 FAILED Toast；`retryMessage` set 新增 CONTACT 且无需媒体文件；发送后联系人气泡复用 v4.21.0 CONTACT 卡片。
+- 测试：cache 新增 1 项待发名片字段/预览/失败重试保留姓名号码/成功服务器 ID/空名拒绝/仅姓名兜底；全套 36 项通过。限制：单联系人基础 vCard，无头像/邮箱/多号码；号码依赖系统临时 URI 授权；vCard 未转义特殊字符；真机待验证。

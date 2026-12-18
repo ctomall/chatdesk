@@ -1,10 +1,17 @@
-# ChatDesk 4.23.0 · 自有 Rust 协议桥：发送当前位置（不改原型视觉）
+# ChatDesk 4.24.0 · 自有 Rust 协议桥：发送联系人名片（不改原型视觉）
 
 > v4.0.0 是方向纠正后的第一个 ChatDesk 自有协议桥版本：使用 ChatDesk 自己的 Rust crate（基于 MIT `whatsapp-rust`）、自有 JNI 与自有事件信封，移除 Wupp 预编译库、JNI 包、Wupp 前端文件与资产。当前自有桥范围：连接、二维码/配对码与文本收发；更多能力在后续版本逐项迁移。详见 [自有 Rust 桥改造说明](docs/OWN_BRIDGE_PIVOT.md)。
 
-[GitHub Releases](https://github.com/ctomall/chatdesk/releases/latest) · [v4.23.0 更新说明](release-notes/v4.23.0.md) · [自有桥改造说明](docs/OWN_BRIDGE_PIVOT.md)
+[GitHub Releases](https://github.com/ctomall/chatdesk/releases/latest) · [v4.24.0 更新说明](release-notes/v4.24.0.md) · [自有桥改造说明](docs/OWN_BRIDGE_PIVOT.md)
 
-Android 8.0 及以上 · 包名 `com.ctomall.chatdesk` · versionCode `4023000`。**v4.23.0 已发布（发送当前位置，不改原型视觉）：** 官方 APK 55,227,338 bytes，SHA-256 `215bc0a647e9123b2daee75134aaf51dfbc790fb3dd773f39e641736fc7fefe4`；Actions run `50341733848` 成功；v4.22.0 免 API 更新器实测发现 v4.23.0。原右上角“更多”→会话选项对话框（连接状态/发送当前位置）；运行时申请 FINE/COARSE 定位权限，API30+ `LocationManager.getCurrentLocation`，旧/不可用回退 last known；Rust 新 JNI `nativeSendLocation` 构造 `wa::message::LocationMessage` 并用 `client.send_message` 发送（kind=LOCATION，23 JNI）；前端 `appendPendingLocation`/`sendLocation` 生成本地位置卡片、SENT/FAILED，可重发；接收方/己方位置卡片点按 `geo:` 打开地图。纯自有库，无 Wupp 条目。
+Android 8.0 及以上 · 包名 `com.ctomall.chatdesk` · versionCode `4024000`。v4.23.0 已发布（发送当前位置，官方 APK 55,227,338 bytes，SHA-256 `215bc0a647e9123b2daee75134aaf51dfbc790fb3dd773f39e641736fc7fefe4`，Actions run `50341733848`）。**v4.24.0 新增发送联系人名片（不改原型视觉）：** 会话选项新增“发送联系人名片”→ 系统 `PickContact()`（不声明 READ_CONTACTS）读取所选联系人显示名/首选号码；Rust 新 JNI `nativeSendContact` 构造 `wa::message::ContactMessage`+基础 vCard3.0（FN/TEL）发送，kind=CONTACT，24 JNI；前端 `appendPendingContact`/`sendContact` 生成本地联系人卡片、SENT/FAILED、可重发；己方/对方联系人卡片点按 `ACTION_DIAL` 打开拨号盘不自动拨出。纯自有库，无 Wupp 条目。
+
+## 4.24.0 · 发送联系人名片（不改原型视觉）
+
+- 入口：`会话选项`对话框增加“发送联系人名片”；`ActivityResultContracts.PickContact()` 系统联系人选择器，只读取所选 URI 的 `DISPLAY_NAME` 与 `Phone.CONTENT_URI` 首选号码；不声明/申请 READ_CONTACTS；读取失败 Toast 不发送；号码读不到时发送仅姓名 vCard 并 Toast 提示。
+- Rust `nativeSendContact(chatJid,displayName,phone)`：空名拒绝；vCard3.0 FN + 可选 TEL;TYPE=CELL；`wa::message::ContactMessage{display_name,vcard}` → `wa::Message.contact_message` → `client.send_message`；成功 `message.sent(kind=CONTACT)` 返回 ID，失败 `bridge.error`。共 24 个自有 JNI 导出。
+- 前端：`appendPendingContact` 生成自发 CONTACT `[联系人] 姓名` SENDING 行（保留 contactName/contactPhone，空名拒绝）；Manager `sendContact` 成功 mark SENT 换服务器 ID/失败 FAILED+Toast；`retryMessage` 支持 CONTACT；发送后联系人气泡复用 v4.21.0 联系人卡片（点按仅 ACTION_DIAL 预填号码）。
+- 全套 36 项 JVM/Robolectric 测试通过（新增待发联系人字段/预览/重试保留/成功服务器 ID/空名拒绝/仅姓名兜底）。限制：单联系人基础 vCard（姓名+首选号码），无头像/邮箱/多号码；未转义 vCard 特殊字符；真机读取/发送/接收待验证。
 
 ## 4.23.0 · 发送当前位置（不改原型视觉）
 

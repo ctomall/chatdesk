@@ -1177,6 +1177,52 @@ pub extern "system" fn Java_com_ctomall_chatdesk_bridge_ChatDeskNativeBridge_nat
     }
 }
 
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_ctomall_chatdesk_bridge_ChatDeskNativeBridge_nativeSendContact(
+    mut env: JNIEnv,
+    _this: JObject,
+    chat_jid: JString,
+    display_name: JString,
+    phone: JString,
+) -> jstring {
+    let chat = jstring_to_rust(&mut env, &chat_jid).unwrap_or_default();
+    let name = jstring_to_rust(&mut env, &display_name).unwrap_or_default().trim().to_string();
+    let phone = jstring_to_rust(&mut env, &phone).unwrap_or_default().trim().to_string();
+    if name.is_empty() {
+        emit("bridge.error", json!({"message": "contact display name is empty"}));
+        return std::ptr::null_mut();
+    }
+    let client = match BOT.lock().ok().and_then(|g| g.as_ref().map(|h| h.client())) {
+        Some(c) => c,
+        None => { emit("bridge.error", json!({"message": "bridge not connected"})); return std::ptr::null_mut(); }
+    };
+    let jid: Jid = match chat.parse() {
+        Ok(j) => j,
+        Err(e) => { emit("bridge.error", json!({"message": format!("invalid chat JID: {e}")})); return std::ptr::null_mut(); }
+    };
+    let mut vcard = String::from("BEGIN:VCARD\r\nVERSION:3.0\r\n");
+    vcard.push_str(&format!("FN:{name}\r\n"));
+    if !phone.is_empty() { vcard.push_str(&format!("TEL;TYPE=CELL:{phone}\r\n")); }
+    vcard.push_str("END:VCARD\r\n");
+    let mut contact = wa::message::ContactMessage::default();
+    contact.display_name = Some(name);
+    contact.vcard = Some(vcard);
+    let mut msg = wa::Message::default();
+    msg.contact_message = whatsapp_rust::protobuf::MessageField::some(contact);
+    let result = runtime().block_on(async { client.send_message(jid, msg).await });
+    match result {
+        Ok(sent) => {
+            let sent_id = sent.message_id.to_string();
+            emit("message.sent", json!({"id": sent_id, "chatJid": chat, "kind": "CONTACT"}));
+            env.new_string(sent_id).map(|s| s.into_raw()).unwrap_or(std::ptr::null_mut())
+        }
+        Err(e) => {
+            emit("bridge.error", json!({"message": format!("send contact failed: {e}")}));
+            std::ptr::null_mut()
+        }
+    }
+}
+
 /// Keep the callback class descriptor referenced in Rust so a future event router cannot
 /// silently drift from the Kotlin interface package.
 #[allow(dead_code)]

@@ -14,6 +14,7 @@ import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.os.Build
 import android.provider.OpenableColumns
+import android.provider.ContactsContract
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
@@ -137,6 +138,33 @@ private fun openBridgeContactDialer(context: android.content.Context, line: Chat
     } catch (_: Exception) {
         store.showToast("没有可用的拨号应用")
     }
+}
+
+private data class PickedContact(val name: String, val phone: String)
+
+private fun readPickedContact(context: android.content.Context, uri: Uri): PickedContact? {
+    val resolver = context.contentResolver
+    var name = ""
+    var contactId = ""
+    resolver.query(uri, arrayOf(ContactsContract.Contacts._ID, ContactsContract.Contacts.DISPLAY_NAME), null, null, null)?.use { cursor ->
+        if (cursor.moveToFirst()) {
+            name = cursor.getString(cursor.getColumnIndexOrThrow(ContactsContract.Contacts.DISPLAY_NAME)).orEmpty()
+            contactId = cursor.getString(cursor.getColumnIndexOrThrow(ContactsContract.Contacts._ID)).orEmpty()
+        }
+    }
+    if (name.isBlank()) return null
+    var phone = ""
+    if (contactId.isNotBlank()) {
+        runCatching {
+            resolver.query(
+                ContactsContract.CommonDataKinds.Phone.CONTENT_URI,
+                arrayOf(ContactsContract.CommonDataKinds.Phone.NUMBER),
+                "${ContactsContract.CommonDataKinds.Phone.CONTACT_ID}=?",
+                arrayOf(contactId), null
+            )?.use { cursor -> if (cursor.moveToFirst()) phone = cursor.getString(0).orEmpty() }
+        }
+    }
+    return PickedContact(name.trim(), phone.trim())
 }
 
 private data class VisualDocument(val file: File, val name: String, val mime: String)
@@ -461,6 +489,18 @@ fun ChatDeskBridgeStyledChatDetailScreen(store: ChatDeskStore, chatJid: String) 
     val audioPermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) beginRecording() else store.showToast("需要麦克风权限才能录音")
     }
+    val contactPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickContact()) { uri ->
+        if (uri != null) {
+            scope.launch {
+                val picked = withContext(Dispatchers.IO) { runCatching { readPickedContact(context, uri) }.getOrNull() }
+                if (picked == null) store.showToast("无法读取所选联系人，未发送名片")
+                else {
+                    manager.sendContact(chatJid, picked.name, picked.phone)
+                    if (picked.phone.isBlank()) store.showToast("已读取联系人姓名，未读取到电话号码")
+                }
+            }
+        }
+    }
     val finishLocation: (Location?) -> Unit = { loc ->
         if (loc == null) store.showToast("暂时无法获取当前位置，请确认系统定位已开启并稍后重试")
         else manager.sendLocation(chatJid, loc.latitude, loc.longitude, "我的位置")
@@ -687,8 +727,10 @@ fun ChatDeskBridgeStyledChatDetailScreen(store: ChatDeskStore, chatJid: String) 
                 Column {
                     DsButton("连接状态", { showMenu = false; store.navigate(Screen.Link) }, kind = ButtonKind.Soft, icon = "link")
                     Spacer(Modifier.height(8.dp))
+                    DsButton("发送联系人名片", { showMenu = false; runCatching { contactPicker.launch(null) }.onFailure { store.showToast("无法打开系统联系人选择器") } }, kind = ButtonKind.Soft, icon = "person")
+                    Spacer(Modifier.height(8.dp))
                     DsButton("发送当前位置", { showMenu = false; sendCurrentLocation() }, kind = ButtonKind.Soft, icon = "pin")
-                    Text("发送后位置卡片会出现在当前聊天中；需要定位权限，可在系统设置中关闭。", color = c.text3, fontSize = 11.5.sp, lineHeight = 17.sp, modifier = Modifier.padding(top = 9.dp))
+                    Text("联系人名片通过系统联系人选择器选择，只读取所选联系人的姓名/号码。发送位置需要定位权限，可在系统设置中关闭。", color = c.text3, fontSize = 11.5.sp, lineHeight = 17.sp, modifier = Modifier.padding(top = 9.dp))
                 }
             },
             confirmButton = { TextButton({ showMenu = false }) { Text("关闭") } }
