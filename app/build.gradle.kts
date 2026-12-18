@@ -95,6 +95,11 @@ android {
     testOptions {
         unitTests {
             isIncludeAndroidResources = true
+            all {
+                // CI runners can reach Maven Central through Gradle but repo1 may time out for
+                // Robolectric's direct artifact fetch. Point the fetcher at the working endpoint.
+                it.systemProperty("robolectric.dependency.repo.url", "https://repo.maven.apache.org/maven2")
+            }
         }
     }
     packaging {
