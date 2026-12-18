@@ -4,7 +4,7 @@
 
 - 应用名称：**ChatDesk**
 - 包名：`com.ctomall.chatdesk`
-- 当前版本：`2.0.0`（versionCode `2000000`）
+- 当前版本：`2.0.1`（versionCode `2000001`）
 - 下载：[GitHub Releases](https://github.com/ctomall/chatdesk/releases/latest)
 - 验证与已知限制：[docs/QA.md](docs/QA.md)
 

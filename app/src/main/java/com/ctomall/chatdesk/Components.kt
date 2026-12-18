@@ -320,11 +320,13 @@ fun DsButton(
     val radius = if (small) 19.dp else 23.dp
     val paddingH = if (small) 14.dp else 19.dp
     val fontSize = if (small) 13.sp else 14.5.sp
+    // Color.Transparent.copy(alpha = 1f) becomes opaque black; keep ghost buttons fully transparent.
+    val resolvedBg = if (kind == ButtonKind.Ghost) Color.Transparent else bg.copy(alpha = if (enabled) 1f else 0.45f)
     Row(
         modifier = modifier
             .height(height)
             .clip(RoundedCornerShape(radius))
-            .background(bg.copy(alpha = if (enabled) 1f else 0.45f))
+            .background(resolvedBg)
             .pressClickable(enabled = enabled, scaleDown = 0.955f, onClick = onClick)
             .padding(horizontal = paddingH),
         verticalAlignment = Alignment.CenterVertically,
