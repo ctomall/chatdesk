@@ -75,10 +75,9 @@ const body = [
   '',
   '应用只读取本仓库最新非草稿、非预发布的 GitHub Release，解析 `update.json` 与 APK 资产。下载后在本机校验 SHA-256、包名、versionCode 与签名证书，再打开 Android 系统安装器。',
   '',
-  '此版本是 v1.0.2 交互基线的原生重写，当前使用本地示例数据，未接入真实 WhatsApp API、通话或 AI 后端。',
+  '本机工作台不代发消息。分享由你在目标应用中确认。',
   ''
 ].join('\n');
 fs.writeFileSync(path.join(DIST, 'release-body.md'), body + '\n');
 console.log('[release] wrote dist/update.json, dist/release-body.md and ' + assetName);
 console.log(`[release] v${versionName} (${versionCode}) · ${bytes.length} bytes · sha256=${sha256}`);
-

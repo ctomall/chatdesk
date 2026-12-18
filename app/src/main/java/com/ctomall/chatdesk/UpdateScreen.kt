@@ -64,7 +64,7 @@ fun UpdateScreen(store: ChatDeskStore, controller: UpdateController) {
                     Text("ChatDesk", color = c.text, fontSize = 15.5.sp, fontWeight = FontWeight.SemiBold)
                     Text("v${BuildConfig.VERSION_NAME} · build ${BuildConfig.VERSION_CODE}", color = c.text2, fontSize = 12.5.sp, modifier = Modifier.padding(top = 1.dp))
                 }
-                DsChip("本地演示版")
+                DsChip("Android")
             }
             UpdateSteps(snap.state)
             Column(Modifier.padding(horizontal = 18.dp).padding(top = 10.dp)) {
@@ -407,4 +407,3 @@ private fun relativeChecked(checkedAt: Long): String {
         else -> "${seconds / 86400} 天前检查"
     }
 }
-

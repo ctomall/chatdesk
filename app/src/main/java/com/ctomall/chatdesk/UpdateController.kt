@@ -112,7 +112,7 @@ class UpdateController(context: Context) {
         }
         if (isBusy()) return
         hasChecked = true
-        state = state.copy(state = "checking", message = "正在连接 GitHub Releases…", progressBytes = 0L)
+        state = state.copy(state = "checking", latest = null, message = "正在连接 GitHub Releases…", progressBytes = 0L)
         scope.launch {
             try {
                 val remote = withContext(Dispatchers.IO) { fetchLatest() }
@@ -142,7 +142,7 @@ class UpdateController(context: Context) {
     fun downloadUpdate() {
         if (isBusy()) return
         val info = state.latest
-        if (info == null) {
+        if (info == null || info.versionCode <= installedVersionCode) {
             state = state.copy(state = "error", message = "请先检查更新")
             return
         }
@@ -297,7 +297,9 @@ class UpdateController(context: Context) {
         val manifest = manifestAsset?.let {
             JSONObject(httpGetText(it.optString("browser_download_url"), "application/octet-stream"))
         }
-        val expectedApkName = manifest?.optString("apkAsset", "").orEmpty()
+        if (manifest == null || manifest.optString("packageName") != BuildConfig.APPLICATION_ID) throw IOException("缺少匹配的更新清单")
+        val expectedApkName = manifest.getString("apkAsset")
+        if (expectedApkName != "chatdesk-$tag.apk" || tag != "v${manifest.getString("versionName")}") throw IOException("发布标签与清单不一致")
         val apkAsset = if (expectedApkName.isNotEmpty()) {
             apkAssets.firstOrNull { it.optString("name", "") == expectedApkName }
                 ?: throw IOException("更新清单指定的 APK 不在该 Release 中")
@@ -314,14 +316,14 @@ class UpdateController(context: Context) {
             apkUrl = apkAsset.optString("browser_download_url", ""),
             sizeBytes = apkAsset.optLong("size", 0L)
         )
-        if (manifest != null) {
+        run {
             val code = manifest.optLong("versionCode", 0L)
             val name = manifest.optString("versionName", "")
             if (code <= 0 || name.isEmpty()) throw IOException("更新清单缺少有效的版本信息")
             val sha = manifest.optString("sha256", "").lowercase(Locale.ROOT)
             if (!sha.matches(Regex("[0-9a-f]{64}"))) throw IOException("更新清单缺少有效的 SHA-256 校验值")
             val manifestSize = manifest.optLong("sizeBytes", 0L)
-            if (manifestSize > 0 && info.sizeBytes > 0 && manifestSize != info.sizeBytes) {
+            if (manifestSize <= 0 || manifestSize != info.sizeBytes) {
                 throw IOException("更新清单的文件大小与 Release 资产不一致")
             }
             val manifestNotes = manifest.optString("notes", "")
@@ -335,10 +337,6 @@ class UpdateController(context: Context) {
                 publishedAt = if (manifestDate.isNotEmpty()) manifestDate else info.publishedAt
             )
         }
-        return info.copy(
-            versionName = tag.trimStart('v', 'V'),
-            versionCode = parseVersionCode(tag)
-        )
     }
 
     private fun httpGetText(url: String, accept: String): String {
