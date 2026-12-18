@@ -1,8 +1,15 @@
-# ChatDesk 2.7.0 · 真实协议桥：连接、消息、媒体与联系人资料
+# ChatDesk 2.8.0 · 真实协议桥：消息、媒体、联系人、群组与频道
 
-[GitHub Releases](https://github.com/ctomall/chatdesk/releases/latest) · [v2.7.0 更新说明](release-notes/v2.7.0.md) · [Wupp 功能与协议桥审计](docs/WUPP_PARITY_AUDIT.md)
+[GitHub Releases](https://github.com/ctomall/chatdesk/releases/latest) · [v2.8.0 更新说明](release-notes/v2.8.0.md) · [Wupp 功能与协议桥审计](docs/WUPP_PARITY_AUDIT.md)
 
-Android 8.0 及以上 · 包名 `com.ctomall.chatdesk` · versionCode `2007000`。v2.6.0 已发布（APK 58,955,279 bytes，SHA-256 `d6821baedb712a1c01541421ada15adbe68d41522ea8659d4eb00e0c7fad42b9`）。**v2.7.0 已发布**（真实联系人与资料 P5a）：官方 APK 58,988,043 bytes，SHA-256 `08a9c2abb9764efc5d59058eeb81ff7875bbdd2d9afb24da16f4a3130ce64419`；v2.6.0 更新器实测发现 v2.7.0。
+Android 8.0 及以上 · 包名 `com.ctomall.chatdesk` · versionCode `2008000`。v2.7.0 已发布（APK 58,988,043 bytes，SHA-256 `08a9c2abb9764efc5d59058eeb81ff7875bbdd2d9afb24da16f4a3130ce64419`，v2.6.0 更新器实测发现 v2.7.0）。**v2.8.0 新增群组、社区与频道只读同步（P5b）**，作为本步独立版本发布。
+
+## 2.8.0 · 群组、社区与频道（P5b）
+
+- 真实会话右上角新增“群组与频道”，显示从 `GROUPS_SYNC_BATCH`/`NEWSLETTERS_SYNC_BATCH` 获得的本人已加入群组、社区父群与已订阅频道；支持刷新同步。
+- 群资料页按需调用 `nativeGetGroupInfoJson` 读取简介、锁定/仅管理员发言、社区父群、成员数、邀请链接与成员列表；成员显示管理员/群主标识，支持手动刷新。已解析 `CHAT_META_UPDATE` 的 `GROUP_NAME`/`GROUP_ANNOUNCE` 实时更新名称与管理员发言状态。
+- 频道显示名称、简介、静音与头像路径；与联系人头像一样仅解码本机路径。
+- P5b 为只读同步与资料查看；群组/社区/频道管理动作（创建、改名、成员增删升降、邀请、退群、发帖）归 P5b2。全套 18 项 JVM/Robolectric 测试通过；真实群/频道同步需本人手机联网验证。
 
 ## 2.7.0 · 真实联系人与资料（P5a）
 

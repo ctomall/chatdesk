@@ -58,6 +58,8 @@ internal object Whatsbridge {
     private external fun nativeSetOwnPushName(name: String)
     private external fun nativeSetOwnAbout(about: String)
     private external fun nativeSetContactBlocked(jidStr: String, blocked: Boolean)
+    private external fun nativeGetGroupInfoJson(groupJid: String): String?
+    private external fun nativeGetGroupParticipantsJson(groupJid: String): String?
 
     fun initialize(filesDir: String, callback: NativeBridgeCallback) {
         check(isNativeLoaded) { nativeLoadError?.message ?: "原生协议桥未加载" }
@@ -169,6 +171,10 @@ internal object Whatsbridge {
     fun setContactBlocked(jid: String, blocked: Boolean) {
         if (isNativeLoaded) nativeSetContactBlocked(jid, blocked)
     }
+
+    fun getGroupInfoJson(groupJid: String): String = if (isNativeLoaded) nativeGetGroupInfoJson(groupJid).orEmpty() else ""
+
+    fun getGroupParticipantsJson(groupJid: String): String = if (isNativeLoaded) nativeGetGroupParticipantsJson(groupJid).orEmpty() else ""
 
     /**
      * Safe read of the native runtime flags. It initializes nothing: before `initialize`

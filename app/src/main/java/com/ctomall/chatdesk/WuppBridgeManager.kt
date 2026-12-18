@@ -482,6 +482,40 @@ class WuppBridgeManager private constructor(context: Context) {
         }
     }
 
+    fun refreshGroupInfo(groupJid: String) {
+        if (state.phase != "connected" || !initialized) { toast("尚未连接 WhatsApp，无法读取群资料"); return }
+        scope.launch {
+            try {
+                val raw = Whatsbridge.getGroupInfoJson(groupJid)
+                if (raw.isBlank()) { toast("没有读取到群资料"); return@launch }
+                val o = JSONObject(raw)
+                val participants = mutableListOf<WuppParticipant>()
+                o.optJSONArray("participants")?.let { arr ->
+                    for (i in 0 until arr.length()) {
+                        val p = arr.optJSONObject(i) ?: continue
+                        val pjid = wuppNormJid(p.optString("jid"))
+                        if (pjid.isBlank()) continue
+                        participants += WuppParticipant(
+                            jid = pjid, phoneJid = wuppNormJid(p.optString("phoneJid")),
+                            isAdmin = p.optBoolean("isAdmin", false), isSuperAdmin = p.optBoolean("isSuperAdmin", false)
+                        )
+                    }
+                }
+                val group = WuppGroup(
+                    jid = wuppNormJid(o.optString("jid")).ifBlank { groupJid }, name = o.optString("subject"),
+                    description = o.optString("description"), isLocked = o.optBoolean("isLocked", false),
+                    isAnnounce = o.optBoolean("isAnnounce", false), isCommunityParent = o.optBoolean("isParent", false),
+                    parentJid = wuppNormJid(o.optString("parentJid")), participantCount = o.optInt("participantCount", participants.size),
+                    inviteLink = o.optString("inviteLink"), participants = participants
+                )
+                main.post {
+                    // Keep any names already learned from contact sync; applyGroupInfo merges by JID.
+                    WuppDataStore.get(app).applyGroupInfo(group)
+                }
+            } catch (t: Throwable) { toast("群资料读取失败：${t.message ?: t.javaClass.simpleName}") }
+        }
+    }
+
     /** Explicitly opening a chat marks recent incoming messages read and sends Wupp's manual read receipt when connected. */
     fun markChatRead(chatJid: String) {
         val repo = WuppDataStore.get(app)

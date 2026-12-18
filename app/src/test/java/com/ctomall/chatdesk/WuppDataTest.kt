@@ -220,4 +220,35 @@ class WuppDataTest {
         assertFalse(repo.data.contacts["123@s.whatsapp.net"]!!.blocked)
         repo.reset()
     }
+
+    @Test fun groupsChannelsGroupMetaAndGroupInfoAreStored() {
+        var d = data("GROUPS_SYNC_BATCH" to """{"groups":[{"jid":"12345-678@g.us","name":"项目群","topic":"","isCommunityParent":false,"parentGroupJid":"99999@g.us","isDefaultSubgroup":false}]}""",
+            "NEWSLETTERS_SYNC_BATCH" to """{"channels":[{"jid":"123@newsletter","name":"更新频道","description":"产品动态","isMuted":true,"avatarPath":"/files/avatar/news.jpg"}]}""")
+        val g = d.groups["12345-678@g.us"]!!
+        assertEquals("项目群",g.name)
+        assertEquals("99999@g.us",g.parentJid)
+        assertEquals("项目群",d.names["12345-678@g.us"])
+        val ch = d.channels["123@newsletter"]!!
+        assertEquals("更新频道",ch.name)
+        assertEquals("产品动态",ch.description)
+        assertTrue(ch.muted)
+        assertEquals("/files/avatar/news.jpg",ch.avatarPath)
+        d = reduceWuppData(d,"CHAT_META_UPDATE", """{"kind":"GROUP_NAME","jid":"12345-678@g.us","name":"新项目群"}""")
+        assertEquals("新项目群",d.groups["12345-678@g.us"]!!.name)
+        d = reduceWuppData(d,"CHAT_META_UPDATE", """{"kind":"GROUP_ANNOUNCE","jid":"12345-678@g.us","locked":true}""")
+        assertTrue(d.groups["12345-678@g.us"]!!.isAnnounce)
+        assertTrue(d.groups["12345-678@g.us"]!!.isLocked)
+        val context: Context = ApplicationProvider.getApplicationContext()
+        val repo = WuppDataStore.get(context)
+        repo.reset()
+        repo.applyGroupInfo(WuppGroup(jid="12345-678@g.us",name="项目群",description="一个项目",isLocked=true,isAnnounce=false,participantCount=2,inviteLink="https://chat.whatsapp.com/x",participants=listOf(WuppParticipant("111@s.whatsapp.net",isAdmin=true),WuppParticipant("222@s.whatsapp.net",isSuperAdmin=true))))
+        val stored = repo.data.groups["12345-678@g.us"]!!
+        assertEquals("一个项目",stored.description)
+        assertTrue(stored.isLocked)
+        assertEquals(2,stored.participantCount)
+        assertEquals(2,stored.participants.size)
+        assertTrue(stored.infoFetchedAt > 0)
+        assertTrue(repo.data.names["12345-678@g.us"] == "项目群")
+        repo.reset()
+    }
 }

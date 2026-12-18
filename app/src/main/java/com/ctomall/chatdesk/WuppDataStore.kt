@@ -83,6 +83,40 @@ data class WuppProfile(
 )
 
 @Serializable
+data class WuppParticipant(
+    val jid: String,
+    val phoneJid: String = "",
+    val isAdmin: Boolean = false,
+    val isSuperAdmin: Boolean = false
+)
+
+@Serializable
+data class WuppGroup(
+    val jid: String,
+    val name: String = "",
+    val topic: String = "",
+    val description: String = "",
+    val isCommunityParent: Boolean = false,
+    val parentJid: String = "",
+    val isDefaultSubgroup: Boolean = false,
+    val isLocked: Boolean = false,
+    val isAnnounce: Boolean = false,
+    val participantCount: Int = 0,
+    val inviteLink: String = "",
+    val participants: List<WuppParticipant> = emptyList(),
+    val infoFetchedAt: Long = 0L
+)
+
+@Serializable
+data class WuppChannel(
+    val jid: String,
+    val name: String = "",
+    val description: String = "",
+    val muted: Boolean = false,
+    val avatarPath: String = ""
+)
+
+@Serializable
 data class WuppData(
     val selfJid: String = "",
     val chats: List<WuppChat> = emptyList(),
@@ -94,7 +128,9 @@ data class WuppData(
     val eventCount: Long = 0,
     val lastEventAt: Long = 0L,
     val contacts: Map<String, WuppContact> = emptyMap(),
-    val ownProfile: WuppProfile = WuppProfile()
+    val ownProfile: WuppProfile = WuppProfile(),
+    val groups: Map<String, WuppGroup> = emptyMap(),
+    val channels: Map<String, WuppChannel> = emptyMap()
 )
 
 internal fun wuppNormJid(raw: String): String {
@@ -337,6 +373,78 @@ private fun wuppApplyProfile(data: WuppData, obj: JSONObject): WuppData {
     return data.copy(contacts = contacts, names = names, ownProfile = profile, eventCount = data.eventCount + 1, lastEventAt = System.currentTimeMillis())
 }
 
+private fun wuppApplyGroupsSync(data: WuppData, obj: JSONObject): WuppData {
+    val arr = obj.optJSONArray("groups") ?: return data
+    val groups = data.groups.toMutableMap()
+    val names = data.names.toMutableMap()
+    for (i in 0 until arr.length()) {
+        val g = arr.optJSONObject(i) ?: continue
+        val jid = wuppNormJid(g.optString("jid"))
+        if (jid.isBlank()) continue
+        val old = groups[jid]
+        val name = g.optString("name").ifBlank { old?.name.orEmpty() }
+        if (name.isNotBlank()) names[jid] = name
+        groups[jid] = (old ?: WuppGroup(jid = jid)).copy(
+            name = name,
+            topic = g.optString("topic").ifBlank { old?.topic.orEmpty() },
+            isCommunityParent = g.optBoolean("isCommunityParent", old?.isCommunityParent ?: false),
+            parentJid = wuppNormJid(g.optString("parentGroupJid")).ifBlank { old?.parentJid.orEmpty() },
+            isDefaultSubgroup = g.optBoolean("isDefaultSubgroup", old?.isDefaultSubgroup ?: false)
+        )
+    }
+    val chats = data.chats.map { chat ->
+        val g = groups[chat.jid] ?: return@map chat
+        chat.copy(isGroup = true, name = g.name.ifBlank { chat.name })
+    }
+    return data.copy(groups = groups, names = names, chats = chats, eventCount = data.eventCount + 1, lastEventAt = System.currentTimeMillis())
+}
+
+private fun wuppApplyChannelsSync(data: WuppData, obj: JSONObject): WuppData {
+    val arr = obj.optJSONArray("channels") ?: return data
+    val channels = data.channels.toMutableMap()
+    val names = data.names.toMutableMap()
+    for (i in 0 until arr.length()) {
+        val ch = arr.optJSONObject(i) ?: continue
+        val jid = wuppNormJid(ch.optString("jid"))
+        if (jid.isBlank()) continue
+        val old = channels[jid]
+        val name = ch.optString("name").ifBlank { old?.name.orEmpty() }
+        if (name.isNotBlank()) names[jid] = name
+        channels[jid] = (old ?: WuppChannel(jid = jid)).copy(
+            name = name,
+            description = ch.optString("description").ifBlank { old?.description.orEmpty() },
+            muted = ch.optBoolean("isMuted", old?.muted ?: false),
+            avatarPath = ch.optString("avatarPath").ifBlank { old?.avatarPath.orEmpty() }
+        )
+    }
+    return data.copy(channels = channels, names = names, eventCount = data.eventCount + 1, lastEventAt = System.currentTimeMillis())
+}
+
+private fun wuppApplyChatMeta(data: WuppData, obj: JSONObject): WuppData {
+    val kind = obj.optString("kind")
+    val jid = wuppNormJid(obj.optString("jid"))
+    if (jid.isBlank()) return data
+    val group = data.groups[jid] ?: if (jid.endsWith("@g.us")) WuppGroup(jid = jid) else null
+    return when (kind) {
+        "GROUP_NAME" -> {
+            val name = obj.optString("name").trim()
+            if (name.isBlank() || group == null) data else {
+                val names = data.names.toMutableMap().also { it[jid] = name }
+                data.copy(
+                    groups = data.groups + (jid to group.copy(name = name)), names = names,
+                    chats = data.chats.map { if (it.jid == jid) it.copy(name = name) else it },
+                    eventCount = data.eventCount + 1, lastEventAt = System.currentTimeMillis()
+                )
+            }
+        }
+        "GROUP_ANNOUNCE" -> if (group == null) data else {
+            val locked = obj.optBoolean("locked", false)
+            data.copy(groups = data.groups + (jid to group.copy(isAnnounce = locked, isLocked = locked)), eventCount = data.eventCount + 1, lastEventAt = System.currentTimeMillis())
+        }
+        else -> data
+    }
+}
+
 private fun wuppFindPoll(data: WuppData, pollId: String): Pair<String, WuppMessage>? {
     if (pollId.isBlank()) return null
     data.messages.entries.forEach { (chatJid, list) ->
@@ -495,6 +603,9 @@ internal fun reduceWuppData(data: WuppData, eventType: String, payloadJson: Stri
         "RECEIPT" -> wuppApplyReceipt(data, obj)
         "CONTACTS_SYNC_BATCH" -> wuppApplyContacts(data, obj)
         "PROFILE_UPDATE" -> wuppApplyProfile(data, obj)
+        "GROUPS_SYNC_BATCH" -> wuppApplyGroupsSync(data, obj)
+        "NEWSLETTERS_SYNC_BATCH" -> wuppApplyChannelsSync(data, obj)
+        "CHAT_META_UPDATE" -> wuppApplyChatMeta(data, obj)
         "HISTORY_SYNC_BATCH" -> wuppApplyHistory(data, obj)
         else -> data
     }
@@ -608,6 +719,24 @@ class WuppDataStore private constructor(context: Context) {
         val key = wuppNormJid(jid)
         val old = data.contacts[key] ?: WuppContact(jid = key, name = data.names[key].orEmpty())
         val next = data.copy(contacts = data.contacts + (key to old.copy(blocked = blocked)), eventCount = data.eventCount + 1, lastEventAt = System.currentTimeMillis())
+        data = next; save(next)
+    }
+
+    fun applyGroupInfo(group: WuppGroup) {
+        val old = data.groups[group.jid]
+        val merged = group.copy(
+            topic = group.topic.ifBlank { old?.topic.orEmpty() },
+            description = group.description.ifBlank { old?.description.orEmpty() },
+            participants = group.participants.ifEmpty { old?.participants.orEmpty() },
+            participantCount = if (group.participantCount > 0) group.participantCount else old?.participantCount ?: group.participants.size,
+            infoFetchedAt = System.currentTimeMillis()
+        )
+        val names = data.names.toMutableMap().also { if (merged.name.isNotBlank()) it[group.jid] = merged.name }
+        val next = data.copy(
+            groups = data.groups + (group.jid to merged), names = names,
+            chats = data.chats.map { if (it.jid == group.jid && merged.name.isNotBlank()) it.copy(name = merged.name) else it },
+            eventCount = data.eventCount + 1, lastEventAt = System.currentTimeMillis()
+        )
         data = next; save(next)
     }
 

@@ -144,3 +144,11 @@
 - 测试：新增联系人/资料/移除/本地资料/拉黑状态测试，全套 17 项通过。真实资料同步与拉黑需在本人手机联网验证。
 - P5b/P5c 仍待：群组/频道/社区、状态发布/查看/回复。
 - **v2.7.0 正式发布**：Actions run `50283229750` 成功；官方 APK 58,988,043 bytes，SHA-256 `08a9c2abb9764efc5d59058eeb81ff7875bbdd2d9afb24da16f4a3130ce64419`，签名与旧版一致；v2.6.0 更新器实测发现 v2.7.0。
+
+**P5b 群组、社区与频道只读同步已实现（v2.8.0，2026-12-18）**
+
+- `WuppData` 新增 `groups: Map<String,WuppGroup>`（name/topic/description/社区父群/默认子群/locked/announce/participantCount/inviteLink/participants/infoFetchedAt）、`channels: Map<String,WuppChannel>`（name/description/muted/avatarPath）、`WuppParticipant`。
+- 解析 `GROUPS_SYNC_BATCH`、`NEWSLETTERS_SYNC_BATCH`、`CHAT_META_UPDATE` 的 `GROUP_NAME` 与 `GROUP_ANNOUNCE`；JNI 新增 `nativeGetGroupInfoJson`/`nativeGetGroupParticipantsJson`（后者已声明备用）；`WuppBridgeManager.refreshGroupInfo` 解析原生群资料与成员列表并合并到本机缓存。
+- 新增 `WuppGroupsScreen.kt`：群组与频道列表、群/频道详情、成员列表与管理员标识、频道简介/静音、群刷新与空状态；真实会话右上角入口。`WuppChatsScreen` 自动同步的联系人流程也触发群/频道 `SYNC_BATCH` 事件（Wupp `sync_contacts_and_avatars` 覆盖全部）。
+- 测试：新增 groups/channels/GROUP_NAME/GROUP_ANNOUNCE/applyGroupInfo 测试，全套 18 项通过。真实网络同步与成员/邀请链接需本人手机验证。
+- P5b2 管理动作、P5c 状态仍待。
