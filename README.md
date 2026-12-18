@@ -1,10 +1,17 @@
-# ChatDesk 4.25.0 · 自有 Rust 协议桥：创建投票与投票卡片（不改原型视觉）
+# ChatDesk 4.26.0 · 自有 Rust 协议桥：私聊真实已读回执（不改原型视觉）
 
 > v4.0.0 是方向纠正后的第一个 ChatDesk 自有协议桥版本：使用 ChatDesk 自己的 Rust crate（基于 MIT `whatsapp-rust`）、自有 JNI 与自有事件信封，移除 Wupp 预编译库、JNI 包、Wupp 前端文件与资产。当前自有桥范围：连接、二维码/配对码与文本收发；更多能力在后续版本逐项迁移。详见 [自有 Rust 桥改造说明](docs/OWN_BRIDGE_PIVOT.md)。
 
-[GitHub Releases](https://github.com/ctomall/chatdesk/releases/latest) · [v4.25.0 更新说明](release-notes/v4.25.0.md) · [自有桥改造说明](docs/OWN_BRIDGE_PIVOT.md)
+[GitHub Releases](https://github.com/ctomall/chatdesk/releases/latest) · [v4.26.0 更新说明](release-notes/v4.26.0.md) · [自有桥改造说明](docs/OWN_BRIDGE_PIVOT.md)
 
-Android 8.0 及以上 · 包名 `com.ctomall.chatdesk` · versionCode `4025000`。**v4.25.0 已发布（创建投票与投票卡片，不改原型视觉）：** 官方 APK 55,329,870 bytes，SHA-256 `c717c64ee4c6bed5b25dd6ea0c15347db7f32c821684495c7e94eb30edbfa034`；Actions run `50344809798` 成功；v4.24.0 免 API 更新器实测发现 v4.25.0。会话选项新增“创建投票”→ 问题/选项（每行一个，至少两个）/单选或多选（最多两项）对话框；Rust 新 JNI `nativeSendPoll` 调 `client.polls().create(&jid,&question,&options,selectable)`（kind=POLL，25 JNI），不从 Rust 暴露投票密钥；Rust 实时/历史投射 pollQuestion/pollOptions/pollSelectable，前端 `[投票] 问题` 预览、投票卡片展示编号选项并在面板注明暂不支持在 ChatDesk 投票；发送状态 SENT/FAILED、可重发。纯自有库，无 Wupp 条目。
+Android 8.0 及以上 · 包名 `com.ctomall.chatdesk` · versionCode `4026000`。v4.25.0 已发布（创建投票与投票卡片，官方 APK 55,329,870 bytes，SHA-256 `c717c64ee4c6bed5b25dd6ea0c15347db7f32c821684495c7e94eb30edbfa034`，Actions run `50344809798`）。**v4.26.0 新增私聊真实已读回执（不改原型视觉）：** Rust 新 JNI `nativeMarkRead(chatJid,idsText)` 调 `client.mark_as_read(&jid,None,&ids)`，成功发 `message.read_sent`；前端 `ChatDeskThread.unreadIds` 累积入站未读 ID（合并取并集、pending 保留），打开私聊或正在查看时收到新消息→本地清零并异步发已读回执；失败 Toast 不影响本地；群聊/状态暂不发送已读；共 26 个自有 JNI。纯自有库，无 Wupp 条目。
+
+## 4.26.0 · 私聊真实已读回执（不改原型视觉）
+
+- Rust `nativeMarkRead(chatJid,idsText)`：ids 按行 trim 过滤空；空返回 true；群聊/status 返回 false + bridge.error“not supported yet”；`client.mark_as_read(&jid,None,&refs).await`（库内遵循 readreceipts 隐私）；成功 `message.read_sent`（chatJid,count）返回 true；失败 `bridge.error` 返回 false。共 26 个 JNI。
+- 缓存：`ChatDeskThread.unreadIds`；`ingest` 入站追加 distinct ID、自发送不追加；所有 appendPending* 保留原 unread/unreadIds；`markThreadRead` 同时清空 unread/unreadIds；`applyIdentityMappings` 合并时 unreadIds 并集；history 保留旧 unreadIds（如有）。
+- Manager：`setActiveChat` 先取 canonical 线程 unreadIds → markThreadRead 保存 → `sendReadReceipts`（connected 且非群聊/status，clean ids take200，调用 native.markRead，失败 Toast“已读回执发送失败，本机仍标记已读”）；`MessageReceived` 若正在查看该 canonical 私聊，入站后本地清零并立即对这条新消息发已读；群聊仅本地清零。
+- 全套 38 项 JVM/Robolectric 测试通过（新增 unreadIds 累积/自发送排除/pending 保留/清空/LID-PN 合并并集测试）。限制：仅私聊 read 回执；群聊/status、played 回执未做；旧缓存未读无 ID 不补发；隐私设置以 WhatsApp 为准；真机送达待验证。
 
 ## 4.25.0 · 创建投票与投票卡片（不改原型视觉）
 

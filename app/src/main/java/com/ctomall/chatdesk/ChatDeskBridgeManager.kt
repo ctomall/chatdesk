@@ -80,13 +80,27 @@ class ChatDeskBridgeManager private constructor(context: Context) {
     fun setActiveChat(chatJid: String?) {
         activeChatJid = chatJid
         if (chatJid != null) {
-            val next = ChatDeskBridgeCacheOps.markThreadRead(cache, chatJid)
+            val key = ChatDeskBridgeCacheOps.canonical(cache, chatJid)
+            val pendingIds = cache.threads.firstOrNull { it.jid == key }?.unreadIds.orEmpty()
+            val next = ChatDeskBridgeCacheOps.markThreadRead(cache, key)
             if (next != cache) { cache = next; save() }
+            if (pendingIds.isNotEmpty()) sendReadReceipts(key, pendingIds)
         }
     }
 
     fun clearActiveChat(chatJid: String) {
         if (activeChatJid == chatJid) activeChatJid = null
+    }
+
+    private fun sendReadReceipts(chatJid: String, ids: List<String>) {
+        if (state.phase != "connected" || !initialized) return
+        if (chatJid.endsWith("@g.us") || chatJid == "status@broadcast") return
+        val clean = ids.filter { it.isNotBlank() && !it.startsWith("local-") }.distinct().take(200)
+        if (clean.isEmpty()) return
+        scope.launch {
+            val ok = ChatDeskNativeBridge.markRead(chatJid, clean)
+            if (!ok) main.post { toast("已读回执发送失败，本机仍标记已读") }
+        }
     }
 
     fun connect() {
@@ -118,13 +132,20 @@ class ChatDeskBridgeManager private constructor(context: Context) {
             is ChatDeskBridgeEvent.MessageReceived -> {
                 var next = ChatDeskBridgeCacheOps.reconcileSameNameDirectThreads(ChatDeskBridgeCacheOps.ingest(cache, event.message))
                 val active = activeChatJid
+                var newlyReadIds: List<String> = emptyList()
+                var readChat: String? = null
                 if (active != null && !event.message.fromMe) {
                     val incomingChat = ChatDeskBridgeCacheOps.canonical(next, event.message.chatJid)
                     val activeKey = ChatDeskBridgeCacheOps.canonical(next, active)
-                    if (incomingChat == activeKey) next = ChatDeskBridgeCacheOps.markThreadRead(next, activeKey)
+                    if (incomingChat == activeKey) {
+                        newlyReadIds = listOf(event.message.id)
+                        readChat = activeKey
+                        next = ChatDeskBridgeCacheOps.markThreadRead(next, activeKey)
+                    }
                 }
                 cache = next
                 save()
+                if (newlyReadIds.isNotEmpty() && readChat != null) sendReadReceipts(readChat, newlyReadIds)
             }
             is ChatDeskBridgeEvent.State -> if (event.ownJid.isNotBlank() && cache.ownJid != event.ownJid) {
                 cache = cache.copy(ownJid = event.ownJid); save()

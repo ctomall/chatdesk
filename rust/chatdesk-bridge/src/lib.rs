@@ -1277,6 +1277,43 @@ pub extern "system" fn Java_com_ctomall_chatdesk_bridge_ChatDeskNativeBridge_nat
     }
 }
 
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_ctomall_chatdesk_bridge_ChatDeskNativeBridge_nativeMarkRead(
+    mut env: JNIEnv,
+    _this: JObject,
+    chat_jid: JString,
+    ids_text: JString,
+) -> jboolean {
+    let chat = jstring_to_rust(&mut env, &chat_jid).unwrap_or_default();
+    let ids_raw = jstring_to_rust(&mut env, &ids_text).unwrap_or_default();
+    let ids: Vec<String> = ids_raw.lines().map(|line| line.trim().to_string()).filter(|id| !id.is_empty()).collect();
+    if ids.is_empty() { return JNI_TRUE; }
+    if chat.ends_with("@g.us") || chat == "status@broadcast" {
+        emit("bridge.error", json!({"message": "read receipts for groups/status are not supported yet"}));
+        return JNI_FALSE;
+    }
+    let client = match BOT.lock().ok().and_then(|g| g.as_ref().map(|h| h.client())) {
+        Some(c) => c,
+        None => { emit("bridge.error", json!({"message": "bridge not connected"})); return JNI_FALSE; }
+    };
+    let jid: Jid = match chat.parse() {
+        Ok(j) => j,
+        Err(e) => { emit("bridge.error", json!({"message": format!("invalid chat JID: {e}")})); return JNI_FALSE; }
+    };
+    let refs: Vec<&str> = ids.iter().map(|id| id.as_str()).collect();
+    let result = runtime().block_on(async { client.mark_as_read(&jid, None, &refs).await });
+    match result {
+        Ok(()) => {
+            emit("message.read_sent", json!({"chatJid": chat, "count": ids.len()}));
+            JNI_TRUE
+        }
+        Err(e) => {
+            emit("bridge.error", json!({"message": format!("mark read failed: {e}")}));
+            JNI_FALSE
+        }
+    }
+}
+
 /// Keep the callback class descriptor referenced in Rust so a future event router cannot
 /// silently drift from the Kotlin interface package.
 #[allow(dead_code)]

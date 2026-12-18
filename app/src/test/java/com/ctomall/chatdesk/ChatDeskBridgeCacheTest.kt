@@ -637,4 +637,30 @@ class ChatDeskBridgeCacheTest {
         assertEquals("[投票] 午餐？", hist.threads.single().lastText)
         assertEquals("午餐？", hist.messages["789@s.whatsapp.net"]!!.single().pollQuestion)
     }
+
+    @Test fun unreadIncomingIdsAccumulateOnlyForInboundAndClearOnReadOrMerge() {
+        var cache = ChatDeskBridgeCacheOps.ingest(ChatDeskBridgeCache(), incoming("r-1", "123@s.whatsapp.net", "一", 1000L))
+        cache = ChatDeskBridgeCacheOps.ingest(cache, incoming("r-2", "123@s.whatsapp.net", "二", 2000L))
+        cache = ChatDeskBridgeCacheOps.ingest(cache, incoming("r-me", "123@s.whatsapp.net", "我发的", 2500L, fromMe = true))
+        val thread = cache.threads.single()
+        assertEquals(2, thread.unread)
+        assertEquals(listOf("r-1", "r-2"), thread.unreadIds)
+        val read = ChatDeskBridgeCacheOps.markThreadRead(cache, "123@s.whatsapp.net")
+        assertEquals(0, read.threads.single().unread)
+        assertTrue(read.threads.single().unreadIds.isEmpty())
+        // Pending sends in the same thread must not wipe unread ids.
+        val pending = ChatDeskBridgeCacheOps.appendPending(cache, "123@s.whatsapp.net", "回复", "local-1", 3000L)
+        assertEquals(listOf("r-1", "r-2"), pending.threads.single().unreadIds)
+        assertEquals(2, pending.threads.single().unread)
+        // Alias merge unions the pending ids; clearing the merged thread clears them all.
+        val pn = "8613800000004@s.whatsapp.net"
+        val lid = "70760223740149@lid"
+        var merged = ChatDeskBridgeCacheOps.ingest(ChatDeskBridgeCache(), incoming("m-pn", pn, "PN 未读", 1000L))
+        merged = ChatDeskBridgeCacheOps.ingest(merged, incoming("m-lid", lid, "LID 未读", 2000L))
+        merged = ChatDeskBridgeCacheOps.applyIdentityMappings(merged, listOf(ChatDeskBridgeEvent.JidAlias(pn, lid)))
+        assertEquals(setOf("m-pn", "m-lid"), merged.threads.single().unreadIds.toSet())
+        val mergedRead = ChatDeskBridgeCacheOps.markThreadRead(merged, lid)
+        assertTrue(mergedRead.threads.single().unreadIds.isEmpty())
+        assertEquals(0, mergedRead.threads.single().unread)
+    }
 }

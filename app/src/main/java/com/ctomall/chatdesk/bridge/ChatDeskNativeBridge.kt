@@ -47,6 +47,7 @@ object ChatDeskNativeBridge {
     private external fun nativeSendLocation(chatJid: String, latitude: Double, longitude: Double, name: String): String?
     private external fun nativeSendContact(chatJid: String, displayName: String, phone: String): String?
     private external fun nativeSendPoll(chatJid: String, question: String, optionsText: String, selectableCount: Int): String?
+    private external fun nativeMarkRead(chatJid: String, idsText: String): Boolean
 
     fun version(): String = if (isLoaded) runCatching { nativeVersion() }.getOrDefault("") else ""
     fun init(filesDir: String, listener: BridgeEventListener): Boolean =
@@ -90,4 +91,6 @@ object ChatDeskNativeBridge {
         if (isLoaded) runCatching { nativeSendContact(chatJid, displayName, phone) }.getOrNull() else null
     fun sendPoll(chatJid: String, question: String, optionsText: String, selectableCount: Int): String? =
         if (isLoaded) runCatching { nativeSendPoll(chatJid, question, optionsText, selectableCount) }.getOrNull() else null
+    fun markRead(chatJid: String, ids: List<String>): Boolean =
+        isLoaded && ids.isNotEmpty() && runCatching { nativeMarkRead(chatJid, ids.joinToString("\n")) }.getOrDefault(false)
 }
