@@ -4,7 +4,7 @@
 
 [GitHub Releases](https://github.com/ctomall/chatdesk/releases/latest) · [v4.29.0 更新说明](release-notes/v4.29.0.md) · [自有桥改造说明](docs/OWN_BRIDGE_PIVOT.md)
 
-Android 8.0 及以上 · 包名 `com.ctomall.chatdesk` · versionCode `4029000`。v4.28.0 已发布（群聊已读回执，官方 APK 55,498,190 bytes，SHA-256 `9a2d5aa5374f59e0bff40d9246fc71e0ab91119b9c05365fdddb7629dc0f67c8`，Actions run `50349816498` attempt 2）。**v4.29.0 新增语音已播放回执（不改原型视觉）：** Rust 新 JNI `nativeMarkPlayed(chatJid,messageId,senderJid)` 调 `client.mark_as_played(&chat,sender_opt,&[id])`，成功发 `message.played_sent`，共28个自有 JNI；前端 `ChatDeskLine.playedSent`、`playedReceiptTarget`/`markPlayedSent`、Manager `markPlayed`；本地 MediaPlayer 完整播放收到的语音到结束后触发，已发送则幂等，自发/图片/本地/缺失/群缺 sender 不触发；失败 Toast 不置位。纯自有库，无 Wupp 条目。
+Android 8.0 及以上 · 包名 `com.ctomall.chatdesk` · versionCode `4029000`。**v4.29.0 已发布（语音已播放回执，不改原型视觉）：** 官方 APK 55,547,470 bytes，SHA-256 `006da6dd39350e7e11a897f3c812ce54bd2a311a9c3bee94ece27124142e7a13`；Actions run `50352742170` 成功；v4.28.0 免 API 更新器实测发现 v4.29.0。Rust 新 JNI `nativeMarkPlayed(chatJid,messageId,senderJid)` 调 `client.mark_as_played(&chat,sender_opt,&[id])`，成功发 `message.played_sent`，共28个自有 JNI；前端 `ChatDeskLine.playedSent`、`playedReceiptTarget`/`markPlayedSent`、Manager `markPlayed`；本地 MediaPlayer 完整播放收到的语音到结束后触发，已发送则幂等，自发/图片/本地/缺失/群缺 sender 不触发；失败 Toast 不置位。纯自有库，无 Wupp 条目。
 
 ## 4.29.0 · 语音已播放回执（不改原型视觉）
 
