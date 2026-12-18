@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.ChatDesk" parent="@android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:colorAccent">#0B7558</item>
+        <item name="android:fontFamily">sans</item>
+        <item name="android:windowActionModeOverlay">true</item>
+        <item name="android:windowBackground">@color/window_bg</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:statusBarColor">@color/window_bg</item>
+        <item name="android:windowLightNavigationBar">true</item>
+        <item name="android:navigationBarColor">@color/window_bg</item>
+        <item name="android:windowNoTitle">true</item>
+    </style>
+</resources>
+

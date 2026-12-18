@@ -1,0 +1,635 @@
+package com.ctomall.chatdesk
+
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+
+@Composable
+fun TabRoot(store: ChatDeskStore, tab: TabId, updateController: UpdateController) {
+    val c = dsColors
+    Column(Modifier.fillMaxSize().background(c.bg)) {
+        Box(Modifier.weight(1f).fillMaxWidth()) {
+            when (tab) {
+                TabId.Chats -> ChatsTab(store)
+                TabId.Calls -> CallsTab(store)
+                TabId.Updates -> UpdatesTab(store)
+                TabId.Tools -> ToolsTab(store, updateController)
+            }
+        }
+        BottomNav(store, tab, updateController)
+    }
+}
+
+@Composable
+private fun BottomNav(store: ChatDeskStore, current: TabId, updateController: UpdateController) {
+    val c = dsColors
+    val unread = store.unreadTotal()
+    val hasUpdate = updateController.hasUpdate
+    Column(Modifier.fillMaxWidth().background(c.navBg)) {
+        Box(Modifier.fillMaxWidth().height(1.dp).background(c.line))
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.Top
+        ) {
+            TabId.entries.forEach { tab ->
+                val active = tab == current
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(18.dp))
+                        .pressClickable(scaleDown = 0.95f, onClick = { store.switchTab(tab) })
+                        .padding(top = 1.dp, bottom = 2.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Box(
+                        modifier = Modifier.width(58.dp).height(32.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Box(
+                            Modifier
+                                .width(58.dp).height(32.dp)
+                                .clip(RoundedCornerShape(16.dp))
+                                .background(if (active) c.navActive else Color.Transparent)
+                        )
+                        AppIcon(tab.icon, size = 24.dp, tint = if (active) c.text else c.text2)
+                        if (tab == TabId.Chats && unread > 0) {
+                            Box(
+                                Modifier.align(Alignment.TopEnd)
+                                    .offset(x = 7.dp, y = (-4).dp)
+                                    .defaultMinSize(minWidth = 17.dp, minHeight = 17.dp)
+                                    .clip(RoundedCornerShape(9.dp))
+                                    .background(c.accent)
+                                    .border(2.dp, c.navBg, RoundedCornerShape(9.dp))
+                                    .padding(horizontal = 4.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    if (unread > 99) "99+" else unread.toString(),
+                                    color = c.onAccent, fontSize = 8.5.sp,
+                                    fontWeight = FontWeight.Bold, lineHeight = 11.sp
+                                )
+                            }
+                        }
+                        if (tab == TabId.Tools && hasUpdate && current != TabId.Tools) {
+                            Box(
+                                Modifier.align(Alignment.TopEnd)
+                                    .offset(x = 6.dp, y = (-2).dp)
+                                    .size(8.dp)
+                                    .background(c.accent, CircleShape)
+                                    .border(2.dp, c.navBg, CircleShape)
+                            )
+                        }
+                    }
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        tab.label, color = if (active) c.text else c.text2,
+                        fontSize = 11.5.sp, fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                        maxLines = 1
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ChatsTab(store: ChatDeskStore) {
+    val c = dsColors
+    val query = store.chatSearch.trim().lowercase()
+    val shown = if (query.isEmpty()) store.data.chats else store.data.chats.filter { chat ->
+        buildString {
+            append(chat.name); append(' '); append(chat.subtitle ?: ""); append(' '); append(chat.phone ?: "")
+            append(' '); append(chat.preview); append(' ')
+            store.messages(chat.id).forEach { append(it.text); append(' ') }
+        }.lowercase().contains(query)
+    }
+
+    Box(Modifier.fillMaxSize()) {
+        Column(Modifier.fillMaxSize()) {
+            DsTopBar(
+                title = "ChatDesk", large = true,
+                actions = {
+                    DsIconButton("camera", "相机", { store.showToast("相机入口为占位") })
+                    DsIconButton("more", "更多选项", { store.openMenu(MenuKind.ChatList) })
+                }
+            )
+            DsSearchField(
+                value = store.chatSearch,
+                onValueChange = { store.chatSearch = it },
+                modifier = Modifier.padding(horizontal = 18.dp).padding(bottom = 8.dp),
+                placeholder = "搜索…"
+            )
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(bottom = 104.dp),
+                verticalArrangement = Arrangement.Top
+            ) {
+                if (query.isEmpty()) {
+                    item(key = "archive") {
+                        Row(
+                            Modifier.fillMaxWidth().height(56.dp)
+                                .pressClickable(scaleDown = 0.992f, onClick = { store.showToast("已归档会话为空") })
+                                .padding(horizontal = 16.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Box(Modifier.width(50.dp), contentAlignment = Alignment.Center) {
+                                AppIcon("archive", size = 24.dp, tint = c.text2)
+                            }
+                            Spacer(Modifier.width(12.dp))
+                            Text("已归档", color = c.text2, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+                        }
+                    }
+                }
+                if (shown.isEmpty() && query.isNotEmpty()) {
+                    item {
+                        DsEmptyState("search", "没有找到相关会话", "试试联系人姓名、号码或消息中的关键词。")
+                    }
+                } else {
+                    items(shown, key = { it.id }) { chat -> ChatRow(store, chat) }
+                }
+                if (query.isEmpty()) {
+                    item("footer") {
+                        Text(
+                            "本地演示数据 · 所有联系人、消息与业务数据均为虚构示例",
+                            color = c.text3, fontSize = 11.5.sp, lineHeight = 17.sp,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 12.dp)
+                        )
+                    }
+                }
+            }
+        }
+        DsFAB(
+            "plus", "新建会话", { store.openSheet(SheetKind.NewChat) },
+            modifier = Modifier.align(Alignment.BottomEnd).padding(end = 17.dp, bottom = 15.dp)
+        )
+    }
+}
+
+@Composable
+private fun ChatRow(store: ChatDeskStore, chat: Chat) {
+    val c = dsColors
+    if (chat.kind == "community") {
+        Row(
+            Modifier.fillMaxWidth().heightIn(min = 72.dp)
+                .pressClickable(scaleDown = 0.992f, onClick = { store.openChat(chat.id) })
+                .padding(horizontal = 16.dp, vertical = 9.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            DsAvatarStack()
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text(chat.name, color = c.text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                Spacer(Modifier.height(3.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(chat.subtitle ?: "General", color = c.text2, fontSize = 13.5.sp)
+                    AppIcon("chevron", size = 14.dp, tint = c.text3)
+                    Spacer(Modifier.width(3.dp))
+                    Text(chat.preview, color = c.text2, fontSize = 13.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
+            AppIcon("chevron", size = 24.dp, tint = c.text)
+        }
+        return
+    }
+    val last = store.messages(chat.id).lastOrNull()
+    val ownLast = last?.from == "me"
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 72.dp)
+            .pressClickable(scaleDown = 0.992f, onClick = { store.openChat(chat.id) })
+            .padding(horizontal = 16.dp, vertical = 9.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        DsAvatar(
+            avatar = chat.avatar, initials = chat.initials, name = chat.name, icon = chat.icon,
+            size = 50.dp, online = chat.online
+        )
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    chat.name, color = c.text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false)
+                )
+                if (chat.risk) {
+                    Spacer(Modifier.width(6.dp))
+                    DsChip("风险", background = c.dangerSoft, foreground = c.danger, fontSize = 10)
+                }
+            }
+            Spacer(Modifier.height(3.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (chat.muted) {
+                    AppIcon("bell-off", size = 14.dp, tint = c.text3)
+                    Spacer(Modifier.width(4.dp))
+                }
+                if (ownLast) {
+                    AppIcon(
+                        if (last?.status == "sent") "check" else "doublecheck",
+                        size = 16.dp, tint = if (last?.status == "read") c.check else c.text3
+                    )
+                    Spacer(Modifier.width(4.dp))
+                }
+                Text(
+                    chat.preview, color = if (chat.risk) c.danger else c.text2,
+                    fontSize = 13.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
+            }
+        }
+        Spacer(Modifier.width(8.dp))
+        Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.Center) {
+            Text(chat.time, color = c.text3, fontSize = 11.5.sp, maxLines = 1)
+            if (chat.unread > 0) {
+                Spacer(Modifier.height(5.dp))
+                Box(
+                    Modifier.defaultMinSize(minWidth = 20.dp, minHeight = 20.dp)
+                        .clip(RoundedCornerShape(10.dp)).background(c.accent)
+                        .padding(horizontal = 6.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        if (chat.unread > 99) "99+" else chat.unread.toString(),
+                        color = c.onAccent, fontSize = 11.sp, fontWeight = FontWeight.Bold
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun QuickAction(icon: String, label: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    val c = dsColors
+    Column(
+        modifier.pressClickable(scaleDown = 0.94f, onClick = onClick),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Box(
+            Modifier.size(62.dp).clip(CircleShape).background(c.field),
+            contentAlignment = Alignment.Center
+        ) { AppIcon(icon, size = 26.dp, tint = c.text) }
+        Spacer(Modifier.height(8.dp))
+        Text(label, color = c.text2, fontSize = 12.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+    }
+}
+
+@Composable
+private fun CallsTab(store: ChatDeskStore) {
+    val c = dsColors
+    Box(Modifier.fillMaxSize()) {
+        Column(Modifier.fillMaxSize()) {
+            DsTopBar(
+                title = "通话",
+                actions = {
+                    DsIconButton("search", "搜索通话", { store.openSheet(SheetKind.CallSearch) })
+                    DsIconButton("more", "通话选项", { store.openMenu(MenuKind.Calls) })
+                }
+            )
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 22.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.Top
+            ) {
+                QuickAction("call", "通话", Modifier.weight(1f)) { store.openSheet(SheetKind.CallPicker) }
+                QuickAction("calendar", "定时", Modifier.weight(1f)) { store.openSheet(SheetKind.Schedule) }
+                QuickAction("keypad", "数字键盘", Modifier.weight(1f)) { store.openSheet(SheetKind.Dialer) }
+                QuickAction("heart", "特别关注", Modifier.weight(1f)) { store.openSheet(SheetKind.Favorites) }
+            }
+            LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 105.dp)) {
+                item {
+                    DsSectionHeading("最近通话", top = 12.dp, bottom = 4.dp)
+                }
+                items(store.data.calls, key = { it.id }) { call -> CallRow(store, call) }
+                if (store.data.calls.isEmpty()) {
+                    item { DsEmptyState("call", "还没有通话记录", "点击右下角发起一次模拟通话。") }
+                }
+            }
+        }
+        DsFAB(
+            "call", "发起新通话", { store.openSheet(SheetKind.CallPicker) },
+            modifier = Modifier.align(Alignment.BottomEnd).padding(end = 17.dp, bottom = 15.dp)
+        )
+    }
+}
+
+@Composable
+private fun CallRow(store: ChatDeskStore, call: CallLog) {
+    val c = dsColors
+    val chat = store.chat(call.chatId)
+    val title = chat?.name ?: call.title.ifBlank { call.phone.ifBlank { "未知号码" } }
+    val phone = chat?.phone ?: call.phone
+    val missed = call.dir == "missed"
+    val dirIcon = when (call.dir) {
+        "missed" -> "call-miss"
+        "incoming" -> "call-in"
+        else -> "call-out"
+    }
+    val titleColor = if (missed) c.danger else c.text
+    Row(
+        Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Row(
+            Modifier.weight(1f).pressClickable(scaleDown = 0.992f, onClick = {
+                if (chat != null) store.openContact(chat.id) else store.showToast("该号码尚未保存为联系人")
+            }).padding(vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            if (chat != null) DsAvatar(chat.avatar, chat.initials, chat.name, chat.icon, size = 50.dp, online = chat.online)
+            else DsAvatar("blue", icon = "person", size = 50.dp)
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text(title, color = titleColor, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (!phone.isNullOrBlank()) Text(phone, color = if (missed) c.danger else c.text2, fontSize = 13.5.sp, maxLines = 1)
+                Spacer(Modifier.height(2.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    AppIcon(dirIcon, size = 14.dp, tint = if (missed) c.danger else c.text3)
+                    Spacer(Modifier.width(4.dp))
+                    Text(call.time, color = if (missed) c.danger else c.text3, fontSize = 11.5.sp)
+                }
+            }
+        }
+        DsIconButton("call", "呼叫 $title", {
+            val target = chat?.toCallTarget() ?: CallTarget(
+                name = title, phone = phone ?: "", avatar = "blue", icon = "person"
+            )
+            store.startCall(target)
+        })
+    }
+}
+
+@Composable
+private fun UpdatesTab(store: ChatDeskStore) {
+    val c = dsColors
+    val statuses = store.data.statuses
+    Column(
+        Modifier.fillMaxSize().background(c.bg).verticalScroll(rememberScrollState()).padding(bottom = 38.dp)
+    ) {
+        DsTopBar("更新", actions = {
+            DsIconButton("camera", "发布近况", { store.openSheet(SheetKind.StatusComposer) })
+        })
+        Row(
+            Modifier.fillMaxWidth().pressClickable(scaleDown = 0.992f, onClick = { store.openSheet(SheetKind.StatusComposer) })
+                .padding(horizontal = 18.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                Box(Modifier.size(56.dp).border(2.dp, c.lineStrong, CircleShape), contentAlignment = Alignment.Center) {
+                    DsAvatar("ink", initials = "C", size = 50.dp)
+                }
+                Box(
+                    Modifier.align(Alignment.BottomEnd).size(23.dp).background(c.accent, CircleShape)
+                        .border(2.dp, c.bg, CircleShape),
+                    contentAlignment = Alignment.Center
+                ) { AppIcon("plus", size = 14.dp, tint = c.onAccent) }
+            }
+            Spacer(Modifier.width(13.dp))
+            Column(Modifier.weight(1f)) {
+                Text("我的近况", color = c.text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                Spacer(Modifier.height(3.dp))
+                Text("分享此刻的想法 · 仅保存在本机", color = c.text2, fontSize = 13.sp)
+            }
+        }
+        DsSectionHeading("最近更新", top = 12.dp, bottom = 4.dp)
+        Text(
+            "点击卡片查看近况；全部内容均为本地演示。",
+            color = c.text2, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp)
+        )
+        if (statuses.isEmpty()) {
+            DsEmptyState("status", "还没有近况", "点击“我的近况”发布第一条文字近况。")
+        } else {
+            LazyRow(
+                contentPadding = PaddingValues(horizontal = 18.dp, vertical = 10.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                itemsIndexed(statuses, key = { _, s -> s.id }) { index, status ->
+                    StatusCard(status) { store.openStory(index) }
+                }
+            }
+        }
+        Box(
+            Modifier.padding(horizontal = 18.dp, vertical = 6.dp).fillMaxWidth()
+                .clip(RoundedCornerShape(16.dp)).border(1.dp, c.lineStrong, RoundedCornerShape(16.dp))
+                .padding(14.dp)
+        ) {
+            Text(
+                "近况不会上传到服务器，也不会请求相机或相册权限。演示使用渐变色卡片模拟照片内容。",
+                color = c.text3, fontSize = 12.5.sp, lineHeight = 20.sp
+            )
+        }
+    }
+}
+
+@Composable
+private fun StatusCard(status: StatusItem, onClick: () -> Unit) {
+    val c = dsColors
+    val palette = storyGradient(status.bg)
+    Box(
+        Modifier.width(136.dp).height(214.dp).clip(RoundedCornerShape(20.dp))
+            .background(Brush.linearGradient(palette))
+            .pressClickable(scaleDown = 0.975f, onClick = onClick)
+    ) {
+        Canvas(Modifier.fillMaxSize()) {
+            val stroke = Stroke(width = 1.dp.toPx())
+            drawCircle(Color.White.copy(alpha = .22f), radius = size.width * .34f, center = Offset(size.width * .84f, size.height * .23f), style = stroke)
+            drawCircle(Color.White.copy(alpha = .10f), radius = size.width * .23f, center = Offset(size.width * .10f, size.height * .40f))
+            drawCircle(Color.White.copy(alpha = .12f), radius = size.width * .09f, center = Offset(size.width * .78f, size.height * .70f), style = stroke)
+        }
+        Box(
+            Modifier.fillMaxSize().background(
+                Brush.verticalGradient(
+                    listOf(Color.Black.copy(alpha = .22f), Color.Transparent, Color.Transparent, Color.Black.copy(alpha = .54f)),
+                    startY = 0f, endY = 1000f
+                )
+            )
+        )
+        Row(
+            Modifier.align(Alignment.TopStart).padding(9.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            DsAvatar(
+                status.avatar, initials = status.initials, name = status.name, icon = status.icon,
+                size = 27.dp, borderWidth = 2.dp, borderColor = Color.White.copy(alpha = .9f)
+            )
+            Spacer(Modifier.width(6.dp))
+            Text(status.time, color = Color.White, fontSize = 10.sp, maxLines = 1)
+        }
+        if (!status.seen) {
+            Box(
+                Modifier.align(Alignment.TopEnd).padding(10.dp).size(8.dp)
+                    .background(Color(0xFF62EFAA), CircleShape)
+                    .border(2.dp, Color.Black.copy(alpha = .22f), CircleShape)
+            )
+        }
+        Box(Modifier.fillMaxSize().padding(bottom = 22.dp), contentAlignment = Alignment.Center) {
+            Text(
+                status.glyph, color = Color.White.copy(alpha = .86f),
+                fontSize = (if (status.glyph.length > 2) 42 else 48).sp,
+                fontFamily = FontFamily.Serif, fontWeight = FontWeight.Bold,
+                maxLines = 1, overflow = TextOverflow.Clip
+            )
+        }
+        Text(
+            status.caption, color = Color.White, fontSize = 13.sp, lineHeight = 18.sp,
+            fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.align(Alignment.BottomStart).padding(horizontal = 11.dp, vertical = 12.dp)
+        )
+    }
+}
+
+@Composable
+private fun ToolsTab(store: ChatDeskStore, updateController: UpdateController) {
+    val c = dsColors
+    val hasUpdate = updateController.hasUpdate
+    Column(
+        Modifier.fillMaxSize().background(c.bg).verticalScroll(rememberScrollState()).padding(bottom = 28.dp)
+    ) {
+        DsTopBar("工具", actions = {
+            DsIconButton("more", "工具选项", { store.openMenu(MenuKind.Tools) })
+        })
+        Row(
+            Modifier.padding(horizontal = 20.dp, vertical = 2.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text("过去 7 天的效果", color = c.text2, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+            Spacer(Modifier.width(2.dp))
+            DsIconButton("info", "效果数据说明", { store.openDialog(DialogKind.MetricInfo) }, size = 30.dp, iconSize = 19.dp, tint = c.text2)
+        }
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 18.dp).padding(top = 3.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            MetricCard("chat", "1", "对话发起次数", Modifier.weight(1f)) { store.openDialog(DialogKind.MetricInfo) }
+            MetricCard("catalog", "— —", "目录浏览量", Modifier.weight(1f)) { store.openDialog(DialogKind.MetricInfo) }
+            MetricCard("status", "— —", "动态查看次数", Modifier.weight(1f)) { store.openDialog(DialogKind.MetricInfo) }
+        }
+        if (hasUpdate) {
+            Row(
+                Modifier.padding(horizontal = 18.dp, vertical = 12.dp).fillMaxWidth()
+                    .clip(RoundedCornerShape(16.dp)).background(c.accentSoft)
+                    .pressClickable(scaleDown = 0.992f, onClick = { store.navigate(Screen.Update) })
+                    .padding(vertical = 12.dp, horizontal = 13.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(Modifier.size(38.dp).clip(RoundedCornerShape(12.dp)).background(c.accent), contentAlignment = Alignment.Center) {
+                    AppIcon("download", size = 21.dp, tint = c.onAccent)
+                }
+                Spacer(Modifier.width(11.dp))
+                Column(Modifier.weight(1f)) {
+                    Text("发现新版本 v${updateController.state.latest?.versionName ?: ""}", color = c.text, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                    Text("点击查看更新说明并一键升级", color = c.accentInk, fontSize = 12.sp, modifier = Modifier.padding(top = 2.dp))
+                }
+                AppIcon("chevron", size = 19.dp, tint = c.accentInk)
+            }
+        }
+        ToolsSection("拓展你的业务") {
+            DsSettingsRow("catalog", "目录", "显示产品与服务", { store.navigate(Screen.Feature("catalog")) })
+            DsSettingsRow("megaphone", "推广", "通过推广内容吸引新顾客，并引导至 ChatDesk", { store.navigate(Screen.Feature("promo")) })
+        }
+        ToolsSection("整理你的聊天") {
+            DsSettingsRow("bolt", "快速回复", "重复使用常用消息", { store.navigate(Screen.Feature("quickReplies")) })
+            DsSettingsRow("chat", "问候消息", "自动欢迎新顾客", { store.navigate(Screen.Feature("greeting")) })
+            DsSettingsRow("clock", "离开消息", "在你离开时自动回复", { store.navigate(Screen.Feature("away")) })
+            DsSettingsRow("list", "列表", "管理用户和群组", { store.navigate(Screen.SettingsDetail("lists")) })
+        }
+        ToolsSection("管理你的账户") {
+            Row(
+                Modifier.fillMaxWidth().pressClickable(scaleDown = 0.992f, onClick = { store.navigate(Screen.Settings) })
+                    .padding(horizontal = 20.dp, vertical = 11.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(Modifier.size(34.dp).clip(RoundedCornerShape(11.dp)).background(c.accentSoft), contentAlignment = Alignment.Center) {
+                    AppIcon("person", size = 20.dp, tint = c.accentInk)
+                }
+                Spacer(Modifier.width(10.dp))
+                Text("账户与设置", color = c.accentInk, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+            }
+        }
+        UpdateEntryCard(store, updateController)
+        Text(
+            "ChatDesk v${BuildConfig.VERSION_NAME} · 数据仅保存在本机",
+            color = c.text3, fontSize = 11.5.sp, textAlign = TextAlign.Center,
+            modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp, horizontal = 24.dp)
+        )
+    }
+}
+
+@Composable
+private fun ToolsSection(title: String, content: @Composable ColumnScope.() -> Unit) {
+    DsSectionHeading(title, top = 22.dp, bottom = 2.dp)
+    Column(Modifier.fillMaxWidth(), content = content)
+}
+
+@Composable
+private fun MetricCard(icon: String, value: String, label: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    val c = dsColors
+    Column(
+        modifier.heightIn(min = 106.dp).clip(RoundedCornerShape(17.dp))
+            .border(1.dp, c.lineStrong.copy(alpha = .65f), RoundedCornerShape(17.dp))
+            .pressClickable(scaleDown = 0.985f, onClick = onClick)
+            .padding(horizontal = 11.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.SpaceBetween
+    ) {
+        AppIcon(icon, size = 23.dp, tint = c.text)
+        Column {
+            Text(value, color = c.text, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.5).sp, maxLines = 1)
+            Text(label, color = c.text2, fontSize = 12.sp, lineHeight = 16.sp, maxLines = 2)
+        }
+    }
+}
+
+@Composable
+fun UpdateEntryCard(store: ChatDeskStore, updateController: UpdateController) {
+    val c = dsColors
+    val hasUpdate = updateController.hasUpdate
+    Row(
+        Modifier.padding(horizontal = 18.dp, vertical = 8.dp).fillMaxWidth()
+            .clip(RoundedCornerShape(18.dp)).background(c.surface)
+            .border(1.dp, c.line, RoundedCornerShape(18.dp))
+            .pressClickable(scaleDown = 0.992f, onClick = { store.navigate(Screen.Update) })
+            .padding(horizontal = 14.dp, vertical = 13.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(Modifier.size(42.dp).clip(RoundedCornerShape(13.dp)).background(c.accentSoft), contentAlignment = Alignment.Center) {
+            AppIcon("refresh", size = 22.dp, tint = c.accentInk)
+        }
+        Spacer(Modifier.width(13.dp))
+        Column(Modifier.weight(1f)) {
+            Text("在线更新", color = c.text, fontSize = 15.5.sp, fontWeight = FontWeight.SemiBold)
+            Text(
+                if (hasUpdate) "发现新版本 v${updateController.state.latest?.versionName.orEmpty()} · 点击查看"
+                else "当前 v${BuildConfig.VERSION_NAME} · 从 GitHub Releases 检查",
+                color = c.text2, fontSize = 12.5.sp, modifier = Modifier.padding(top = 2.dp), maxLines = 2
+            )
+        }
+        if (hasUpdate) Box(Modifier.size(8.dp).clip(CircleShape).background(c.accent))
+        else AppIcon("chevron", size = 22.dp, tint = c.text3)
+    }
+}
