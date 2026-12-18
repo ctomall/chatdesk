@@ -1,0 +1,84 @@
+package com.ctomall.chatdesk
+
+import com.ctomall.chatdesk.bridge.ChatDeskIncomingMessage
+import kotlinx.serialization.Serializable
+
+@Serializable
+data class ChatDeskThread(
+    val jid: String,
+    val name: String = "",
+    val lastText: String = "",
+    val lastTimestamp: Long = 0L
+)
+
+@Serializable
+data class ChatDeskLine(
+    val id: String,
+    val chatJid: String,
+    val senderJid: String = "",
+    val senderName: String = "",
+    val fromMe: Boolean = false,
+    val timestamp: Long = 0L,
+    val text: String = "",
+    val status: String = "SENT",
+    val failure: String = ""
+)
+
+@Serializable
+data class ChatDeskBridgeCache(
+    val ownJid: String = "",
+    val threads: List<ChatDeskThread> = emptyList(),
+    val messages: Map<String, List<ChatDeskLine>> = emptyMap()
+)
+
+/** Pure transformations for the ChatDesk-owned bridge UI cache. */
+object ChatDeskBridgeCacheOps {
+    fun ingest(cache: ChatDeskBridgeCache, message: ChatDeskIncomingMessage): ChatDeskBridgeCache {
+        if (message.id.isBlank() || message.chatJid.isBlank()) return cache
+        val existing = cache.messages[message.chatJid].orEmpty()
+        if (existing.any { it.id == message.id }) return cache
+        val line = ChatDeskLine(
+            id = message.id, chatJid = message.chatJid, senderJid = message.senderJid,
+            senderName = message.senderName, fromMe = message.fromMe, timestamp = message.timestamp,
+            text = message.text, status = if (message.fromMe) "SENT" else "RECEIVED"
+        )
+        val lines = (existing + line).sortedBy { it.timestamp }
+        val old = cache.threads.firstOrNull { it.jid == message.chatJid }
+        val name = old?.name.orEmpty().ifBlank { message.senderName }.ifBlank { message.senderJid }
+        val thread = ChatDeskThread(
+            jid = message.chatJid, name = name,
+            lastText = message.text.ifBlank { if (message.msgType == "TEXT") "" else "[${message.msgType}]" },
+            lastTimestamp = message.timestamp
+        )
+        val threads = (cache.threads.filterNot { it.jid == message.chatJid } + thread).sortedByDescending { it.lastTimestamp }
+        return cache.copy(
+            ownJid = message.ownJid.ifBlank { cache.ownJid },
+            threads = threads, messages = cache.messages + (message.chatJid to lines.takeLast(800))
+        )
+    }
+
+    fun appendPending(cache: ChatDeskBridgeCache, chatJid: String, text: String, localId: String, timestamp: Long): ChatDeskBridgeCache {
+        val line = ChatDeskLine(id = localId, chatJid = chatJid, senderName = "我", fromMe = true, timestamp = timestamp, text = text, status = "SENDING")
+        val lines = (cache.messages[chatJid].orEmpty() + line).sortedBy { it.timestamp }
+        val old = cache.threads.firstOrNull { it.jid == chatJid }
+        val thread = ChatDeskThread(jid = chatJid, name = old?.name.orEmpty().ifBlank { shortBridgeJid(chatJid) }, lastText = text, lastTimestamp = timestamp)
+        val threads = (cache.threads.filterNot { it.jid == chatJid } + thread).sortedByDescending { it.lastTimestamp }
+        return cache.copy(threads = threads, messages = cache.messages + (chatJid to lines.takeLast(800)))
+    }
+
+    fun mark(cache: ChatDeskBridgeCache, chatJid: String, localId: String, status: String, serverId: String = "", failure: String = ""): ChatDeskBridgeCache {
+        val lines = cache.messages[chatJid].orEmpty()
+        if (lines.none { it.id == localId }) return cache
+        val updated = lines.map { line ->
+            if (line.id == localId) line.copy(id = serverId.ifBlank { line.id }, status = status, failure = failure) else line
+        }
+        return cache.copy(messages = cache.messages + (chatJid to updated))
+    }
+
+    fun shortBridgeJid(jid: String): String = when {
+        jid.endsWith("@s.whatsapp.net") -> "+" + jid.substringBefore("@")
+        jid.endsWith("@g.us") -> "群组 " + jid.substringBefore("@").takeLast(6)
+        jid == "status@broadcast" -> "状态"
+        else -> jid
+    }
+}

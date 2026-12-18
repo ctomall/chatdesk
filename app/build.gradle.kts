@@ -28,13 +28,6 @@ val hasReleaseKey = keystoreFile?.isFile == true
 android {
     namespace = "com.ctomall.chatdesk"
     compileSdk = 36
-    testBuildType = "bridge"
-    sourceSets.getByName("release") {
-        jniLibs.srcDir("src/bridge/jniLibs")
-        assets.srcDir("src/bridge/assets")
-    }
-    packaging.jniLibs.keepDebugSymbols += "**/libwhatsbridge_rs.so"
-
     defaultConfig {
         applicationId = "com.ctomall.chatdesk"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
@@ -72,13 +65,6 @@ android {
         }
         getByName("debug") {
             applicationIdSuffix = ".debug"
-        }
-        create("bridge") {
-            initWith(getByName("debug"))
-            applicationIdSuffix = ".bridge"
-            versionNameSuffix = "-wupp112"
-            matchingFallbacks += "debug"
-            ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64") }
         }
     }
 

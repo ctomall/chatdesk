@@ -57,3 +57,11 @@
 - 已验证：`cargo check --offline --target x86_64-linux-android` 通过；x86_64 release 动态库构建成功（22,224,688 bytes，SHA-256 `fd8f0a3c243441e705339cc74e99d987773405898f4e15b561a056305681f2f9`），`llvm-nm` 显示 10 个自有 JNI 符号，无 `Java_com_wa_bridge` 符号。Kotlin 契约解析/reducer 新增 3 项 Robolectric 测试通过。
 - arm64-v8a release 动态库也已构建成功（19,029,536 bytes，SHA-256 `3c599911580d1937b495b5c1f4d3e847efcf4be30e37232d2024883ac3302e0a`），`llvm-nm` 验证同一套 10 个 `Java_com_ctomall_chatdesk_bridge_ChatDeskNativeBridge_*` 导出符号、无 `Java_com_wa_bridge` 符号。两份产物暂存于本机 `rust/chatdesk-bridge/prebuilt/`（已 gitignore，尚未打进 APK）。
 - 下一步：把自有库装入新的非 Wupp 构建，重写连接与文本收发前端主链路并移除 Wupp `.so`/包名；再发布 v4.0.0。
+
+## Round 14 落地：自有桥前端接入与 Wupp 移除（v4.0.0）
+
+- 已删除 `app/src/bridge`（3 个 Wupp `.so`、`Wupp-MIT.txt`、bridge 清单）、`app/src/main/java/com/wa/bridge/whatsbridge`、全部 13 个 `Wupp*.kt` 与旧 Wupp 测试；`app/build.gradle.kts` 移除 bridge sourceSet/sourceSet release 注入/`testBuildType`/`-wupp112` 变体。main/test 源码中 `Wupp|whatsbridge|com.wa.bridge` 引用数为 0（历史 docs 与 release notes 保留背景说明）。
+- 新增前端 `ChatDeskBridgeManager.kt`（自有事件 → 不可变状态/reducer + 本机会话缓存 `chatdesk_bridge_ui.json`，发送中/已发送/失败状态）、`ChatDeskBridgeData.kt`（纯缓存变换）与 `ChatDeskBridgeScreens.kt`（连接页二维码/手机号配对码、真实会话列表、文本聊天详情）。`BridgeCard`、设置说明、`Store.kt`/`ChatDeskApp.kt` 路由均切换到自有桥类型；新增 `ChatDeskBridgeCacheTest` 2 项与契约测试 3 项，共 11 项测试通过。
+- 自有 `libchatdesk_bridge.so` 已放入 `app/src/main/jniLibs/{arm64-v8a,x86_64}`（git 跟踪）。本地 release APK 52,694,206 bytes，SHA-256 `8c69d90d0a941edb9d92f8e5cf209cfd40079fc94955f71a5a520519d9cdfac9`；`lib/` 仅含自有 `libchatdesk_bridge.so` 与 AndroidX 基础库，`assets/` 无 Wupp 条目，APK 内 `wupp|whatsbridge` 命名条目为 0。
+- Android 16 x86_64 headless 模拟器（glassx-smoke）安装并启动 v4.0.0，从设置 → 连接 WhatsApp 进入 ChatDesk 真实连接页：显示 `ChatDesk 自有协议桥`、`chatdesk-bridge/0.1.0`、`正在连接` / `companion session started`，进程保持存活无 FATAL/UnsatisfiedLink。无可用外网，未显示二维码、未完成真实配对。证据：`docs/evidence/v4.0.0-own-bridge-emulator.png`（1080×2400，SHA-256 `8315a6c340b4a2c2a7ff2bf513dc8b97aa5461d40241954faeb1c54cfc911de3`）。
+- 仍待：本版本只覆盖连接/配对/文本收发；历史同步、媒体、投票、回执、联系人、群组/频道、状态、隐私、通话与搜索等需在自有桥上逐项迁移；armv7 暂缺；真实扫码/手机号配对与收发需本人手机验证。

@@ -163,7 +163,7 @@ private fun DevicesDetail(store: ChatDeskStore) {
         }
     }
     Spacer(Modifier.height(11.dp))
-    DsInfoNote("关于设备关联", "ChatDesk 本机工作台不需要登录。上方“连接 WhatsApp”使用 Wupp v1.1.2 的真实 Rust 协议桥，把你本人已登录的 WhatsApp 账号关联为独立伴随设备；配对需要手机的官方 WhatsApp 确认。当前阶段只验证连接与登录状态，消息收发将在后续阶段逐项接入。")
+    DsInfoNote("关于设备关联", "ChatDesk 本机工作台不需要登录。上方“连接 WhatsApp”使用 ChatDesk 自有 Rust 协议桥（基于 whatsapp-rust），把你本人已登录的 WhatsApp 账号关联为独立伴随设备；配对需要手机的官方 WhatsApp 确认。当前自有桥版本先支持连接、配对与文本收发，更多能力在后续版本逐项接入。")
     Spacer(Modifier.height(14.dp))
     DsButton("账户与隐私", { store.navigate(Screen.SettingsDetail("account")) }, Modifier.fillMaxWidth(), kind = ButtonKind.Ghost, icon = "key")
 }
@@ -517,7 +517,7 @@ fun AboutScreen(store: ChatDeskStore) {
             }
             DsInfoNote("关于 ChatDesk", "ChatDesk 是 Kotlin + Jetpack Compose 原生 Android 工作台。聊天、通话、更新、工具与设置页面完整保留；没有预置联系人、消息、通话或近况。你录入的内容保存在本机，当前未接入 WhatsApp、云端同步或 AI 后端。")
             Spacer(Modifier.height(12.dp))
-            DsInfoNote("原生桥说明", "应用内置 Wupp v1.1.2 的离线状态检查库，仅在你的操作下查询连接/登录状态，不初始化账号。当前没有扫码登录、消息收发、真实来电或录音功能。")
+            DsInfoNote("原生桥说明", "真实会话能力由 ChatDesk 自有 Rust 协议桥（基于 whatsapp-rust，自有 JNI 与事件契约）提供；仅在你主动操作下连接本人账号。当前自有桥版本支持连接、配对与文本收发，更多媒体/社交/通话能力尚未迁移。")
             Spacer(Modifier.height(12.dp))
             DsCard(Modifier.fillMaxWidth()) {
                 Column {

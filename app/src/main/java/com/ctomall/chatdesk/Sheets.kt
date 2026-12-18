@@ -641,7 +641,7 @@ private fun QrSheet(store: ChatDeskStore) {
     val c = dsColors
     SheetHeader("设备配对", "当前版本不提供登录二维码，也不会生成不可扫描的假二维码。")
     DsEmptyState("qr", "尚未连接设备配对服务", "这个页面保留用于后续接入官方账号和设备管理。")
-    DsInfo("本机可用能力", "可以新建本机联系人、记录文字、管理常用语和近况，也可以检查 Wupp 原生桥的离线状态。连接真实服务后再开放设备配对。")
+            DsInfo("本机可用能力", "可以新建本机联系人、记录文字、管理常用语和近况；连接 WhatsApp 入口使用 ChatDesk 自有 Rust 协议桥（基于 whatsapp-rust），当前支持连接、配对与文本收发。")
 }
 
 @Composable

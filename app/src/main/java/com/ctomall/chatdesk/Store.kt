@@ -38,18 +38,8 @@ sealed interface Screen {
     data object Update : Screen
     data object About : Screen
     data object Link : Screen
-    data object WuppChats : Screen
-    data class WuppChatDetail(val jid: String) : Screen
-    data object WuppContacts : Screen
-    data class WuppContactDetail(val jid: String) : Screen
-    data object WuppGroups : Screen
-    data class WuppGroupDetail(val jid: String) : Screen
-    data object WuppStatuses : Screen
-    data class WuppStatusView(val id: String) : Screen
-    data object WuppPrivacy : Screen
-    data object WuppStatusCompose : Screen
-    data object WuppGlobalSearch : Screen
-    data object WuppBackup : Screen
+    data object BridgeChats : Screen
+    data class BridgeChat(val jid: String) : Screen
 }
 
 enum class MenuKind { ChatList, Calls, Tools, Chat, Contact }

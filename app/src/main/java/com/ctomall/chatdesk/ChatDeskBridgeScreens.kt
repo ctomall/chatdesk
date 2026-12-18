@@ -1,0 +1,265 @@
+package com.ctomall.chatdesk
+
+import android.graphics.Bitmap
+import android.graphics.Color as AndroidColor
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.ImeAction
+import com.google.zxing.BarcodeFormat
+import com.google.zxing.EncodeHintType
+import com.google.zxing.qrcode.QRCodeWriter
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+private fun bridgeTime(timestamp: Long): String {
+    if (timestamp <= 0L) return "--:--"
+    return SimpleDateFormat("MM-dd HH:mm", Locale.getDefault()).format(Date(timestamp))
+}
+
+@Composable
+private fun BridgeQrCode(code: String) {
+    val bitmap = remember(code) {
+        runCatching {
+            val size = 640
+            val matrix = QRCodeWriter().encode(code, BarcodeFormat.QR_CODE, size, size, mapOf(EncodeHintType.MARGIN to 1))
+            val pixels = IntArray(size * size)
+            for (y in 0 until size) for (x in 0 until size) pixels[y * size + x] = if (matrix[x, y]) AndroidColor.BLACK else AndroidColor.WHITE
+            Bitmap.createBitmap(pixels, size, size, Bitmap.Config.ARGB_8888)
+        }.getOrNull()
+    }
+    if (bitmap != null) {
+        Image(
+            bitmap = bitmap.asImageBitmap(), contentDescription = "ChatDesk 配对二维码", contentScale = ContentScale.Fit,
+            modifier = Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(16.dp)).background(androidx.compose.ui.graphics.Color.White).padding(10.dp)
+        )
+    }
+}
+
+private fun bridgePhaseLabel(phase: String): String = when (phase) {
+    "idle" -> "尚未启动"
+    "starting", "connecting" -> "正在连接"
+    "qr" -> "等待扫码"
+    "requestingCode" -> "正在请求配对码"
+    "pairCode" -> "等待输入配对码"
+    "connected" -> "已连接"
+    "disconnected" -> "已断开"
+    "logged_out" -> "已退出登录"
+    "error" -> "连接失败"
+    else -> phase
+}
+
+@Composable
+fun ChatDeskLinkScreen(store: ChatDeskStore) {
+    val c = dsColors
+    val context = LocalContext.current
+    val manager = remember(context) { ChatDeskBridgeManager.get(context.applicationContext) }
+    val state = manager.state
+    val cache = manager.cache
+    var phone by rememberSaveable { mutableStateOf("") }
+    LaunchedEffect(Unit) { manager.start() }
+    Column(Modifier.fillMaxSize().background(c.bg)) {
+        DsTopBar("连接 WhatsApp", onBack = { store.goBack() }) { DsChip("ChatDesk Bridge") }
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp)) {
+            DsCard(Modifier.fillMaxWidth()) {
+                Column {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.size(42.dp).clip(RoundedCornerShape(13.dp)).background(c.accentSoft), contentAlignment = Alignment.Center) { AppIcon("link", size = 22.dp, tint = c.accentInk) }
+                        Spacer(Modifier.width(10.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text("ChatDesk 自有协议桥", color = c.text, fontSize = 19.sp, fontWeight = FontWeight.ExtraBold)
+                            Text("Rust crate · whatsapp-rust (MIT) · 自有 JNI 与事件信封", color = c.text2, fontSize = 12.sp)
+                        }
+                    }
+                    Spacer(Modifier.height(10.dp))
+                    Text("这是 ChatDesk 自己构建的 WhatsApp 协议桥：连接、配对、状态与文本消息都走自有 JNI 和自有事件契约。会话密钥保存在本机应用目录；不加载第三方客户端二进制。", color = c.text2, fontSize = 13.sp, lineHeight = 19.sp)
+                    Spacer(Modifier.height(10.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.size(9.dp).clip(RoundedCornerShape(5.dp)).background(if (state.connected) c.accent else if (state.phase == "error") c.danger else c.text3))
+                        Spacer(Modifier.width(7.dp))
+                        Text(bridgePhaseLabel(state.phase), color = c.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                        if (state.connected && state.ownJid.isNotBlank()) { Spacer(Modifier.width(7.dp)); Text(state.ownJid, color = c.text2, fontSize = 11.5.sp, fontFamily = FontFamily.Monospace, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                    }
+                    if (state.message.isNotBlank()) Text(state.message, color = if (state.phase == "error") c.danger else c.text2, fontSize = 12.5.sp, lineHeight = 18.sp, modifier = Modifier.padding(top = 4.dp))
+                    Spacer(Modifier.height(10.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        DsButton(if (state.connected) "重新连接" else "启动并连接", { manager.connect() }, kind = ButtonKind.Primary, icon = "link", small = true)
+                        if (state.phase != "idle") DsButton("断开", { manager.disconnect() }, kind = ButtonKind.Soft, icon = "close", small = true)
+                        DsButton("真实会话 (${cache.threads.size})", { store.navigate(Screen.BridgeChats) }, kind = ButtonKind.Soft, icon = "chat", small = true)
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    Text("桥版本 ${manager.nativeVersion.ifBlank { "未加载" }} · 仅文本消息核心已接入自有桥", color = c.text3, fontSize = 11.5.sp)
+                }
+            }
+            Spacer(Modifier.height(12.dp))
+            DsCard(Modifier.fillMaxWidth()) {
+                Column {
+                    Text("二维码配对", color = c.text, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                    val qr = state.qrCode
+                    if (qr.isNullOrBlank()) {
+                        Text("点击“启动并连接”后，这里会显示 whatsapp-rust 发出的二维码。若未出现，查看状态说明并重试。", color = c.text2, fontSize = 12.5.sp, lineHeight = 18.sp, modifier = Modifier.padding(top = 4.dp))
+                    } else {
+                        Spacer(Modifier.height(8.dp))
+                        BridgeQrCode(qr)
+                        Spacer(Modifier.height(7.dp))
+                        Text("用手机官方 WhatsApp → 已关联的设备 → 关联设备，扫描此二维码。二维码来自自有桥的 pairing.qr 事件。", color = c.text2, fontSize = 12.5.sp, lineHeight = 18.sp)
+                    }
+                }
+            }
+            Spacer(Modifier.height(12.dp))
+            DsCard(Modifier.fillMaxWidth()) {
+                Column {
+                    Text("手机号配对码", color = c.text, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                    Spacer(Modifier.height(5.dp))
+                    OutlinedTextField(
+                        phone, { phone = it.filter { ch -> ch.isDigit() || ch == ' ' || ch == '+' } }, Modifier.fillMaxWidth(),
+                        placeholder = { Text("国家码 + 手机号，例如 8613800000000") }, singleLine = true,
+                        shape = RoundedCornerShape(14.dp), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone)
+                    )
+                    Spacer(Modifier.height(7.dp))
+                    DsButton("用手机号请求配对码", { manager.requestPairCode(phone) }, Modifier.fillMaxWidth(), kind = ButtonKind.Soft, icon = "key", enabled = phone.any { it.isDigit() })
+                    val code = state.pairCode
+                    if (!code.isNullOrBlank()) {
+                        Spacer(Modifier.height(9.dp))
+                        Text(code, color = c.accentInk, fontSize = 30.sp, fontWeight = FontWeight.ExtraBold, fontFamily = FontFamily.Monospace, modifier = Modifier.align(Alignment.CenterHorizontally))
+                        Text("在手机官方 WhatsApp 的“关联设备 → 用手机号关联”中输入这串配对码。", color = c.text2, fontSize = 12.5.sp, lineHeight = 18.sp, modifier = Modifier.padding(top = 4.dp))
+                    }
+                }
+            }
+            Spacer(Modifier.height(12.dp))
+            Text("风险与范围：这是非官方客户端，可能违反 WhatsApp 服务条款并导致账号限流或受限；仅绑定本人账号，不用于批量或骚扰。v4.0.0 自有桥先交付连接、配对和文本收发；历史同步、媒体、投票、联系人、群组、状态与通话将在后续版本逐项迁移。真实配对与收发需要本人手机确认，自动化环境未验证真实账号。", color = c.text3, fontSize = 11.5.sp, lineHeight = 17.sp, modifier = Modifier.padding(horizontal = 4.dp))
+            Spacer(Modifier.height(10.dp))
+        }
+    }
+}
+
+@Composable
+fun ChatDeskBridgeChatsScreen(store: ChatDeskStore) {
+    val c = dsColors
+    val context = LocalContext.current
+    val manager = remember(context) { ChatDeskBridgeManager.get(context.applicationContext) }
+    val cache = manager.cache
+    val threads = cache.threads.sortedByDescending { it.lastTimestamp }
+    Column(Modifier.fillMaxSize().background(c.bg)) {
+        DsTopBar("真实会话", onBack = { store.goBack() }) { DsChip("${threads.size} 个会话") }
+        if (threads.isEmpty()) {
+            Column(Modifier.fillMaxSize().padding(horizontal = 16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                Spacer(Modifier.height(36.dp))
+                DsEmptyState("chat", "还没有真实会话", "在连接页用二维码或手机号配对并连接后，收到或发送的文本消息会出现在这里。历史同步与媒体消息将在后续版本接入。")
+                DsButton("去连接 WhatsApp", { store.navigate(Screen.Link) }, kind = ButtonKind.Primary, icon = "link")
+            }
+        } else {
+            LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(vertical = 8.dp)) {
+                item {
+                    Text("来自 ChatDesk 自有桥的 message.received / message.sent 事件 · 本机缓存", color = c.text3, fontSize = 11.5.sp, modifier = Modifier.padding(horizontal = 18.dp, vertical = 6.dp))
+                }
+                items(threads, key = { it.jid }) { thread ->
+                    val name = manager.threadName(thread.jid)
+                    Row(
+                        Modifier.fillMaxWidth().pressClickable(scaleDown = 0.99f, onClick = { store.navigate(Screen.BridgeChat(thread.jid)) }).padding(horizontal = 16.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        DsAvatar("sky", initials = name.take(2).uppercase(), name = name, size = 48.dp)
+                        Spacer(Modifier.width(11.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(name, color = c.text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(thread.lastText.ifBlank { "等待消息…" }, color = c.text2, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 3.dp))
+                        }
+                        Text(bridgeTime(thread.lastTimestamp), color = c.text3, fontSize = 11.sp)
+                    }
+                    Box(Modifier.fillMaxWidth().padding(start = 75.dp).height(1.dp).background(c.line.copy(alpha = .45f)))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun ChatDeskBridgeChatDetailScreen(store: ChatDeskStore, chatJid: String) {
+    val c = dsColors
+    val context = LocalContext.current
+    val manager = remember(context) { ChatDeskBridgeManager.get(context.applicationContext) }
+    val state = manager.state
+    val cache = manager.cache
+    val lines = cache.messages[chatJid].orEmpty().sortedBy { it.timestamp }
+    val connected = state.phase == "connected"
+    val name = manager.threadName(chatJid)
+    var draft by rememberSaveable(chatJid) { mutableStateOf("") }
+    fun submit() {
+        val text = draft.trim()
+        if (text.isEmpty()) return
+        manager.sendText(chatJid, text)
+        draft = ""
+    }
+    Column(Modifier.fillMaxSize().background(c.bg)) {
+        DsTopBar(name, onBack = { store.goBack() }) {
+            DsChip(if (connected) "已连接" else "未连接", background = if (connected) c.accentSoft else c.surface2, foreground = if (connected) c.accentInk else c.text2)
+        }
+        if (lines.isEmpty()) {
+            Column(Modifier.weight(1f).fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+                Spacer(Modifier.height(36.dp))
+                DsEmptyState("chat", "还没有消息", "连接后输入文字发送第一条真实消息。")
+            }
+        } else {
+            LazyColumn(Modifier.weight(1f).fillMaxWidth(), contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                items(lines, key = { it.id }) { line ->
+                    val mine = line.fromMe
+                    val shape = RoundedCornerShape(17.dp, 17.dp, if (mine) 4.dp else 17.dp, if (mine) 17.dp else 4.dp)
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = if (mine) Arrangement.End else Arrangement.Start) {
+                        Column(Modifier.widthIn(max = 310.dp).clip(shape).background(if (mine) c.accentSoft else c.surface).border(1.dp, if (mine) c.accent.copy(alpha = .22f) else c.line, shape).padding(horizontal = 12.dp, vertical = 8.dp)) {
+                            if (!mine && line.senderName.isNotBlank()) Text(line.senderName, color = c.accentInk, fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
+                            Text(line.text, color = c.text, fontSize = 15.sp, lineHeight = 21.sp)
+                            Row(Modifier.padding(top = 3.dp), horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Text(bridgeTime(line.timestamp), color = c.text3, fontSize = 10.sp)
+                                if (mine) Text(if (line.status == "SENDING") "发送中…" else if (line.status == "FAILED") "发送失败" else "已发送", color = if (line.status == "FAILED") c.danger else c.text3, fontSize = 10.sp)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        if (connected) {
+            Row(Modifier.fillMaxWidth().background(c.bg).padding(horizontal = 8.dp, vertical = 6.dp), verticalAlignment = Alignment.Bottom) {
+                OutlinedTextField(
+                    value = draft, onValueChange = { draft = it }, modifier = Modifier.weight(1f), placeholder = { Text("输入真实消息…") }, maxLines = 4,
+                    shape = RoundedCornerShape(22.dp), textStyle = TextStyle(color = c.text, fontSize = 15.sp, lineHeight = 21.sp),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Text, imeAction = if (draft.contains('\n')) ImeAction.Default else ImeAction.Send),
+                    keyboardActions = KeyboardActions(onSend = { submit() })
+                )
+                Spacer(Modifier.width(6.dp))
+                DsIconButton("send", "发送消息", { submit() }, size = 46.dp, iconSize = 23.dp, background = if (draft.isNotBlank()) c.accent else c.surface2, tint = if (draft.isNotBlank()) c.onAccent else c.text3)
+            }
+        } else {
+            Row(Modifier.fillMaxWidth().background(c.surface).padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("未连接 WhatsApp，不能发送", color = c.text2, fontSize = 12.5.sp, modifier = Modifier.weight(1f))
+                DsButton("去连接", { store.navigate(Screen.Link) }, kind = ButtonKind.Primary, icon = "link", small = true)
+            }
+        }
+    }
+}

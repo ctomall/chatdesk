@@ -1,0 +1,138 @@
+package com.ctomall.chatdesk
+
+import android.content.Context
+import android.os.Handler
+import android.os.Looper
+import android.widget.Toast
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import com.ctomall.chatdesk.bridge.ChatDeskBridgeEvent
+import com.ctomall.chatdesk.bridge.ChatDeskBridgeSnapshot
+import com.ctomall.chatdesk.bridge.ChatDeskEventEnvelope
+import com.ctomall.chatdesk.bridge.ChatDeskNativeBridge
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
+import kotlinx.serialization.json.Json
+import java.io.File
+
+/**
+ * ChatDesk's own bridge manager. It consumes only the ChatDesk event envelope from
+ * `libchatdesk_bridge.so` and keeps a small UI cache for the v4.0.0 core flow.
+ */
+class ChatDeskBridgeManager private constructor(context: Context) {
+    private val app = context.applicationContext
+    private val main = Handler(Looper.getMainLooper())
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
+    private val file = File(app.filesDir, "chatdesk_bridge_ui.json")
+    private val lock = Any()
+    @Volatile private var initialized = false
+
+    var state by mutableStateOf(ChatDeskBridgeSnapshot())
+        private set
+    var cache by mutableStateOf(loadCache())
+        private set
+
+    val isNativeLoaded: Boolean get() = ChatDeskNativeBridge.isLoaded
+    val nativeError: String get() = ChatDeskNativeBridge.loadError?.message.orEmpty()
+    val nativeVersion: String get() = ChatDeskNativeBridge.version()
+
+    private fun loadCache(): ChatDeskBridgeCache = runCatching {
+        if (!file.isFile) ChatDeskBridgeCache() else json.decodeFromString(ChatDeskBridgeCache.serializer(), file.readText())
+    }.getOrDefault(ChatDeskBridgeCache())
+
+    private fun save() {
+        val snapshot = cache
+        scope.launch { synchronized(lock) { runCatching { file.writeText(json.encodeToString(ChatDeskBridgeCache.serializer(), snapshot)) } } }
+    }
+
+    fun start() {
+        if (initialized) return
+        if (!ChatDeskNativeBridge.isLoaded) {
+            state = state.copy(phase = "error", message = "自有协议桥未加载：${nativeError.ifBlank { "libchatdesk_bridge.so 缺失" }}")
+            return
+        }
+        val ok = ChatDeskNativeBridge.init(app.filesDir.absolutePath) { type, envelope ->
+            main.post { onNativeEvent(type, envelope) }
+        }
+        if (!ok) {
+            state = state.copy(phase = "error", message = "自有协议桥初始化失败")
+            return
+        }
+        initialized = true
+        state = state.copy(phase = "starting", message = "正在启动自有 WhatsApp 协议桥…", connected = false)
+        scope.launch { ChatDeskNativeBridge.connect() }
+    }
+
+    fun connect() {
+        if (!initialized) { start(); return }
+        state = state.copy(phase = "starting", message = "正在连接 WhatsApp…", connected = false)
+        scope.launch { ChatDeskNativeBridge.connect() }
+    }
+
+    fun requestPairCode(phone: String) {
+        val clean = phone.filter { it.isDigit() }
+        if (clean.length < 6) { toast("请输入带国家码的手机号（只填数字）"); return }
+        if (!initialized) start()
+        state = state.copy(phase = "requestingCode", message = "正在请求手机号配对码…", pairCode = null, connected = false)
+        scope.launch { ChatDeskNativeBridge.requestPairCode(clean) }
+    }
+
+    fun disconnect() {
+        state = state.copy(phase = "disconnected", message = "已断开协议桥", connected = false, qrCode = null, pairCode = null)
+        scope.launch { ChatDeskNativeBridge.disconnect() }
+    }
+
+    private fun onNativeEvent(type: String, envelope: String) {
+        val event = runCatching { ChatDeskEventEnvelope.parse(type, envelope) }.getOrElse {
+            state = state.copy(phase = "error", message = "事件解析失败：${it.message ?: "格式错误"}", connected = false)
+            return
+        }
+        state = ChatDeskEventEnvelope.reduce(state, event)
+        when (event) {
+            is ChatDeskBridgeEvent.MessageReceived -> {
+                cache = ChatDeskBridgeCacheOps.ingest(cache, event.message)
+                save()
+            }
+            is ChatDeskBridgeEvent.State -> if (event.ownJid.isNotBlank() && cache.ownJid != event.ownJid) {
+                cache = cache.copy(ownJid = event.ownJid); save()
+            }
+            is ChatDeskBridgeEvent.Failure -> toast(event.message)
+            else -> Unit
+        }
+    }
+
+    fun sendText(chatJid: String, raw: String) {
+        val text = raw.trim()
+        if (text.isEmpty()) return
+        if (state.phase != "connected" || !initialized) { toast("尚未连接 WhatsApp，消息未发送"); return }
+        val now = System.currentTimeMillis()
+        val localId = "local-$now"
+        cache = ChatDeskBridgeCacheOps.appendPending(cache, chatJid, text, localId, now)
+        save()
+        scope.launch {
+            val serverId = ChatDeskNativeBridge.sendTextMessage(chatJid, text)
+            main.post {
+                cache = if (serverId.isNullOrBlank()) ChatDeskBridgeCacheOps.mark(cache, chatJid, localId, "FAILED", failure = "原生发送失败")
+                else ChatDeskBridgeCacheOps.mark(cache, chatJid, localId, "SENT", serverId = serverId)
+                save()
+            }
+        }
+    }
+
+    fun threadName(jid: String): String =
+        cache.threads.firstOrNull { it.jid == jid }?.name?.ifBlank { null } ?: cache.ownJid.takeIf { it == jid }?.let { "我自己" } ?: ChatDeskBridgeCacheOps.shortBridgeJid(jid)
+
+    private fun toast(message: String) {
+        main.post { Toast.makeText(app, message, Toast.LENGTH_LONG).show() }
+    }
+
+    companion object {
+        @Volatile private var instance: ChatDeskBridgeManager? = null
+        fun get(context: Context): ChatDeskBridgeManager =
+            instance ?: synchronized(this) { instance ?: ChatDeskBridgeManager(context).also { instance = it } }
+    }
+}

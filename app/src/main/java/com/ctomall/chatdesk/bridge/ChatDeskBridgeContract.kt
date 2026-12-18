@@ -37,7 +37,7 @@ sealed interface ChatDeskBridgeEvent {
 
 /**
  * Parses ChatDesk's own envelope: {"schema":1,"type":"...","payload":{...}}.
- * The package/type names are ChatDesk-owned and intentionally unrelated to Wupp.
+ * The package/type names are ChatDesk-owned and intentionally unrelated to any other client.
  */
 object ChatDeskEventEnvelope {
     const val SCHEMA = 1

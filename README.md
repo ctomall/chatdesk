@@ -1,10 +1,21 @@
-# ChatDesk · 当前稳定版 v2.3.0（纯本机工作台）
+# ChatDesk 4.0.0 · 自有 Rust 协议桥核心
 
-> **方向纠正（2026-12-18）**：v2.4.0–v3.4.0 是打包 Wupp v1.1.2 预编译桥的**交互参照原型**，已全部转为 prerelease 并取消 Latest，不再作为正式升级目标。ChatDesk 下一阶段将用 `whatsapp-rust` 构建**自己的 Rust 协议桥与自有 JNI/事件契约**，再改造前端交互；不接入/打包 Wupp。详见 [自有 Rust 桥改造说明](docs/OWN_BRIDGE_PIVOT.md)。以下 v3.4.0 段仅保留为参照原型记录。
+> v4.0.0 是方向纠正后的第一个 ChatDesk 自有协议桥版本：使用 ChatDesk 自己的 Rust crate（基于 MIT `whatsapp-rust`）、自有 JNI 与自有事件信封，移除 Wupp 预编译库、JNI 包、Wupp 前端文件与资产。当前自有桥范围：连接、二维码/配对码与文本收发；更多能力在后续版本逐项迁移。详见 [自有 Rust 桥改造说明](docs/OWN_BRIDGE_PIVOT.md)。
 
-[GitHub Releases](https://github.com/ctomall/chatdesk/releases/latest) · [v3.4.0 更新说明](release-notes/v3.4.0.md) · [Wupp 功能与协议桥审计](docs/WUPP_PARITY_AUDIT.md)
+[GitHub Releases](https://github.com/ctomall/chatdesk/releases/latest) · [v4.0.0 更新说明](release-notes/v4.0.0.md) · [自有桥改造说明](docs/OWN_BRIDGE_PIVOT.md)
 
-Android 8.0 及以上 · 包名 `com.ctomall.chatdesk` · versionCode `3004000`。v3.3.0 已发布（APK 59,069,963 bytes，SHA-256 `c262ac08a3e725adf6c28241542d490fc73e7401d173860f1693fb6c11ab1d70`，v3.2.0 更新器实测发现 v3.3.0）。**v3.4.0 新增全局搜索与本机真实数据备份/恢复（P6c-b1）**，作为本步独立版本发布。
+Android 8.0 及以上 · 包名 `com.ctomall.chatdesk` · versionCode `4000000`。**v4.0.0（自有桥核心）：** 自有 `libchatdesk_bridge.so`（arm64-v8a、x86_64）、自有 JNI/事件信封；支持二维码/配对码连接、断开、文本消息收发与本机会话缓存；APK 不再包含 Wupp `.so` 或 Wupp 包名/资产。真实配对/收发需本人手机验证；headless 模拟器实测进入自有桥连接页、加载自有库并启动 whatsapp-rust companion 会话（无可用外网，未产出二维码/未完成真实配对）。
+
+## 4.0.0 · 自有 Rust 协议桥核心
+
+- 新增 `rust/chatdesk-bridge`（`chatdesk-bridge` crate → `libchatdesk_bridge.so`），只依赖公开 `whatsapp-rust`、SQLite 存储、`tokio`、`jni`、`serde_json` 等；自有 `com.ctomall.chatdesk.bridge.ChatDeskNativeBridge` 10 个 JNI 入口与 `BridgeEventListener` 回调。
+- 前端自有契约 `ChatDeskBridgeContract.kt`：解析 `{"schema":1,"type":"...","payload":{...}}` 信封并 reducer 到不可变状态；新增 `ChatDeskBridgeManager`、`ChatDeskBridgeScreens.kt`（连接页、真实会话列表、聊天详情），状态与缓存仅消费自有事件。
+- 移除 Wupp 参照原型的 `app/src/bridge`（3 个 `.so`、资产/清单）、`com.wa.bridge.whatsbridge`、13 个 Wupp 前端文件与对应测试；release APK 内仅 `libchatdesk_bridge.so` 与 AndroidX 基础库。
+- 验证：Rust `cargo check` + x86_64/arm64-v8a release 构建成功，`llvm-nm` 验证 JNI 导出无 Wupp 符号；Kotlin 契约/reducer/缓存测试与回归共 11 项通过；release APK 的 `lib/`/`assets/` 审计无 Wupp 条目；Android 16 x86_64 headless 模拟器安装启动后进入自有桥连接页，界面显示 `chatdesk-bridge/0.1.0`、`companion session started` 且进程无崩溃（证据 [v4.0.0 模拟器截图](docs/evidence/v4.0.0-own-bridge-emulator.png)）。真实账号配对与收发未在自动化环境验证。
+
+## 历史：Wupp 参照原型记录（已弃用，prerelease）
+
+> v2.4.0–v3.4.0 曾把 Wupp v1.1.2 预编译桥打包进 ChatDesk 作为交互参照；这些发布已全部转为 prerelease 并取消 Latest，保留仅供查阅，不再作为正式升级目标，也不要再以它们作为协议桥实现基线。以下早期段落仅作历史记录。
 
 ## 3.4.0 · 全局搜索与备份/恢复（P6c-b1）
 
