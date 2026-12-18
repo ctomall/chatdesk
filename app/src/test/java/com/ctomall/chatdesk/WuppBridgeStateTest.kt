@@ -7,7 +7,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk=[34])
+@Config(sdk=[35])
 class WuppBridgeStateTest {
     @Test fun qrAndPairCodeAreRepresentedWithoutLoadingNativeLibrary() {
         var s = reduceWuppBridgeEvent(WuppBridgeState(), "QR", """{"code":"qr-demo-value"}""")

@@ -15,7 +15,7 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk=[34],qualifiers="w360dp-h800dp-xhdpi")
+@Config(sdk=[35],qualifiers="w360dp-h800dp-xhdpi")
 class FullWorkspaceTest {
     @get:Rule val compose = createComposeRule()
     private val context: Context get() = ApplicationProvider.getApplicationContext()

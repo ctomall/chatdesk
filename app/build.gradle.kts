@@ -127,15 +127,12 @@ dependencies {
 // Robolectric normally downloads android-all directly at test runtime, which is unreliable on
 // CI. Resolve the exact instrumented SDK through Gradle's configured Maven repositories and
 // hand Robolectric a local offline directory instead.
-val robolectricDeps14 = configurations.create("robolectricDeps14")
 val robolectricDeps15 = configurations.create("robolectricDeps15")
 dependencies {
-    add("robolectricDeps14", "org.robolectric:android-all-instrumented:14-robolectric-10818077-i7")
     add("robolectricDeps15", "org.robolectric:android-all-instrumented:15-robolectric-12650502-i7")
 }
 val robolectricDepsDir = layout.buildDirectory.dir("robolectric-deps")
 val prepareRobolectricDeps = tasks.register<Copy>("prepareRobolectricDeps") {
-    from(robolectricDeps14)
     from(robolectricDeps15)
     into(robolectricDepsDir)
 }
