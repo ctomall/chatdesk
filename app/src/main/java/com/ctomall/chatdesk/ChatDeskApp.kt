@@ -3,6 +3,7 @@ package com.ctomall.chatdesk
 import android.app.Activity
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.tween
@@ -68,27 +69,33 @@ fun ChatDeskApp(
         }
         store.toast?.let { t ->
             LaunchedEffect(t.id) {
-                delay(2400)
+                delay(DsMotion.TOAST_VISIBLE_MS)
                 store.dismissToast(t.id)
             }
         }
         store.themeSweep?.let { s ->
             LaunchedEffect(s.id) {
-                delay(760)
+                delay(DsMotion.THEME_SWEEP_CLEAR_MS)
                 store.clearThemeSweep(s.id)
             }
         }
         Surface(modifier = Modifier.fillMaxSize(), color = c.bg) {
             Box(Modifier.fillMaxSize().background(c.bg)) {
-                when (val screen = store.screen) {
-                    is Screen.Tab -> TabRoot(store, screen.tab, updateController)
-                    is Screen.ChatDetail -> ChatDetailScreen(store, screen.id)
-                    is Screen.Contact -> ContactScreen(store, screen.id)
-                    is Screen.SettingsDetail -> SettingsDetailScreen(store, screen.key)
-                    is Screen.Feature -> FeatureScreen(store, screen.key)
-                    Screen.Settings -> SettingsScreen(store, updateController)
-                    Screen.Update -> UpdateScreen(store, updateController)
-                    Screen.About -> AboutScreen(store)
+                Crossfade(
+                    targetState = store.screen,
+                    animationSpec = tween(DsMotion.SCREEN_FADE_MS),
+                    label = "screenFade"
+                ) { screen ->
+                    when (screen) {
+                        is Screen.Tab -> TabRoot(store, screen.tab, updateController)
+                        is Screen.ChatDetail -> ChatDetailScreen(store, screen.id)
+                        is Screen.Contact -> ContactScreen(store, screen.id)
+                        is Screen.SettingsDetail -> SettingsDetailScreen(store, screen.key)
+                        is Screen.Feature -> FeatureScreen(store, screen.key)
+                        Screen.Settings -> SettingsScreen(store, updateController)
+                        Screen.Update -> UpdateScreen(store, updateController)
+                        Screen.About -> AboutScreen(store)
+                    }
                 }
                 ThemeSweepLayer(store)
                 MenuLayer(store)
@@ -117,7 +124,7 @@ private fun ThemeSweepLayer(store: ChatDeskStore) {
 private fun Modifier.themeSweep(sweep: ThemeSweep, color: Color): Modifier {
     val progress = remember(sweep.id) { Animatable(0f) }
     LaunchedEffect(sweep.id) {
-        progress.animateTo(1f, animationSpec = tween(620, easing = LinearOutSlowInEasing))
+        progress.animateTo(1f, animationSpec = tween(DsMotion.THEME_SWEEP_MS, easing = LinearOutSlowInEasing))
     }
     return this.drawWithContent {
         drawContent()

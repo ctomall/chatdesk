@@ -1,9 +1,11 @@
 package com.ctomall.chatdesk
 
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -37,11 +39,15 @@ import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
@@ -140,6 +146,7 @@ fun AppIcon(name: String, modifier: Modifier = Modifier, size: Dp = 24.dp, tint:
 fun Modifier.pressClickable(
     enabled: Boolean = true,
     scaleDown: Float = 0.97f,
+    pressedTint: Color? = null,
     role: Role? = null,
     onClickLabel: String? = null,
     onClick: () -> Unit
@@ -147,12 +154,18 @@ fun Modifier.pressClickable(
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
     val scale by animateFloatAsState(
-        targetValue = if (pressed) scaleDown else 1f,
-        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMediumLow),
+        targetValue = if (pressed && enabled) scaleDown else 1f,
+        animationSpec = if (pressed) DsMotion.PressSpring else DsMotion.ReleaseSpring,
         label = "pressScale"
+    )
+    val tint by animateColorAsState(
+        targetValue = if (pressed && enabled) pressedTint ?: dsColors.press else Color.Transparent,
+        animationSpec = tween(DsMotion.TINT_MS),
+        label = "pressTint"
     )
     return this
         .graphicsLayer { scaleX = scale; scaleY = scale }
+        .drawBehind { if (tint.alpha > 0f) drawRect(color = tint) }
         .clickable(
             interactionSource = interaction,
             indication = LocalIndication.current,
@@ -322,12 +335,17 @@ fun DsButton(
     val fontSize = if (small) 13.sp else 14.5.sp
     // Color.Transparent.copy(alpha = 1f) becomes opaque black; keep ghost buttons fully transparent.
     val resolvedBg = if (kind == ButtonKind.Ghost) Color.Transparent else bg.copy(alpha = if (enabled) 1f else 0.45f)
+    val pressedTint = when (kind) {
+        ButtonKind.Ghost -> c.accent.copy(alpha = .10f)
+        ButtonKind.Soft -> c.press
+        else -> c.bg.copy(alpha = .14f)
+    }
     Row(
         modifier = modifier
             .height(height)
             .clip(RoundedCornerShape(radius))
             .background(resolvedBg)
-            .pressClickable(enabled = enabled, scaleDown = 0.955f, onClick = onClick)
+            .pressClickable(enabled = enabled, scaleDown = 0.955f, pressedTint = pressedTint, onClick = onClick)
             .padding(horizontal = paddingH),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.Center
@@ -367,25 +385,45 @@ fun DsTextButton(
 @Composable
 fun DsSwitch(checked: Boolean, onChange: (Boolean) -> Unit, modifier: Modifier = Modifier, label: String = "") {
     val c = dsColors
-    val bg = if (checked) c.accent else c.surface3
-    val knobOffset by animateDpAsState(if (checked) 18.dp else 0.dp, spring(Spring.DampingRatioMediumBouncy, Spring.StiffnessMediumLow), label = "switchKnob")
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val trackColor by animateColorAsState(
+        targetValue = if (checked) c.accent else c.surface3,
+        animationSpec = tween(DsMotion.TOGGLE_MS),
+        label = "switchTrack"
+    )
+    val thumbWidth by animateDpAsState(
+        targetValue = if (pressed) 27.dp else 22.dp,
+        animationSpec = DsMotion.ThumbSpring,
+        label = "switchThumbWidth"
+    )
+    val thumbX by animateDpAsState(
+        targetValue = if (checked) 43.dp - thumbWidth else 3.dp,
+        animationSpec = DsMotion.ThumbSpring,
+        label = "switchThumbX"
+    )
     Box(
         modifier = modifier
             .width(46.dp)
             .height(28.dp)
             .clip(RoundedCornerShape(15.dp))
-            .background(bg)
-            .toggleable(value = checked, role = Role.Switch, onValueChange = onChange)
+            .background(trackColor)
+            .toggleable(
+                value = checked,
+                interactionSource = interaction,
+                indication = LocalIndication.current,
+                role = Role.Switch,
+                onValueChange = onChange
+            )
             .semantics { if (label.isNotBlank()) contentDescription = label },
         contentAlignment = Alignment.CenterStart
     ) {
         Box(
             modifier = Modifier
-                .padding(start = 3.dp)
-                .offset(x = knobOffset)
-                .size(22.dp)
+                .offset(x = thumbX)
+                .size(width = thumbWidth, height = 22.dp)
+                .shadow(1.5.dp, CircleShape, clip = false)
                 .background(Color.White, CircleShape)
-                .shadow(1.dp, CircleShape, clip = false)
         )
     }
 }
@@ -400,16 +438,41 @@ fun DsSearchField(
     onImeSearch: (() -> Unit)? = null
 ) {
     val c = dsColors
+    var focused by remember { mutableStateOf(false) }
+    val shape = RoundedCornerShape(24.dp)
+    val fieldColor by animateColorAsState(
+        targetValue = if (focused) c.surface else c.field,
+        animationSpec = tween(DsMotion.FOCUS_MS),
+        label = "searchSurface"
+    )
+    val borderColor by animateColorAsState(
+        targetValue = if (focused) c.accentInk.copy(alpha = .72f) else c.line,
+        animationSpec = tween(DsMotion.FOCUS_MS),
+        label = "searchBorder"
+    )
+    val iconTint by animateColorAsState(
+        targetValue = if (focused) c.accentInk else c.text2,
+        animationSpec = tween(DsMotion.FOCUS_MS),
+        label = "searchIconTint"
+    )
+    val iconScale by animateFloatAsState(
+        targetValue = if (focused) 1.08f else 1f,
+        animationSpec = DsMotion.ReleaseSpring,
+        label = "searchIconScale"
+    )
     Row(
         modifier = modifier
             .fillMaxWidth()
             .height(48.dp)
-            .clip(RoundedCornerShape(24.dp))
-            .background(c.field)
+            .clip(shape)
+            .background(fieldColor)
+            .border(1.3.dp, borderColor, shape)
             .padding(horizontal = 16.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        AppIcon(leadingIcon, size = 22.dp, tint = c.text2)
+        Box(Modifier.graphicsLayer { scaleX = iconScale; scaleY = iconScale }) {
+            AppIcon(leadingIcon, size = 22.dp, tint = iconTint)
+        }
         Spacer(Modifier.width(10.dp))
         Box(Modifier.weight(1f)) {
             if (value.isEmpty()) {
@@ -421,7 +484,7 @@ fun DsSearchField(
                 textStyle = TextStyle(color = c.text, fontSize = 15.5.sp),
                 cursorBrush = SolidColor(c.accentInk),
                 singleLine = true,
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.fillMaxWidth().onFocusChanged { focused = it.isFocused },
                 keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
                     imeAction = if (onImeSearch != null) ImeAction.Search else ImeAction.Default
                 ),
@@ -527,7 +590,7 @@ fun DsFAB(icon: String, contentDescription: String, onClick: () -> Unit, modifie
             .shadow(10.dp, RoundedCornerShape(18.dp))
             .clip(RoundedCornerShape(18.dp))
             .background(c.fab)
-            .pressClickable(scaleDown = 0.9f, onClickLabel = contentDescription, onClick = onClick)
+            .pressClickable(scaleDown = 0.9f, pressedTint = c.bg.copy(alpha = .14f), onClickLabel = contentDescription, onClick = onClick)
             .semantics { this.contentDescription = contentDescription },
         contentAlignment = Alignment.Center
     ) { AppIcon(icon, size = 27.dp, tint = c.fabInk) }

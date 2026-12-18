@@ -244,7 +244,7 @@ private fun ChatsSettingsDetail(store: ChatDeskStore) {
         }
     }
     Spacer(Modifier.height(10.dp))
-    DsInfoNote("全局交互动效", "按压回弹、涟漪、抽屉过渡与主题切换光波延续 v1.0.2 的设计 token。动画时长由系统 animator 缩放控制；系统关闭动画时会更快完成过渡。")
+    DsInfoNote("全局交互动效", "按压回弹与着色、开关滑块拉伸、搜索聚焦光晕、页面交叉淡入和 Toast 进出场使用统一的 DsMotion 动效 token；动画时长遵循系统 animator 缩放，关闭动画时立即完成过渡。")
     Spacer(Modifier.height(8.dp))
     DsInfoNote("主题保存", "外观会立即应用并保存在本机。")
     Spacer(Modifier.height(8.dp))

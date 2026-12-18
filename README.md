@@ -4,7 +4,7 @@
 
 - 应用名称：**ChatDesk**
 - 包名：`com.ctomall.chatdesk`
-- 当前版本：`2.0.1`（versionCode `2000001`）
+- 当前版本：`2.0.2`（versionCode `2000002`）
 - 下载：[GitHub Releases](https://github.com/ctomall/chatdesk/releases/latest)
 - 验证与已知限制：[docs/QA.md](docs/QA.md)
 
@@ -30,7 +30,7 @@
 - **工具**：效果卡片与说明、目录、推广、快速回复管理、问候/离开消息、列表入口和在线更新入口。
 - **设置**：个人资料、关联设备、账户、隐私、聊天主题（浅色/深色/跟随系统）、通知、存储、社交关联、关于与重置演示数据。
 - **原生在线更新**：读取 GitHub Release 的 `update.json` 与 APK，在本机校验 SHA-256、包名、versionCode、签名证书，再打开系统安装器（用户仍需在系统界面确认）。
-- **交互**：统一的按压回弹、原生涟漪、抽屉/页面过渡、主题切换光波和输入/开关反馈；动画遵循系统 animator 时长缩放。屏幕阅读器语义、48dp 触控热区和深色文字对比度在重写中保留。
+- **交互**：统一的按压回弹与着色、原生涟漪、开关拉伸、搜索聚焦光晕、抽屉/页面过渡、主题切换光波和 Toast 进出场；全部共用 [DsMotion 动效 token](docs/MOTION.md)，遵循系统 animator 时长缩放。屏幕阅读器语义、48dp 触控热区和深色文字对比度在重写中保留。
 - **持久化**：会话、通话、近况、设置和草稿保存在本机（SharedPreferences）；关于页可重置演示数据。
 
 ## 与 v1.0.2 原型的关系
@@ -46,6 +46,7 @@ app/src/main/java/com/ctomall/chatdesk/
   MainActivity.kt        Compose 入口与 update onResume
   ChatDeskApp.kt         根布局、返回栈、系统栏、主题光波
   Theme.kt               浅/深色 token 与 MaterialTheme 映射
+  Motion.kt              DsMotion 时长与弹簧曲线 token
   Models.kt              @Serializable 数据模型与本地示例数据
   Store.kt               状态机、持久化、消息/通话/近况/设置动作
   Components.kt          按钮、头像、字段、开关、卡片等

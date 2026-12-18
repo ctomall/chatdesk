@@ -5,11 +5,13 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.view.View
 import androidx.compose.runtime.SideEffect
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.platform.LocalView
 import androidx.test.core.app.ApplicationProvider
 import org.junit.Rule
@@ -178,6 +180,31 @@ class NativeUiSmokeTest {
         }
         compose.waitForIdle()
         capture(root, "10-about")
+    }
+
+    @Test
+    fun switchTapAndSearchInputWork() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val store = ChatDeskStore(context)
+        val update = UpdateController(context)
+        update.hasChecked = true
+        compose.setContent {
+            ChatDeskApp(store = store, updateController = update, onExit = {})
+        }
+        compose.waitForIdle()
+        compose.runOnIdle { store.navigate(Screen.SettingsDetail("privacy")) }
+        compose.waitForIdle()
+        compose.onNodeWithContentDescription("已读回执").performClick()
+        compose.waitForIdle()
+        compose.runOnIdle { assertEquals(false, store.data.settings.readReceipts) }
+
+        compose.runOnIdle { store.switchTab(TabId.Chats) }
+        compose.waitForIdle()
+        compose.onNode(hasSetTextAction()).performClick()
+        compose.onNode(hasSetTextAction()).performTextInput("Nora")
+        compose.waitForIdle()
+        compose.runOnIdle { assertEquals("Nora", store.chatSearch) }
+        compose.onNodeWithText("Nora Lin").assertExists()
     }
 
     private fun capture(view: View, name: String) {

@@ -6,9 +6,14 @@ import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -216,19 +221,29 @@ private fun CallControl(icon: String, label: String, active: Boolean, onClick: (
 
 @Composable
 fun ToastLayer(store: ChatDeskStore) {
-    val toast = store.toast
+    val current = store.toast
     val c = dsColors
+    var lastToast by remember { mutableStateOf<ToastInfo?>(null) }
+    LaunchedEffect(current?.id) {
+        if (current != null) lastToast = current
+    }
+    val displayed = current ?: lastToast
     Box(Modifier.fillMaxSize().padding(bottom = 86.dp), contentAlignment = Alignment.BottomCenter) {
         AnimatedVisibility(
-            visible = toast != null,
-            enter = fadeIn(tween(160)) + slideInVertically(tween(180)) { it / 2 }
+            visible = current != null,
+            enter = fadeIn(tween(DsMotion.TOAST_ENTER_MS)) +
+                slideInVertically(spring(dampingRatio = 0.68f, stiffness = 560f)) { it / 2 } +
+                scaleIn(tween(DsMotion.TOAST_ENTER_MS), initialScale = .96f),
+            exit = fadeOut(tween(DsMotion.TOAST_EXIT_MS)) +
+                slideOutVertically(tween(DsMotion.TOAST_EXIT_MS)) { it / 3 } +
+                scaleOut(tween(DsMotion.TOAST_EXIT_MS), targetScale = .97f)
         ) {
-            if (toast != null) {
+            if (displayed != null) {
                 Box(
                     Modifier.padding(horizontal = 24.dp).widthIn(max = 340.dp).clip(RoundedCornerShape(20.dp))
                         .background(c.toastBg).padding(horizontal = 17.dp, vertical = 11.dp)
                 ) {
-                    Text(toast.text, color = c.toastInk, fontSize = 13.sp, fontWeight = FontWeight.Medium, textAlign = TextAlign.Center)
+                    Text(displayed.text, color = c.toastInk, fontSize = 13.sp, fontWeight = FontWeight.Medium, textAlign = TextAlign.Center)
                 }
             }
         }
