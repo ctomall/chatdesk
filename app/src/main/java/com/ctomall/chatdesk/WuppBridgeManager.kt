@@ -333,6 +333,35 @@ class WuppBridgeManager private constructor(context: Context) {
         }
     }
 
+    fun sendPoll(chatJid: String, question: String, options: List<String>, multiple: Boolean) {
+        val q = question.trim()
+        val cleaned = options.map { it.trim() }.filter { it.isNotBlank() }.distinct()
+        if (q.isEmpty() || cleaned.size !in 2..12) { toast("投票需要一个问题，以及 2 到 12 个不同选项"); return }
+        if (state.phase != "connected" || !initialized) { toast("尚未连接 WhatsApp，投票未发送"); return }
+        val optionsJson = org.json.JSONArray(cleaned).toString()
+        scope.launch {
+            try {
+                val id = Whatsbridge.sendPoll(chatJid, q, optionsJson, multiple)
+                if (id.isBlank()) throw IllegalStateException("没有收到投票消息 ID")
+                main.post {
+                    WuppDataStore.get(app).applyLocalPoll(chatJid, id, q, cleaned, multiple)
+                    toast("投票已发送")
+                }
+            } catch (t: Throwable) { toast("投票发送失败：${t.message ?: t.javaClass.simpleName}") }
+        }
+    }
+
+    fun votePoll(chatJid: String, pollId: String, options: List<String>) {
+        if (state.phase != "connected" || !initialized) { toast("尚未连接 WhatsApp，未投票"); return }
+        val optionsJson = org.json.JSONArray(options).toString()
+        scope.launch {
+            try {
+                Whatsbridge.votePoll(pollId, optionsJson)
+                main.post { WuppDataStore.get(app).applyLocalPollVote(chatJid, pollId, options) }
+            } catch (t: Throwable) { toast("投票失败：${t.message ?: t.javaClass.simpleName}") }
+        }
+    }
+
     /** Explicitly opening a chat marks recent incoming messages read and sends Wupp's manual read receipt when connected. */
     fun markChatRead(chatJid: String) {
         val repo = WuppDataStore.get(app)

@@ -117,3 +117,9 @@
 - 测试：新增 outbox 状态与本地乐观编辑/反应/撤回测试；总计 14 项 JVM/Robolectric 测试通过。真实联网发送/回执仍需在本人手机上配对后验证；本环境无头模拟器不能直连 WhatsApp。
 - 投票 UI 与投票状态读取暂未接入，作为 P3b 单独推进；P4–P7 见矩阵。
 - **v2.4.0 正式发布**：Actions run `50279746919` 成功，官方资产 `chatdesk-v2.4.0.apk`、`update.json`。CI 依赖 Robolectric 离线 SDK 包（Gradle 解析并复制到 `app/build/robolectric-deps`），不再依赖测试运行时直接下载。
+
+**P3b 真实投票已实现（v2.5.0，2026-12-18）**
+
+- `WuppMessage` 增加 `pollOptions`/`pollSelectable`/`pollVotes`；`reduceWuppData` 解析 `MESSAGE_UPSERT` 投票字段、`POLL_OPTIONS` 与 `POLL_VOTE`（按 voter 覆盖，空选项撤回）；投票预览显示“📊 问题”。
+- `WuppBridgeManager.sendPoll/votePoll` 调用 `nativeSendPoll`/`nativeVotePoll`；真实会话顶栏有“发起投票”按钮与问题/选项/多选对话框；投票气泡显示选项、票数、占比、参与人数并可点击投票（单选立即提交/再点撤回，多选勾选提交）。
+- 测试新增 poll options/votes/local poll；全套 15 项通过。真实账号发送/投票需用户手机联网验证。

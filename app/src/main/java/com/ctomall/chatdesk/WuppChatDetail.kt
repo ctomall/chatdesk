@@ -49,6 +49,10 @@ fun WuppChatDetailScreen(store: ChatDeskStore, chatJid: String) {
     var editTargetId by remember { mutableStateOf<String?>(null) }
     var editText by remember { mutableStateOf("") }
     var revokeTargetId by remember { mutableStateOf<String?>(null) }
+    var showPoll by remember { mutableStateOf(false) }
+    var pollQuestion by remember { mutableStateOf("") }
+    var pollOptionsText by remember { mutableStateOf("") }
+    var pollMultiple by remember { mutableStateOf(false) }
     val selected = selectedId?.let { id -> messages.firstOrNull { it.id == id } }
     val replyTo = replyToId.takeIf { it.isNotBlank() }?.let { id -> messages.firstOrNull { it.id == id } }
     val reactionTarget = reactionTargetId?.let { id -> messages.firstOrNull { it.id == id } }
@@ -74,6 +78,7 @@ fun WuppChatDetailScreen(store: ChatDeskStore, chatJid: String) {
         DsTopBar(name, onBack = { store.goBack() }) {
             if (chat?.isGroup == true) DsChip("群组")
             if (connected) DsChip("已连接", background = c.accentSoft, foreground = c.accentInk)
+            if (connected) DsIconButton("list", "发起投票", { showPoll = true })
         }
         if (messages.isEmpty()) {
             Column(Modifier.weight(1f).fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -113,7 +118,11 @@ fun WuppChatDetailScreen(store: ChatDeskStore, chatJid: String) {
                                     Text(m.quotedBody.ifBlank { "引用消息" }, color = c.text2, fontSize = 12.sp, maxLines = 2)
                                 }
                             }
-                            Text(wuppMessageDisplay(m, data), color = c.text, fontSize = 15.sp, lineHeight = 21.sp)
+                            if (m.msgType.uppercase() == "POLL") {
+                                WuppPollContent(m) { selection -> manager.votePoll(chatJid, m.id, selection) }
+                            } else {
+                                Text(wuppMessageDisplay(m, data), color = c.text, fontSize = 15.sp, lineHeight = 21.sp)
+                            }
                             if (m.reactions.isNotEmpty()) {
                                 Spacer(Modifier.height(4.dp))
                                 Text(m.reactions.values.joinToString(" "), fontSize = 13.sp, color = c.text)
@@ -251,5 +260,66 @@ fun WuppChatDetailScreen(store: ChatDeskStore, chatJid: String) {
             },
             dismissButton = { TextButton({ revokeTargetId = null }) { Text("取消") } }
         )
+    }
+    if (showPoll) {
+        val parsedOptions = pollOptionsText.lines().map { it.trim() }.filter { it.isNotBlank() }.distinct()
+        AlertDialog(
+            onDismissRequest = { showPoll = false },
+            title = { Text("发起投票") },
+            text = {
+                Column {
+                    OutlinedTextField(pollQuestion, { pollQuestion = it }, Modifier.fillMaxWidth(), placeholder = { Text("投票问题") }, maxLines = 2)
+                    Spacer(Modifier.height(8.dp))
+                    OutlinedTextField(pollOptionsText, { pollOptionsText = it }, Modifier.fillMaxWidth(), placeholder = { Text("每行一个选项，至少 2 个") }, maxLines = 6)
+                    Spacer(Modifier.height(8.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("允许多选", color = c.text2, fontSize = 13.sp, modifier = Modifier.weight(1f))
+                        DsButton(if (pollMultiple) "多选：开" else "单选", { pollMultiple = !pollMultiple }, kind = ButtonKind.Soft, small = true)
+                    }
+                    if (parsedOptions.size !in 2..12) Text("请填写 2 到 12 个不同选项", color = c.text3, fontSize = 11.5.sp, modifier = Modifier.padding(top = 6.dp))
+                }
+            },
+            confirmButton = {
+                TextButton({
+                    manager.sendPoll(chatJid, pollQuestion, parsedOptions, pollMultiple)
+                    showPoll = false; pollQuestion = ""; pollOptionsText = ""; pollMultiple = false
+                }, enabled = pollQuestion.trim().isNotEmpty() && parsedOptions.size in 2..12) { Text("发送投票") }
+            },
+            dismissButton = { TextButton({ showPoll = false }) { Text("取消") } }
+        )
+    }
+}
+
+@Composable
+private fun WuppPollContent(m: WuppMessage, onVote: (List<String>) -> Unit) {
+    val c = dsColors
+    val mine = m.pollVotes["me"].orEmpty()
+    var draft by remember(m.id, mine) { mutableStateOf(mine.toSet()) }
+    val totalVoters = m.pollVotes.count { it.value.isNotEmpty() }
+    Column(Modifier.widthIn(min = 220.dp)) {
+        Text(m.text.ifBlank { "投票" }, color = c.text, fontSize = 15.sp, fontWeight = FontWeight.Bold, lineHeight = 21.sp)
+        Spacer(Modifier.height(5.dp))
+        for (option in m.pollOptions) {
+            val count = m.pollVotes.values.count { option in it }
+            val percent = if (totalVoters > 0) count * 100 / totalVoters else 0
+            val chosen = if (m.pollSelectable) option in draft else option in mine
+            Row(
+                Modifier.fillMaxWidth().padding(vertical = 3.dp).clip(RoundedCornerShape(9.dp))
+                    .background(if (chosen) c.accent.copy(alpha = .16f) else c.field.copy(alpha = .55f))
+                    .pressClickable(scaleDown = 0.99f, onClick = {
+                        if (m.pollSelectable) draft = if (option in draft) draft - option else draft + option
+                        else onVote(if (mine == listOf(option)) emptyList() else listOf(option))
+                    }).padding(horizontal = 8.dp, vertical = 7.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(option, color = c.text, fontSize = 13.sp, modifier = Modifier.weight(1f))
+                if (count > 0) Text("$count · $percent%", color = c.text2, fontSize = 11.sp)
+            }
+        }
+        if (m.pollSelectable) {
+            Spacer(Modifier.height(5.dp))
+            DsButton("提交投票", { onVote(draft.toList()) }, kind = ButtonKind.Soft, small = true)
+        }
+        if (totalVoters > 0) Text("$totalVoters 人已投票 · ${if (m.pollSelectable) "多选" else "单选"}", color = c.text3, fontSize = 10.5.sp, modifier = Modifier.padding(top = 4.dp))
     }
 }

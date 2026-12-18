@@ -121,4 +121,32 @@ class WuppDataTest {
         assertEquals("已撤回的消息",store.data.chats.single().lastMessage)
         store.reset()
     }
+
+    @Test fun pollOptionsVotesAndLocalPollAreStored() {
+        var d = data("MESSAGE_UPSERT" to """{"id":"p1","chatJid":"123@s.whatsapp.net","senderJid":"123@s.whatsapp.net","senderName":"Alice","isFromMe":false,"timestamp":1700000000000,"body":"午餐吃什么？","msgType":"POLL","pollOptions":["面","饭"],"pollSelectable":false}""")
+        val poll = d.messages["123@s.whatsapp.net"]!!.single()
+        assertEquals("POLL",poll.msgType)
+        assertEquals(listOf("面","饭"),poll.pollOptions)
+        assertFalse(poll.pollSelectable)
+        assertEquals("📊 午餐吃什么？",d.chats.single().lastMessage)
+        d = reduceWuppData(d,"POLL_VOTE", """{"chatJid":"123@s.whatsapp.net","pollId":"p1","voter":"me","isFromMe":true,"options":["面"]}""")
+        assertEquals(listOf("面"),d.messages["123@s.whatsapp.net"]!!.single().pollVotes["me"])
+        d = reduceWuppData(d,"POLL_VOTE", """{"chatJid":"123@s.whatsapp.net","pollId":"p1","voter":"456@s.whatsapp.net","options":["饭"]}""")
+        assertEquals(setOf("me","456@s.whatsapp.net"),d.messages["123@s.whatsapp.net"]!!.single().pollVotes.keys)
+        d = reduceWuppData(d,"POLL_VOTE", """{"chatJid":"123@s.whatsapp.net","pollId":"p1","voter":"me","isFromMe":true,"options":[]}""")
+        assertEquals(setOf("456@s.whatsapp.net"),d.messages["123@s.whatsapp.net"]!!.single().pollVotes.keys)
+        d = reduceWuppData(d,"POLL_OPTIONS", """{"chatJid":"123@s.whatsapp.net","pollId":"p1","options":["面","饭","汤"]}""")
+        assertEquals(listOf("面","饭","汤"),d.messages["123@s.whatsapp.net"]!!.single().pollOptions)
+        val context: Context = ApplicationProvider.getApplicationContext()
+        val repo = WuppDataStore.get(context)
+        repo.reset()
+        repo.applyLocalPoll("123@s.whatsapp.net","local-poll","喝什么？",listOf("茶","咖啡"),true)
+        repo.applyLocalPollVote("123@s.whatsapp.net","local-poll",listOf("茶","咖啡"))
+        val local = repo.message("123@s.whatsapp.net","local-poll")!!
+        assertTrue(local.fromMe)
+        assertEquals("SENT",local.status)
+        assertTrue(local.pollSelectable)
+        assertEquals(listOf("茶","咖啡"),local.pollVotes["me"])
+        repo.reset()
+    }
 }

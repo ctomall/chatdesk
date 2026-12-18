@@ -40,7 +40,10 @@ data class WuppMessage(
     val deleted: Boolean = false,
     val isViewOnce: Boolean = false,
     val editHistory: List<String> = emptyList(),
-    val reactions: Map<String, String> = emptyMap()
+    val reactions: Map<String, String> = emptyMap(),
+    val pollOptions: List<String> = emptyList(),
+    val pollSelectable: Boolean = false,
+    val pollVotes: Map<String, List<String>> = emptyMap()
 )
 
 @Serializable
@@ -107,7 +110,7 @@ private fun wuppPreview(m: WuppMessage): String {
         "STICKER" -> "贴纸"
         "LOCATION" -> "📍 位置"
         "CONTACT", "VCARD" -> "联系人"
-        "POLL" -> "投票"
+        "POLL" -> "📊 " + m.text.ifBlank { "投票" }
         "CALL" -> "通话"
         else -> m.text.ifBlank { m.caption }
     }
@@ -134,7 +137,9 @@ private fun wuppUpsertMessage(data: WuppData, obj: JSONObject, fromHistory: Bool
         fileName = obj.optString("fileName"), mediaPath = obj.optString("mediaPath"),
         durationSec = obj.optInt("durationSec", 0), fileSize = obj.optLong("fileSize", 0L),
         quotedId = obj.optString("quotedId"), quotedSender = wuppNormJid(obj.optString("quotedSender")), quotedBody = obj.optString("quotedBody"),
-        isViewOnce = obj.optBoolean("isViewOnce", false)
+        isViewOnce = obj.optBoolean("isViewOnce", false),
+        pollOptions = obj.optJSONArray("pollOptions")?.let { arr -> (0 until arr.length()).map { arr.optString(it) }.filter { it.isNotBlank() } }.orEmpty(),
+        pollSelectable = obj.optBoolean("pollSelectable", false)
     )
     val oldMessages = data.messages[chatJid].orEmpty()
     val old = oldMessages.firstOrNull { it.id == id }
@@ -148,6 +153,9 @@ private fun wuppUpsertMessage(data: WuppData, obj: JSONObject, fromHistory: Bool
             if (wuppStatusRank(old?.status) > wuppStatusRank(newStatus)) old?.status else newStatus
         } else null,
         reactions = old?.reactions ?: emptyMap(),
+        pollOptions = incoming.pollOptions.ifEmpty { old?.pollOptions.orEmpty() },
+        pollSelectable = incoming.pollSelectable || old?.pollSelectable == true,
+        pollVotes = old?.pollVotes ?: emptyMap(),
         // A later history batch must not erase text already received live (edits can arrive first).
         text = incoming.text.ifBlank { if (fromHistory) old?.text.orEmpty() else "" },
         caption = incoming.caption.ifBlank { if (fromHistory) old?.caption.orEmpty() else "" }
@@ -271,6 +279,35 @@ private fun wuppApplyContacts(data: WuppData, obj: JSONObject): WuppData {
     return data.copy(names = names, chats = chats, eventCount = data.eventCount + 1, lastEventAt = System.currentTimeMillis())
 }
 
+private fun wuppFindPoll(data: WuppData, pollId: String): Pair<String, WuppMessage>? {
+    if (pollId.isBlank()) return null
+    data.messages.entries.forEach { (chatJid, list) ->
+        val m = list.firstOrNull { it.id == pollId } ?: return@forEach
+        return chatJid to m
+    }
+    return null
+}
+
+private fun wuppApplyPollVote(data: WuppData, obj: JSONObject): WuppData {
+    val pollId = obj.optString("pollId")
+    val found = wuppFindPoll(data, pollId) ?: return data
+    val (chatJid, old) = found
+    val voter = obj.optString("voter").ifBlank { if (obj.optBoolean("isFromMe")) "me" else wuppNormJid(obj.optString("voterJid")) }
+    if (voter.isBlank()) return data
+    val picked = obj.optJSONArray("options")?.let { arr -> (0 until arr.length()).map { arr.optString(it) }.filter { it.isNotBlank() } }.orEmpty()
+    val votes = old.pollVotes.toMutableMap()
+    if (picked.isEmpty()) votes.remove(voter) else votes[voter] = picked
+    return wuppReplaceMessage(data, chatJid, old.copy(pollVotes = votes))
+}
+
+private fun wuppApplyPollOptions(data: WuppData, obj: JSONObject): WuppData {
+    val found = wuppFindPoll(data, obj.optString("pollId")) ?: return data
+    val (chatJid, old) = found
+    val options = obj.optJSONArray("options")?.let { arr -> (0 until arr.length()).map { arr.optString(it) }.filter { it.isNotBlank() } }.orEmpty()
+    if (options.isEmpty() || options == old.pollOptions) return data
+    return wuppReplaceMessage(data, chatJid, old.copy(pollOptions = options))
+}
+
 private fun wuppApplyHistory(data: WuppData, obj: JSONObject): WuppData {
     var next = data
     val names = data.names.toMutableMap()
@@ -355,6 +392,8 @@ internal fun reduceWuppData(data: WuppData, eventType: String, payloadJson: Stri
         "MESSAGE_EDIT" -> wuppApplyEdit(data, obj)
         "MESSAGE_REVOKE" -> wuppApplyRevoke(data, obj)
         "MESSAGE_REACTION" -> wuppApplyReaction(data, obj)
+        "POLL_VOTE" -> wuppApplyPollVote(data, obj)
+        "POLL_OPTIONS" -> wuppApplyPollOptions(data, obj)
         "RECEIPT" -> wuppApplyReceipt(data, obj)
         "CONTACTS_SYNC_BATCH" -> wuppApplyContacts(data, obj)
         "HISTORY_SYNC_BATCH" -> wuppApplyHistory(data, obj)
@@ -418,6 +457,20 @@ class WuppDataStore private constructor(context: Context) {
 
     fun applyLocalReaction(chatJid: String, targetId: String, emoji: String) {
         val next = wuppApplyReaction(data, JSONObject().put("chatJid", chatJid).put("targetMessageId", targetId).put("emoji", emoji).put("senderJid", data.selfJid.ifBlank { "me" }))
+        if (next != data) { data = next; save(next) }
+    }
+
+    fun applyLocalPoll(chatJid: String, id: String, question: String, options: List<String>, multiple: Boolean) {
+        val payload = JSONObject()
+            .put("id", id).put("chatJid", chatJid).put("isFromMe", true).put("timestamp", System.currentTimeMillis())
+            .put("body", question).put("msgType", "POLL").put("deliveryStatus", "SENT")
+            .put("senderJid", data.selfJid).put("pollOptions", JSONArray(options)).put("pollSelectable", multiple)
+        val next = wuppUpsertMessage(data, payload, false)
+        if (next != data) { data = next; save(next) }
+    }
+
+    fun applyLocalPollVote(chatJid: String, pollId: String, options: List<String>) {
+        val next = wuppApplyPollVote(data, JSONObject().put("chatJid", chatJid).put("pollId", pollId).put("voter", "me").put("isFromMe", true).put("options", JSONArray(options)))
         if (next != data) { data = next; save(next) }
     }
 

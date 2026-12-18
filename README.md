@@ -1,8 +1,14 @@
-# ChatDesk 2.4.0 · 真实协议桥接入与消息只读同步
+# ChatDesk 2.5.0 · 真实协议桥：连接、消息与投票
 
-[GitHub Releases](https://github.com/ctomall/chatdesk/releases/latest) · [v2.4.0 更新说明](release-notes/v2.4.0.md) · [Wupp 功能与协议桥审计](docs/WUPP_PARITY_AUDIT.md)
+[GitHub Releases](https://github.com/ctomall/chatdesk/releases/latest) · [v2.5.0 更新说明](release-notes/v2.5.0.md) · [Wupp 功能与协议桥审计](docs/WUPP_PARITY_AUDIT.md)
 
-Android 8.0 及以上 · 包名 `com.ctomall.chatdesk` · versionCode `2004000`。**v2.4.0 已发布到 GitHub 更新通道**；官方 APK 大小 58,938,795 bytes，SHA-256 `ceda517472eafbc791a6dd2e8180e0d155671b7e675a5716be94e2085b1c49e7`。v2.3.0 更新器已实测可发现 v2.4.0。
+Android 8.0 及以上 · 包名 `com.ctomall.chatdesk` · versionCode `2005000`。v2.4.0 已发布（APK 58,938,795 bytes，SHA-256 `ceda517472eafbc791a6dd2e8180e0d155671b7e675a5716be94e2085b1c49e7`）。**v2.5.0 新增真实投票**并作为本步独立版本发布；在线更新→重新检查。
+
+## 2.5.0 · 真实投票（P3b）
+
+- 已连接时，真实会话顶栏“发起投票”：问题和每行一个选项（2–12 个），可切换单选/多选，调用 `nativeSendPoll` 发送；成功后本机显示投票卡片并等待真实事件。
+- 解析 `MESSAGE_UPSERT` 的 `pollOptions`/`pollSelectable`、`POLL_OPTIONS`（选项补充）与 `POLL_VOTE`（每个投票人最新选择覆盖旧值，空选择为撤回）；详情气泡显示问题、选项、票数、占比与参与人数。点击选项调用 `nativeVotePoll`：单选立即提交/再点撤回，多选勾选后提交。
+- 测试：新增 poll options/votes/local poll 存储测试；全套 15 项 JVM/Robolectric 测试通过。真实投票发送与票数仍需在有网络的本人账号上验证；当前无头模拟器不能直连 WhatsApp。
 
 ## 2.4.0 · 真实协议桥 P1 + 消息只读同步 P2
 
