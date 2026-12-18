@@ -1,10 +1,16 @@
-# ChatDesk 4.7.0 · 自有 Rust 协议桥 + 免 API 在线更新
+# ChatDesk 4.8.0 · 自有 Rust 协议桥 + 统一主列表视觉
 
 > v4.0.0 是方向纠正后的第一个 ChatDesk 自有协议桥版本：使用 ChatDesk 自己的 Rust crate（基于 MIT `whatsapp-rust`）、自有 JNI 与自有事件信封，移除 Wupp 预编译库、JNI 包、Wupp 前端文件与资产。当前自有桥范围：连接、二维码/配对码与文本收发；更多能力在后续版本逐项迁移。详见 [自有 Rust 桥改造说明](docs/OWN_BRIDGE_PIVOT.md)。
 
-[GitHub Releases](https://github.com/ctomall/chatdesk/releases/latest) · [v4.7.0 更新说明](release-notes/v4.7.0.md) · [自有桥改造说明](docs/OWN_BRIDGE_PIVOT.md)
+[GitHub Releases](https://github.com/ctomall/chatdesk/releases/latest) · [v4.8.0 更新说明](release-notes/v4.8.0.md) · [自有桥改造说明](docs/OWN_BRIDGE_PIVOT.md)
 
-Android 8.0 及以上 · 包名 `com.ctomall.chatdesk` · versionCode `4007000`。**v4.7.0 已发布（修复在线更新 HTTP 403）：** 官方 APK 54,198,718 bytes，SHA-256 `8f64672eec5d14a6c96186900014af18fdfc8c0064843f846740493d0615747a`；Actions run `50311468430` 成功；自有 v4.7.0 更新器实测：直连 manifest 返回 `up_to_date`，APK URL 固定为 `https://github.com/ctomall/chatdesk/releases/download/v4.7.0/chatdesk-v4.7.0.apk`（未使用 API 主路径）。更新检查改为直连 `releases/latest/download/update.json`，不再依赖容易限流的 GitHub API；APK 使用标签固定 URL，失败才回退 API。
+Android 8.0 及以上 · 包名 `com.ctomall.chatdesk` · versionCode `4008000`。v4.7.0 已发布（免 API 在线更新、历史同步、图片发送等，Actions run `50311468430`）。**v4.8.0 恢复主聊天列表原样式：** 移除“真实 WhatsApp”分区标题与每行“真实”标签，真实桥会话自然排入主列表；隐藏旧版 `[暂不支持的旧消息]` 占位主列表条目（仍保留在真实会话子页）；未解析 LID 显示为“联系人 …后6位”。纯自有 Rust 桥未改，APK 无 Wupp 条目。
+
+## 4.8.0 · 主聊天列表回归原样式
+
+- `ChatsTab` 去掉真实/本机两个分组标题与“真实”标签，`BridgeThreadRow` 与原本机 `ChatRow` 同样式自然排在主列表；空状态恢复原标题/说明/“新建联系人”按钮，底部说明改为“本机存储 · 本机记录不会发送到网络 · WhatsApp 消息经自有协议桥收发”。
+- 主列表过滤旧缓存占位 `lastText == "[暂不支持的旧消息]"`（真实会话子页仍可查看）；`shortBridgeJid` 增加 `@lid` 友好显示“联系人 …后6位”；入站无 push_name 的 LID 线程使用同样友好回退名。
+- 全套 18 项 JVM/Robolectric 测试通过（新增 LID 友好回退名测试）。v4.7.0 免 API 更新器保留。
 
 ## 4.7.0 · 在线更新免 GitHub API
 

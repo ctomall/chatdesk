@@ -161,4 +161,12 @@ class ChatDeskBridgeCacheTest {
         assertEquals("upload failed", failed.failure)
         assertEquals("/cache/out/b.jpg", failed.mediaPath)
     }
+
+    @Test fun lidFallbackNamesAreFriendlyForUnresolvedContacts() {
+        assertEquals("联系人 …740145", ChatDeskBridgeCacheOps.shortBridgeJid("70760223740145@lid"))
+        val incoming = ChatDeskIncomingMessage("lid-1", "70760223740145@lid", "70760223740145@lid", "", false, 1000L, "你好", "TEXT", "999@s.whatsapp.net")
+        val cache = ChatDeskBridgeCacheOps.ingest(ChatDeskBridgeCache(), incoming)
+        assertEquals("联系人 …740145", cache.threads.single().name)
+        assertEquals("你好", cache.threads.single().lastText)
+    }
 }

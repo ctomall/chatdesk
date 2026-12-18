@@ -134,6 +134,7 @@ private fun ChatsTab(store: ChatDeskStore) {
     val historyProgress = bridgeManager.historyProgress
     val bridgeThreads = bridgeManager.cache.threads
         .sortedByDescending { it.lastTimestamp }
+        .filter { it.lastText != "[暂不支持的旧消息]" }
         .filter { thread ->
             if (query.isEmpty()) true else {
                 val name = bridgeManager.threadName(thread.jid).lowercase()
@@ -192,32 +193,25 @@ private fun ChatsTab(store: ChatDeskStore) {
                         Column(
                             Modifier.fillMaxWidth().padding(top = 20.dp),
                             horizontalAlignment = Alignment.CenterHorizontally
-                        ) {
-                            DsEmptyState("chat", "还没有会话", "连接到 WhatsApp 后的真实会话会出现在这里；也可以新建本机联系人，记录本机文字。")
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                DsButton("连接 WhatsApp", { store.navigate(Screen.Link) }, kind = ButtonKind.Primary, icon = "link")
-                                DsButton("新建联系人", { store.openSheet(SheetKind.NewChat) }, kind = ButtonKind.Soft, icon = "user-plus")
-                            }
+                       ) {
+                            DsEmptyState("chat", "还没有会话", "新建本机联系人，开始记录或分享文字。")
+                            DsButton("新建联系人", { store.openSheet(SheetKind.NewChat) }, kind = ButtonKind.Accent, icon = "user-plus")
                         }
                     }
                 } else if (shown.isEmpty() && query.isNotEmpty()) {
                     if (bridgeThreads.isEmpty()) item { DsEmptyState("search", "没有找到相关会话", "试试联系人姓名、号码或消息中的关键词。") }
                 } else {
                     if (bridgeThreads.isNotEmpty()) {
-                        item(key = "bridge-header") {
-                            Text("真实 WhatsApp · ${bridgeThreads.size} 个会话 · 自有协议桥", color = c.accentInk, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 20.dp, end = 16.dp, top = 6.dp, bottom = 3.dp))
-                        }
                         items(bridgeThreads, key = { "bridge-thread:${it.jid}" }) { thread -> BridgeThreadRow(bridgeManager, thread) { store.navigate(Screen.BridgeChat(thread.jid)) } }
                     }
                     if (shown.isNotEmpty()) {
-                        if (query.isEmpty()) item(key = "local-header") { Text("本机工作台 · ${shown.size}", color = c.text3, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 20.dp, end = 16.dp, top = 12.dp, bottom = 3.dp)) }
                         items(shown, key = { "local-chat:${it.id}" }) { chat -> ChatRow(store, chat) }
                     }
                 }
                 if (query.isEmpty()) {
                     item("footer") {
                         Text(
-                            "本机记录 · 不会发送到网络 · 分享由系统应用完成",
+                            "本机存储 · 本机记录不会发送到网络 · WhatsApp 消息经自有协议桥收发",
                             color = c.text3, fontSize = 11.5.sp, lineHeight = 17.sp,
                             textAlign = TextAlign.Center,
                             modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 12.dp)
@@ -249,11 +243,7 @@ private fun BridgeThreadRow(manager: ChatDeskBridgeManager, thread: ChatDeskThre
         DsAvatar("sage", initials = name.take(2).uppercase(), name = name, icon = if (thread.jid.endsWith("@g.us")) "users" else null, size = 50.dp)
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(name, color = c.text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-                Spacer(Modifier.width(6.dp))
-                DsChip("真实", fontSize = 9)
-            }
+            Text(name, color = c.text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(thread.lastText.ifBlank { "等待消息…" }, color = c.text2, fontSize = 13.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 3.dp))
         }
         Spacer(Modifier.width(8.dp))

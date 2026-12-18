@@ -54,7 +54,7 @@ object ChatDeskBridgeCacheOps {
         )
         val lines = (existing + line).sortedBy { it.timestamp }
         val old = cache.threads.firstOrNull { it.jid == message.chatJid }
-        val name = old?.name.orEmpty().ifBlank { message.senderName }.ifBlank { message.senderJid }
+        val name = old?.name.orEmpty().ifBlank { message.senderName }.ifBlank { shortBridgeJid(message.senderJid.ifBlank { message.chatJid }) }
         val thread = ChatDeskThread(
             jid = message.chatJid, name = name,
             lastText = preview,
@@ -221,6 +221,7 @@ object ChatDeskBridgeCacheOps {
     fun shortBridgeJid(jid: String): String = when {
         jid.endsWith("@s.whatsapp.net") -> "+" + jid.substringBefore("@")
         jid.endsWith("@g.us") -> "群组 " + jid.substringBefore("@").takeLast(6)
+        jid.endsWith("@lid") -> "联系人 …" + jid.substringBefore("@").takeLast(6)
         jid == "status@broadcast" -> "状态"
         else -> jid
     }

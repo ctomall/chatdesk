@@ -122,3 +122,9 @@
 - 修复：新增 `fetchLatestFromManifest` 为主路径，从 `https://github.com/ctomall/chatdesk/releases/latest/download/update.json` 取清单（已含 versionName/versionCode/packageName/apkAsset/sha256/sizeBytes/notes/publishedAt），APK 直链固定为 `https://github.com/ctomall/chatdesk/releases/download/v{name}/{apkAsset}`；旧 API 逻辑重命名 `fetchLatestViaApi` 仅作回退；403/429 文案改为“GitHub 暂时限流”；更新页说明同步。
 - 运行不涉及 Rust 库改动；全套 17 项测试通过。旧版 v4.4.0–v4.6.0 更新器仍是 API 路径，遇 403 时需从浏览器/Release 页手动覆盖安装一次 v4.7.0。
 - **v4.7.0 正式发布**：Actions run `50311468430` 成功；官方 APK 54,198,718 bytes，SHA-256 `8f64672eec5d14a6c96186900014af18fdfc8c0064843f846740493d0615747a`（本地构建 `57238900…`）；v2/v3 签名、zipalign 通过。新更新器探针（v4.7.0 源码副本）在真实网络下返回 `state=up_to_date latest=4.7.0 code=4007000 url=https://github.com/ctomall/chatdesk/releases/download/v4.7.0/chatdesk-v4.7.0.apk`，验证主路径直接读取 release-latest 资产而不访问 API。
+
+## Round 22：主列表回归原样式（v4.8.0）
+
+- 真机截图（CtomaII 会话已送达 55866；主列表出现“真实 WhatsApp · 2 个会话 · 自有协议桥”标题、每行“真实”标签，以及裸 LID `70760223740145@lid` + `[暂不支持的旧消息]`）→ 用户问“怎么和之前不一样了”。这是 v4.4.0 为让真实桥会话在主列表可见而临时加入的分区/标签，以及旧版 UNSUPPORTED 缓存占位。
+- 修复：`ChatsTab` 去掉“真实 WhatsApp”/“本机工作台”分区标题和 `BridgeThreadRow` 的“真实”chip；真实桥线程使用与原 `ChatRow` 一致的视觉行自然排入；空状态回归原标题/按钮；底部说明改“本机存储 · 本机记录不会发送到网络 · WhatsApp 消息经自有协议桥收发”。主列表过滤 `[暂不支持的旧消息]` 占位线程（真实会话子页保留）；`shortBridgeJid` 与 `ingest` 对无名称 `@lid` 使用“联系人 …后6位”回退（如“联系人 …740145”）。
+- 测试：新增 LID 友好回退名测试，全套 18 项通过。Rust/桥库与 v4.7.0 更新器未改。
