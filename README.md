@@ -4,7 +4,7 @@
 
 [GitHub Releases](https://github.com/ctomall/chatdesk/releases/latest) · [v4.27.0 更新说明](release-notes/v4.27.0.md) · [自有桥改造说明](docs/OWN_BRIDGE_PIVOT.md)
 
-Android 8.0 及以上 · 包名 `com.ctomall.chatdesk` · versionCode `4027000`。v4.26.0 已发布（私聊真实已读回执，官方 APK 55,487,690 bytes，SHA-256 `ee34d499a9d296574c923a04374c13b2c7eacf8bb7b64a176338be26d0dc0b37`，Actions run `50346678699`）。**v4.27.0 修复历史媒体不可下载（不改原型视觉）：** Rust `HistorySync` 遍历消息时把图片/音频/文件/视频/贴纸的原始 `wa::Message` 也按消息 ID 暂存到 `MEDIA_MESSAGES`（历史上限 500，已存在同 ID 覆盖；实时阈值由 300 提高到 500）；前端无需改动，历史媒体占位上的下载按钮即可调用既有 `nativeDownload*` 下载解密并展示/播放/打开。无新增 JNI（仍 26 个）。纯自有库，无 Wupp 条目。
+Android 8.0 及以上 · 包名 `com.ctomall.chatdesk` · versionCode `4027000`。**v4.27.0 已发布（修复历史媒体不可下载，不改原型视觉）：** 官方 APK 55,490,382 bytes，SHA-256 `6e2c27c79bb5d7b3b59cf5640d2bebff7507f20747bc5a62a8fca2e414af48fa`；Actions run `50348014968` 成功；v4.26.0 免 API 更新器实测发现 v4.27.0。Rust `HistorySync` 遍历消息时把图片/音频/文件/视频/贴纸的原始 `wa::Message` 也按消息 ID 暂存到 `MEDIA_MESSAGES`（历史上限 500，已存在同 ID 覆盖；实时阈值由 300 提高到 500）；前端无需改动，历史媒体占位上的下载按钮即可调用既有 `nativeDownload*` 下载解密并展示/播放/打开。无新增 JNI（仍 26 个）。纯自有库，无 Wupp 条目。
 
 ## 4.27.0 · 历史媒体可下载（不改原型视觉）
 
