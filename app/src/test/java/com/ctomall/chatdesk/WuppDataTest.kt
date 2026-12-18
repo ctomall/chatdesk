@@ -309,4 +309,25 @@ class WuppDataTest {
         assertTrue(repo.data.chats.single().muted)
         repo.reset()
     }
+
+    @Test fun privacyPreferencesPersistAndToggle() {
+        val context: Context = ApplicationProvider.getApplicationContext()
+        val prefs = context.getSharedPreferences("wupp_privacy",0)
+        prefs.edit().clear().commit()
+        val manager = WuppBridgeManager.get(context)
+        val oldGhost = manager.ghostPresence
+        val oldRead = manager.sendReadReceipts
+        manager.updateGhostPresence(true)
+        manager.updateSendReadReceipts(false)
+        assertTrue(manager.ghostPresence)
+        assertTrue(prefs.getBoolean("ghost_presence", false))
+        assertFalse(manager.sendReadReceipts)
+        assertFalse(prefs.getBoolean("send_read_receipts", true))
+        manager.updateSendReadReceipts(true)
+        manager.updateGhostPresence(false)
+        assertTrue(manager.sendReadReceipts)
+        assertFalse(manager.ghostPresence)
+        manager.updateGhostPresence(oldGhost)
+        manager.updateSendReadReceipts(oldRead)
+    }
 }

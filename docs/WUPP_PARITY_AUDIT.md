@@ -172,3 +172,12 @@
 - 测试：PIN/MUTE/ARCHIVE 事件与本地 applyChatFlags 测试新增，全套 20 项通过。真实会话管理需在本人手机联网验证。
 - P6b 仍待：隐藏已读/输入状态、幽灵在线、离线模式；P6c：草稿/常用语/定时消息/搜索/备份/多账号等。
 - **v3.0.0 正式发布**：Actions run `50287410069` 成功；官方 APK 59,037,195 bytes，SHA-256 `470553f0c4c7c44dcd2424cb06135ce311bba30f7e45c436edcf2335d491d58f`，签名与旧版一致；v2.9.0 更新器实测发现 v3.0.0。
+
+**P6b 隐私与在线设置已实现（v3.1.0，2026-12-18）**
+
+- JNI 新增 `nativeSetGhostPresence`；`WuppBridgeManager` 新增持久化 `ghostPresence`（默认关）与 `sendReadReceipts`（默认开），存储于 `wupp_privacy` SharedPreferences。
+- 桥初始化成功后按偏好调用 `nativeSetGhostPresence`；`updateGhostPresence` 运行中经 IO 调用原生设置，失败 Toast。
+- `markChatRead` 与 `markStatusViewed` 在本机标记后仅在已连接且 `sendReadReceipts=true` 时调用 `nativeMarkReadManual`；关闭后不发送网络已读/已查看回执。
+- 新增 `WuppPrivacyScreen.kt`：真实桥连接状态说明、两个 Material3 Switch、隐私边界与效果说明；入口位于连接 WhatsApp 页面。
+- 测试：新增隐私偏好持久化与切换测试，全套 21 项通过。真实幽灵在线与已读回执效果需在本人手机联网验证；不宣称零风控。
+- P6c 仍待：输入/录音状态发送与隐藏、草稿/常用语接入真实会话、定时消息、搜索、备份、多账号等。

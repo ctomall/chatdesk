@@ -126,6 +126,8 @@ fun WuppLinkScreen(store: ChatDeskStore) {
                     icon = "chat"
                 )
             }
+            Spacer(Modifier.height(10.dp))
+            DsButton("隐私与在线设置", { store.navigate(Screen.WuppPrivacy) }, Modifier.fillMaxWidth(), kind = ButtonKind.Soft, icon = "lock")
 
             state.qrCode?.let { code ->
                 Spacer(Modifier.height(14.dp))

@@ -109,6 +109,11 @@ class WuppBridgeManager private constructor(context: Context) {
     private val starting = AtomicBoolean(false)
     @Volatile private var initialized = false
     @Volatile private var socialSyncedFor = ""
+    private val privacyPrefs = app.getSharedPreferences("wupp_privacy", Context.MODE_PRIVATE)
+    var ghostPresence by mutableStateOf(privacyPrefs.getBoolean("ghost_presence", false))
+        private set
+    var sendReadReceipts by mutableStateOf(privacyPrefs.getBoolean("send_read_receipts", true))
+        private set
 
     var state by mutableStateOf(WuppBridgeState())
         private set
@@ -162,6 +167,7 @@ class WuppBridgeManager private constructor(context: Context) {
                     throw IllegalStateException(Whatsbridge.nativeLoadError?.message ?: "whatsbridge_rs 未加载")
                 }
                 Whatsbridge.initialize(app.filesDir.absolutePath, NativeBridgeCallback { type, payload -> onNativeEvent(type, payload) })
+                runCatching { Whatsbridge.setGhostPresence(ghostPresence) }
                 initialized = true
                 starting.set(false)
                 update {
@@ -519,7 +525,7 @@ class WuppBridgeManager private constructor(context: Context) {
     fun markStatusViewed(status: WuppStatus) {
         val repo = WuppDataStore.get(app)
         repo.markStatusViewed(status.id)
-        if (state.phase != "connected" || !initialized || status.isFromMe) return
+        if (state.phase != "connected" || !initialized || status.isFromMe || !sendReadReceipts) return
         scope.launch { runCatching { Whatsbridge.markReadManual("status@broadcast", status.senderJid, status.id) } }
     }
 
@@ -589,12 +595,30 @@ class WuppBridgeManager private constructor(context: Context) {
         }
     }
 
+    fun updateGhostPresence(enabled: Boolean) {
+        privacyPrefs.edit().putBoolean("ghost_presence", enabled).apply()
+        ghostPresence = enabled
+        if (initialized) {
+            scope.launch {
+                try { Whatsbridge.setGhostPresence(enabled) }
+                catch (t: Throwable) { toast("幽灵在线设置失败：${t.message ?: t.javaClass.simpleName}") }
+            }
+        }
+        toast(if (enabled) "已开启幽灵在线" else "已关闭幽灵在线")
+    }
+
+    fun updateSendReadReceipts(enabled: Boolean) {
+        privacyPrefs.edit().putBoolean("send_read_receipts", enabled).apply()
+        sendReadReceipts = enabled
+        toast(if (enabled) "将发送真实已读回执" else "已读回执仅保留本机")
+    }
+
     /** Explicitly opening a chat marks recent incoming messages read and sends Wupp's manual read receipt when connected. */
     fun markChatRead(chatJid: String) {
         val repo = WuppDataStore.get(app)
         val incoming = repo.data.messages[chatJid].orEmpty().filter { !it.fromMe }.takeLast(25)
         repo.markRead(chatJid)
-        if (state.phase != "connected" || !initialized || incoming.isEmpty()) return
+        if (state.phase != "connected" || !initialized || incoming.isEmpty() || !sendReadReceipts) return
         val isGroup = chatJid.endsWith("@g.us")
         scope.launch {
             incoming.groupBy { if (isGroup) it.senderJid else "" }.forEach { (sender, list) ->

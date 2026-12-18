@@ -65,6 +65,7 @@ internal object Whatsbridge {
     private external fun nativeArchiveChat(chatJid: String, archived: Boolean)
     private external fun nativePinChat(chatJid: String, pinned: Boolean)
     private external fun nativeMuteChat(chatJid: String, muted: Boolean)
+    private external fun nativeSetGhostPresence(enabled: Boolean)
 
     fun initialize(filesDir: String, callback: NativeBridgeCallback) {
         check(isNativeLoaded) { nativeLoadError?.message ?: "原生协议桥未加载" }
@@ -199,6 +200,10 @@ internal object Whatsbridge {
 
     fun muteChat(chatJid: String, muted: Boolean) {
         if (isNativeLoaded) nativeMuteChat(chatJid, muted)
+    }
+
+    fun setGhostPresence(enabled: Boolean) {
+        if (isNativeLoaded) nativeSetGhostPresence(enabled)
     }
 
     /**

@@ -1,8 +1,15 @@
-# ChatDesk 3.0.0 · 真实协议桥：消息、媒体、联系人、群组、频道、状态与会话管理
+# ChatDesk 3.1.0 · 真实协议桥：消息、媒体、联系人、群组、频道、状态、会话管理与隐私
 
-[GitHub Releases](https://github.com/ctomall/chatdesk/releases/latest) · [v3.0.0 更新说明](release-notes/v3.0.0.md) · [Wupp 功能与协议桥审计](docs/WUPP_PARITY_AUDIT.md)
+[GitHub Releases](https://github.com/ctomall/chatdesk/releases/latest) · [v3.1.0 更新说明](release-notes/v3.1.0.md) · [Wupp 功能与协议桥审计](docs/WUPP_PARITY_AUDIT.md)
 
-Android 8.0 及以上 · 包名 `com.ctomall.chatdesk` · versionCode `3000000`。**v3.0.0 已发布**（真实会话置顶/静音/归档 P6a）：官方 APK 59,037,195 bytes，SHA-256 `470553f0c4c7c44dcd2424cb06135ce311bba30f7e45c436edcf2335d491d58f`；v2.9.0 更新器实测发现 v3.0.0。
+Android 8.0 及以上 · 包名 `com.ctomall.chatdesk` · versionCode `3001000`。v3.0.0 已发布（APK 59,037,195 bytes，SHA-256 `470553f0c4c7c44dcd2424cb06135ce311bba30f7e45c436edcf2335d491d58f`，v2.9.0 更新器实测发现 v3.0.0）。**v3.1.0 新增隐私与在线设置（P6b）**，作为本步独立版本发布。
+
+## 3.1.0 · 隐私与在线设置（P6b）
+
+- “连接 WhatsApp”页面新增“隐私与在线设置”：幽灵在线（`nativeSetGhostPresence`）与发送已读回执开关，偏好保存在 `wupp_privacy`。
+- 幽灵在线在桥初始化及运行中切换时调用原生接口；不承诺服务端绝对隐身或零风控。
+- 关闭“发送已读回执”后，打开真实会话与查看状态只在本机标记已读/已查看，不再调用 `nativeMarkReadManual`；开启时保持原有真实回执。已发出的回执不可撤回。
+- 当前不主动发送输入/录音状态，输入提示隐藏待后续输入状态功能接入；草稿/搜索/定时/备份等仍待 P6c。全套 21 项 JVM/Robolectric 测试通过；真实隐私效果需本人手机验证。
 
 ## 3.0.0 · 真实会话管理（P6a）
 
