@@ -4,7 +4,7 @@
 
 [GitHub Releases](https://github.com/ctomall/chatdesk/releases/latest) · [v4.24.0 更新说明](release-notes/v4.24.0.md) · [自有桥改造说明](docs/OWN_BRIDGE_PIVOT.md)
 
-Android 8.0 及以上 · 包名 `com.ctomall.chatdesk` · versionCode `4024000`。v4.23.0 已发布（发送当前位置，官方 APK 55,227,338 bytes，SHA-256 `215bc0a647e9123b2daee75134aaf51dfbc790fb3dd773f39e641736fc7fefe4`，Actions run `50341733848`）。**v4.24.0 新增发送联系人名片（不改原型视觉）：** 会话选项新增“发送联系人名片”→ 系统 `PickContact()`（不声明 READ_CONTACTS）读取所选联系人显示名/首选号码；Rust 新 JNI `nativeSendContact` 构造 `wa::message::ContactMessage`+基础 vCard3.0（FN/TEL）发送，kind=CONTACT，24 JNI；前端 `appendPendingContact`/`sendContact` 生成本地联系人卡片、SENT/FAILED、可重发；己方/对方联系人卡片点按 `ACTION_DIAL` 打开拨号盘不自动拨出。纯自有库，无 Wupp 条目。
+Android 8.0 及以上 · 包名 `com.ctomall.chatdesk` · versionCode `4024000`。**v4.24.0 已发布（发送联系人名片，不改原型视觉）：** 官方 APK 55,278,158 bytes，SHA-256 `3255b7174852b1362ef32c2fb6c06c75405fd7f4dd4d29a55e832178acc85047`；Actions run `50343171948` 成功；v4.23.0 免 API 更新器实测发现 v4.24.0。会话选项新增“发送联系人名片”→ 系统 `PickContact()`（不声明 READ_CONTACTS）读取所选联系人显示名/首选号码；Rust 新 JNI `nativeSendContact` 构造 `wa::message::ContactMessage`+基础 vCard3.0（FN/TEL）发送，kind=CONTACT，24 JNI；前端 `appendPendingContact`/`sendContact` 生成本地联系人卡片、SENT/FAILED、可重发；己方/对方联系人卡片点按 `ACTION_DIAL` 打开拨号盘不自动拨出。纯自有库，无 Wupp 条目。
 
 ## 4.24.0 · 发送联系人名片（不改原型视觉）
 
