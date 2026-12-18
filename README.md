@@ -2,7 +2,7 @@
 
 [GitHub Releases](https://github.com/ctomall/chatdesk/releases/latest) · [v2.6.0 更新说明](release-notes/v2.6.0.md) · [Wupp 功能与协议桥审计](docs/WUPP_PARITY_AUDIT.md)
 
-Android 8.0 及以上 · 包名 `com.ctomall.chatdesk` · versionCode `2006000`。v2.4.0/v2.5.0 已发布。**v2.6.0 新增真实媒体收发（P4a）**，作为本步独立版本发布；在线更新→重新检查。
+Android 8.0 及以上 · 包名 `com.ctomall.chatdesk` · versionCode `2006000`。v2.4.0/v2.5.0 已发布。**v2.6.0 已发布**（真实媒体收发 P4a）：官方 APK 58,955,279 bytes，SHA-256 `d6821baedb712a1c01541421ada15adbe68d41522ea8659d4eb00e0c7fad42b9`；v2.5.0 更新器实测发现 v2.6.0。
 
 ## 2.6.0 · 真实媒体收发（P4a）
 
