@@ -1,10 +1,16 @@
-# ChatDesk 4.16.0 · 自有 Rust 协议桥：文件收发与入站文件打开（不改原型视觉）
+# ChatDesk 4.17.0 · 自有 Rust 协议桥：图片/音频/文件/视频发送（不改原型视觉）
 
 > v4.0.0 是方向纠正后的第一个 ChatDesk 自有协议桥版本：使用 ChatDesk 自己的 Rust crate（基于 MIT `whatsapp-rust`）、自有 JNI 与自有事件信封，移除 Wupp 预编译库、JNI 包、Wupp 前端文件与资产。当前自有桥范围：连接、二维码/配对码与文本收发；更多能力在后续版本逐项迁移。详见 [自有 Rust 桥改造说明](docs/OWN_BRIDGE_PIVOT.md)。
 
-[GitHub Releases](https://github.com/ctomall/chatdesk/releases/latest) · [v4.16.0 更新说明](release-notes/v4.16.0.md) · [自有桥改造说明](docs/OWN_BRIDGE_PIVOT.md)
+[GitHub Releases](https://github.com/ctomall/chatdesk/releases/latest) · [v4.17.0 更新说明](release-notes/v4.17.0.md) · [自有桥改造说明](docs/OWN_BRIDGE_PIVOT.md)
 
-Android 8.0 及以上 · 包名 `com.ctomall.chatdesk` · versionCode `4016000`。**v4.16.0 已发布（入站文件下载与打开，不改原型视觉）：** 官方 APK 55,092,882 bytes，SHA-256 `7e1a102d252e83fde9f5d3e7f065ad7b86319b2d1765a54ed9cc7785e619a341`；Actions run `50326895288` 成功；v4.15.0 免 API 更新器实测发现 v4.16.0。Rust `message.received`/`chat.history` 文件消息新增 `fileName/mimeType/fileSize`，新 JNI `nativeDownloadDocument` 以 `MediaType::Document` 下载解密到 `filesDir/chatdesk_media` 并发 `media.downloaded(kind=DOCUMENT)`；前端文件卡片显示真实文件名/大小/MIME、未下载提示“点按可下载文件”→操作面板“下载文件”→下载后点按卡片通过 FileProvider + `ACTION_VIEW` 交给系统应用打开，失败提示不崩溃。纯自有库，无 Wupp 条目。
+Android 8.0 及以上 · 包名 `com.ctomall.chatdesk` · versionCode `4017000`。v4.16.0 已发布（入站文件下载与打开，官方 APK 55,092,882 bytes，SHA-256 `7e1a102d252e83fde9f5d3e7f065ad7b86319b2d1765a54ed9cc7785e619a341`，Actions run `50326895288`）。**v4.17.0 新增视频上传与发送（不改原型视觉）：** 复用原回形针选择器，MIME `video/*` 自动走视频消息；`MediaMetadataRetriever` 读时长；Rust 新 JNI `nativeSendVideo` 使用 `MediaType::Video` + `media::video_message(VideoOptions{caption,mimetype,duration_seconds})` 上传发送；前端 `appendPendingVideo` 生成本地视频卡片、SENT/FAILED 状态，点按卡片通过 FileProvider+ACTION_VIEW 交系统应用播放。入站视频仍占位 `[视频]`。纯自有库，无 Wupp 条目。
+
+## 4.17.0 · 视频上传与发送（不改原型视觉）
+
+- Rust 新 JNI `nativeSendVideo(chatJid,filePath,caption,mimeType,durationSeconds)`：`client.upload(data, MediaType::Video, UploadOptions::default())` → `media::video_message(VideoOptions{mimetype,caption,duration_seconds})` → `client.send_message`；成功 `message.sent`（kind=VIDEO）返回 ID，失败 `bridge.error`。共 20 个自有 JNI 导出。
+- 前端：复用原回形针选择器（`OpenDocument("*/*")`，不新增按钮/不改布局）；选中的 `video/*` 文件经 `MediaMetadataRetriever` 取时长（向上取整秒，至少1）→ Manager `sendVideo`；其余仍走 `sendDocument`。`ChatDeskLine` 复用 msgType/mediaPath/mimeType/durationSeconds；`appendPendingVideo` 生成 SENDING 视频消息，说明文字作 caption，空则 `[视频] m:ss`/`[视频]`；`mark` 成功后保留文件并更新 SENT/FAILED；视频卡片沿用原气泡样式（video 图标、时长、大小/MIME、说明、“播放”），点按卡片用 FileProvider 只读 URI + `ACTION_VIEW` 交系统应用播放，失败 Toast。
+- 全套 28 项 JVM/Robolectric 测试通过（新增待发视频时长/说明/路径/MIME/成功/失败状态测试）。限制：无视频缩略图、不转码、无内置播放器；入站视频/GIF/贴纸/位置/投票等未做。
 
 ## 4.16.0 · 入站文件下载与打开（不改原型视觉）
 

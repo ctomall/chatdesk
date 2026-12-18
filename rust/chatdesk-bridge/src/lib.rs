@@ -937,6 +937,58 @@ pub extern "system" fn Java_com_ctomall_chatdesk_bridge_ChatDeskNativeBridge_nat
     }
 }
 
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_ctomall_chatdesk_bridge_ChatDeskNativeBridge_nativeSendVideo(
+    mut env: JNIEnv,
+    _this: JObject,
+    chat_jid: JString,
+    file_path: JString,
+    caption: JString,
+    mime_type: JString,
+    duration_seconds: jint,
+) -> jstring {
+    let chat = jstring_to_rust(&mut env, &chat_jid).unwrap_or_default();
+    let path = jstring_to_rust(&mut env, &file_path).unwrap_or_default();
+    let caption = jstring_to_rust(&mut env, &caption).unwrap_or_default();
+    let mime = jstring_to_rust(&mut env, &mime_type).unwrap_or_default();
+    let client = match BOT.lock().ok().and_then(|g| g.as_ref().map(|h| h.client())) {
+        Some(c) => c,
+        None => { emit("bridge.error", json!({"message": "bridge not connected"})); return std::ptr::null_mut(); }
+    };
+    let jid: Jid = match chat.parse() {
+        Ok(j) => j,
+        Err(e) => { emit("bridge.error", json!({"message": format!("invalid chat JID: {e}")})); return std::ptr::null_mut(); }
+    };
+    let data = match std::fs::read(&path) {
+        Ok(bytes) if !bytes.is_empty() => bytes,
+        Ok(_) => { emit("bridge.error", json!({"message": "video file is empty"})); return std::ptr::null_mut(); }
+        Err(e) => { emit("bridge.error", json!({"message": format!("read video failed: {e}")})); return std::ptr::null_mut(); }
+    };
+    let result = runtime().block_on(async {
+        let upload = match client.upload(data, whatsapp_rust::wacore::download::MediaType::Video, whatsapp_rust::UploadOptions::default()).await {
+            Ok(upload) => upload,
+            Err(e) => return Err(format!("upload failed: {e}")),
+        };
+        let mut opts = whatsapp_rust::media::VideoOptions::default();
+        opts.caption = if caption.trim().is_empty() { None } else { Some(caption.trim().to_string()) };
+        opts.mimetype = Some(if mime.starts_with("video/") { mime.clone() } else { "video/mp4".to_string() });
+        opts.duration_seconds = Some(duration_seconds.max(1) as u32);
+        let message = whatsapp_rust::media::video_message(upload, opts);
+        client.send_message(jid, message).await.map_err(|e| format!("send failed: {e}"))
+    });
+    match result {
+        Ok(sent) => {
+            let sent_id = sent.message_id.to_string();
+            emit("message.sent", json!({"id": sent_id, "chatJid": chat, "kind": "VIDEO"}));
+            env.new_string(sent_id).map(|s| s.into_raw()).unwrap_or(std::ptr::null_mut())
+        }
+        Err(e) => {
+            emit("bridge.error", json!({"message": format!("send video failed: {e}")}));
+            std::ptr::null_mut()
+        }
+    }
+}
+
 /// Keep the callback class descriptor referenced in Rust so a future event router cannot
 /// silently drift from the Kotlin interface package.
 #[allow(dead_code)]

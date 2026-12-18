@@ -163,6 +163,25 @@ object ChatDeskBridgeCacheOps {
         return cache.copy(threads = threads, messages = cache.messages + (chatJid to lines.takeLast(800)))
     }
 
+    fun appendPendingVideo(
+        cache: ChatDeskBridgeCache, chatJid: String, localId: String, filePath: String, durationSeconds: Int,
+        mimeType: String, caption: String, timestamp: Long
+    ): ChatDeskBridgeCache {
+        val label = caption.trim().ifBlank { if (durationSeconds > 0) "[视频] ${bridgeAudioDuration(durationSeconds)}" else "[视频]" }
+        val line = ChatDeskLine(
+            id = localId, chatJid = chatJid, senderName = "我", fromMe = true, timestamp = timestamp, text = label,
+            status = "SENDING", msgType = "VIDEO", mediaPath = filePath, mimeType = mimeType.ifBlank { "video/mp4" }, durationSeconds = durationSeconds
+        )
+        val lines = (cache.messages[chatJid].orEmpty() + line).sortedBy { it.timestamp }
+        val old = cache.threads.firstOrNull { it.jid == chatJid }
+        val thread = ChatDeskThread(
+            jid = chatJid, name = old?.name.orEmpty().ifBlank { shortBridgeJid(chatJid) }, lastText = label, lastTimestamp = timestamp,
+            archived = old?.archived ?: false, pinned = old?.pinned ?: 0, unread = old?.unread ?: 0
+        )
+        val threads = (cache.threads.filterNot { it.jid == chatJid } + thread).sortedByDescending { it.lastTimestamp }
+        return cache.copy(threads = threads, messages = cache.messages + (chatJid to lines.takeLast(800)))
+    }
+
     fun mark(cache: ChatDeskBridgeCache, chatJid: String, localId: String, status: String, serverId: String = "", failure: String = ""): ChatDeskBridgeCache {
         val key = canonical(cache, chatJid)
         val lines = cache.messages[key].orEmpty()

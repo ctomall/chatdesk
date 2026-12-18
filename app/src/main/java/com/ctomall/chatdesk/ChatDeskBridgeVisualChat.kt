@@ -7,6 +7,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.media.MediaRecorder
 import android.media.MediaPlayer
+import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.provider.OpenableColumns
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -154,6 +155,15 @@ private fun visualPrepareDocument(context: android.content.Context, uri: Uri): V
     return VisualDocument(file, name, mime)
 }
 
+private fun visualVideoDurationSeconds(file: File): Int {
+    val retriever = MediaMetadataRetriever()
+    return try {
+        retriever.setDataSource(file.absolutePath)
+        val ms = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L
+        ((ms + 999L) / 1000L).toInt().coerceAtLeast(1)
+    } catch (_: Exception) { 1 } finally { runCatching { retriever.release() } }
+}
+
 @Composable
 private fun VisualAudioContent(c: DsColors, line: ChatDeskLine, mine: Boolean, textColor: Color, metaColor: Color) {
     val path = line.mediaPath
@@ -263,6 +273,22 @@ private fun VisualBridgeBubble(
                     }
                 } else if (line.msgType.uppercase() == "AUDIO") {
                     VisualAudioContent(c, line, mine, textColor, metaColor)
+                } else if (line.msgType.uppercase() == "VIDEO" && line.mediaPath.isNotBlank() && File(line.mediaPath).isFile) {
+                    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(c.field.copy(alpha = if (mine) .55f else .85f)).padding(8.dp).pressClickable(scaleDown = 0.985f, onClick = { onOpenDocument(line) })) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Box(Modifier.size(34.dp).clip(RoundedCornerShape(10.dp)).background(if (mine) c.surface.copy(alpha = .8f) else c.accentSoft), contentAlignment = Alignment.Center) {
+                                AppIcon("video", size = 19.dp, tint = c.accentInk)
+                            }
+                            Spacer(Modifier.width(8.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text(if (line.durationSeconds > 0) "视频 ${bridgeAudioDuration(line.durationSeconds)}" else line.text.ifBlank { "[视频]" }, color = textColor, fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text("${visualBytes(File(line.mediaPath).length())} · ${line.mimeType.ifBlank { "video/mp4" }}", color = metaColor, fontSize = 10.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                            Text("播放", color = c.accentInk, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 6.dp))
+                        }
+                        if (line.text.isNotBlank() && !line.text.startsWith("[视频]")) { Spacer(Modifier.height(4.dp)); Text(line.text, color = textColor, fontSize = 15.sp, lineHeight = 21.sp) }
+                        Text("点按用其他应用播放", color = metaColor, fontSize = 10.sp, modifier = Modifier.padding(top = 3.dp))
+                    }
                 } else {
                     Text(line.text, color = textColor, fontSize = 15.sp, lineHeight = 21.sp)
                 }
@@ -331,7 +357,15 @@ fun ChatDeskBridgeStyledChatDetailScreen(store: ChatDeskStore, chatJid: String) 
             val caption = draft.trim()
             scope.launch {
                 val picked = withContext(Dispatchers.IO) { runCatching { visualPrepareDocument(context, uri) }.getOrNull() }
-                if (picked == null) store.showToast("无法读取所选文件") else { manager.sendDocument(chatJid, picked.file.absolutePath, picked.name, picked.mime, caption); draft = "" }
+                if (picked == null) store.showToast("无法读取所选文件")
+                else if (picked.mime.startsWith("video/", ignoreCase = true)) {
+                    val duration = withContext(Dispatchers.IO) { visualVideoDurationSeconds(picked.file) }
+                    manager.sendVideo(chatJid, picked.file.absolutePath, caption, picked.mime, duration)
+                    draft = ""
+                } else {
+                    manager.sendDocument(chatJid, picked.file.absolutePath, picked.name, picked.mime, caption)
+                    draft = ""
+                }
             }
         }
     }

@@ -367,4 +367,35 @@ class ChatDeskBridgeCacheTest {
         assertEquals("[文件] 季度报告.pdf", hist.threads.single().lastText)
         assertEquals("季度报告.pdf", hist.messages["456@s.whatsapp.net"]!!.single().fileName)
     }
+
+    @Test fun pendingVideoStoresDurationCaptionPathAndStatus() {
+        var cache = ChatDeskBridgeCacheOps.appendPendingVideo(
+            ChatDeskBridgeCache(), "123@s.whatsapp.net", "local-video-1", "/cache/out/clip.mp4", 12,
+            "video/mp4", "旅行片段", 17000L
+        )
+        val pending = cache.messages["123@s.whatsapp.net"]!!.single()
+        assertEquals("VIDEO", pending.msgType)
+        assertEquals(12, pending.durationSeconds)
+        assertEquals("video/mp4", pending.mimeType)
+        assertEquals("/cache/out/clip.mp4", pending.mediaPath)
+        assertEquals("旅行片段", pending.text)
+        assertEquals("SENDING", pending.status)
+        assertEquals("旅行片段", cache.threads.single().lastText)
+        cache = ChatDeskBridgeCacheOps.mark(cache, "123@s.whatsapp.net", "local-video-1", "SENT", serverId = "video-srv-1")
+        val sent = cache.messages["123@s.whatsapp.net"]!!.single()
+        assertEquals("video-srv-1", sent.id)
+        assertEquals("SENT", sent.status)
+        assertEquals(12, sent.durationSeconds)
+        assertEquals("/cache/out/clip.mp4", sent.mediaPath)
+        assertEquals("旅行片段", sent.text)
+        cache = ChatDeskBridgeCacheOps.appendPendingVideo(cache, "123@s.whatsapp.net", "local-video-2", "/cache/out/clip2.mp4", 0, "", "", 18000L)
+        cache = ChatDeskBridgeCacheOps.mark(cache, "123@s.whatsapp.net", "local-video-2", "FAILED", failure = "upload failed")
+        val failed = cache.messages["123@s.whatsapp.net"]!!.first { it.id == "local-video-2" }
+        assertEquals("[视频]", failed.text)
+        assertEquals("video/mp4", failed.mimeType)
+        assertEquals("FAILED", failed.status)
+        assertEquals("upload failed", failed.failure)
+        val withDuration = ChatDeskBridgeCacheOps.appendPendingVideo(ChatDeskBridgeCache(), "456@s.whatsapp.net", "local-video-3", "/cache/out/clip3.mp4", 65, "video/mp4", "", 19000L)
+        assertEquals("[视频] 1:05", withDuration.threads.single().lastText)
+    }
 }
