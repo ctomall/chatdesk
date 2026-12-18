@@ -34,7 +34,13 @@ data class ChatDeskLine(
     val fileName: String = "",
     val mimeType: String = "",
     val fileSize: Long = 0L,
-    val durationSeconds: Int = 0
+    val durationSeconds: Int = 0,
+    val locationName: String = "",
+    val locationAddress: String = "",
+    val latitude: Double = 0.0,
+    val longitude: Double = 0.0,
+    val contactName: String = "",
+    val contactPhone: String = ""
 )
 
 @Serializable
@@ -63,6 +69,8 @@ object ChatDeskBridgeCacheOps {
                 message.msgType.equals("AUDIO", ignoreCase = true) && message.durationSeconds > 0 -> "[语音] ${bridgeAudioDuration(message.durationSeconds)}"
                 message.msgType.equals("VIDEO", ignoreCase = true) && message.durationSeconds > 0 -> "[视频] ${bridgeAudioDuration(message.durationSeconds)}"
                 message.msgType.equals("DOCUMENT", ignoreCase = true) && message.fileName.isNotBlank() -> "[文件] ${message.fileName}"
+                message.msgType.equals("LOCATION", ignoreCase = true) -> if (message.locationName.isNotBlank()) "[位置] ${message.locationName}" else "[位置]"
+                message.msgType.equals("CONTACT", ignoreCase = true) -> if (message.contactName.isNotBlank()) "[联系人] ${message.contactName}" else "[联系人]"
                 else -> bridgeMessageLabel(message.msgType)
             }
         }
@@ -72,7 +80,10 @@ object ChatDeskBridgeCacheOps {
             senderName = message.senderName.ifBlank { learnedName }, fromMe = message.fromMe, timestamp = message.timestamp,
             text = preview, status = if (message.fromMe) "SENT" else "RECEIVED",
             msgType = message.msgType, durationSeconds = message.durationSeconds,
-            fileName = message.fileName, mimeType = message.mimeType, fileSize = message.fileSize
+            fileName = message.fileName, mimeType = message.mimeType, fileSize = message.fileSize,
+            locationName = message.locationName, locationAddress = message.locationAddress,
+            latitude = message.latitude, longitude = message.longitude,
+            contactName = message.contactName, contactPhone = message.contactPhone
         )
         val lines = (existing + line).sortedBy { it.timestamp }
         val old = working.threads.firstOrNull { it.jid == chatKey }
@@ -467,13 +478,18 @@ object ChatDeskBridgeCacheOps {
                     m.msgType.equals("AUDIO", ignoreCase = true) && m.durationSeconds > 0 -> "[语音] ${bridgeAudioDuration(m.durationSeconds)}"
                     m.msgType.equals("VIDEO", ignoreCase = true) && m.durationSeconds > 0 -> "[视频] ${bridgeAudioDuration(m.durationSeconds)}"
                     m.msgType.equals("DOCUMENT", ignoreCase = true) && m.fileName.isNotBlank() -> "[文件] ${m.fileName}"
+                    m.msgType.equals("LOCATION", ignoreCase = true) -> if (m.locationName.isNotBlank()) "[位置] ${m.locationName}" else "[位置]"
+                    m.msgType.equals("CONTACT", ignoreCase = true) -> if (m.contactName.isNotBlank()) "[联系人] ${m.contactName}" else "[联系人]"
                     else -> bridgeMessageLabel(m.msgType)
                 }
             }
             ChatDeskLine(
                 id = m.id, chatJid = key, senderJid = canonical(cache, m.senderJid), senderName = m.senderName.ifBlank { cache.contactNames[m.senderJid].orEmpty() }, fromMe = m.fromMe,
                 timestamp = m.timestamp, text = preview, status = if (m.fromMe) "SENT" else "RECEIVED", msgType = m.msgType, durationSeconds = m.durationSeconds,
-                fileName = m.fileName, mimeType = m.mimeType, fileSize = m.fileSize
+                fileName = m.fileName, mimeType = m.mimeType, fileSize = m.fileSize,
+                locationName = m.locationName, locationAddress = m.locationAddress,
+                latitude = m.latitude, longitude = m.longitude,
+                contactName = m.contactName, contactPhone = m.contactPhone
             )
         }
         val all = (existing + newLines).sortedBy { it.timestamp }.takeLast(800)

@@ -218,6 +218,20 @@ async fn build_and_spawn(pair_phone: Option<String>) -> Result<(), String> {
                     let file_name = doc_meta.and_then(|d| d.file_name.clone()).unwrap_or_default();
                     let mime_type = doc_meta.and_then(|d| d.mimetype.clone()).unwrap_or_default();
                     let file_size = doc_meta.and_then(|d| d.file_length).unwrap_or(0);
+                    let location = base.location_message.as_option();
+                    let location_name = location.and_then(|l| l.name.clone()).unwrap_or_default();
+                    let location_address = location.and_then(|l| l.address.clone()).unwrap_or_default();
+                    let latitude = location.and_then(|l| l.degrees_latitude).unwrap_or(0.0);
+                    let longitude = location.and_then(|l| l.degrees_longitude).unwrap_or(0.0);
+                    let contact = base.contact_message.as_option();
+                    let contact_name = contact.and_then(|c| c.display_name.clone()).unwrap_or_default();
+                    let contact_phone = contact.and_then(|c| c.vcard.clone()).map(|v| {
+                        v.lines().find_map(|line| {
+                            let t = line.trim();
+                            if !t.to_ascii_uppercase().starts_with("TEL") { return None; }
+                            t.split_once(':').map(|(_, value)| value.trim().replace(' ', ""))
+                        }).unwrap_or_default()
+                    }).unwrap_or_default();
                     if text.is_empty() && msg_type == "UNSUPPORTED" { continue; }
                     let sender = key
                         .and_then(|k| k.participant.clone())
@@ -231,6 +245,9 @@ async fn build_and_spawn(pair_phone: Option<String>) -> Result<(), String> {
                         "timestamp": web.message_timestamp.unwrap_or(0) * 1000,
                         "text": text, "msgType": msg_type, "ownJid": own, "durationSec": duration_sec,
                         "fileName": file_name, "mimeType": mime_type, "fileSize": file_size,
+                        "locationName": location_name, "locationAddress": location_address,
+                        "latitude": latitude, "longitude": longitude,
+                        "contactName": contact_name, "contactPhone": contact_phone,
                     }));
                 }
                 let name = conv.name.clone().filter(|s| !s.is_empty())
@@ -313,6 +330,20 @@ async fn build_and_spawn(pair_phone: Option<String>) -> Result<(), String> {
             let file_name = doc_meta.and_then(|d| d.file_name.clone()).unwrap_or_default();
             let mime_type = doc_meta.and_then(|d| d.mimetype.clone()).unwrap_or_default();
             let file_size = doc_meta.and_then(|d| d.file_length).unwrap_or(0);
+            let location = base.location_message.as_option();
+            let location_name = location.and_then(|l| l.name.clone()).unwrap_or_default();
+            let location_address = location.and_then(|l| l.address.clone()).unwrap_or_default();
+            let latitude = location.and_then(|l| l.degrees_latitude).unwrap_or(0.0);
+            let longitude = location.and_then(|l| l.degrees_longitude).unwrap_or(0.0);
+            let contact = base.contact_message.as_option();
+            let contact_name = contact.and_then(|c| c.display_name.clone()).unwrap_or_default();
+            let contact_phone = contact.and_then(|c| c.vcard.clone()).map(|v| {
+                v.lines().find_map(|line| {
+                    let t = line.trim();
+                    if !t.to_ascii_uppercase().starts_with("TEL") { return None; }
+                    t.split_once(':').map(|(_, value)| value.trim().replace(' ', ""))
+                }).unwrap_or_default()
+            }).unwrap_or_default();
             // v0.1 only projects text messages. Non-text events are still delivered as
             // message.received with their id and type so the frontend can queue support.
             emit(
@@ -331,6 +362,12 @@ async fn build_and_spawn(pair_phone: Option<String>) -> Result<(), String> {
                     "fileName": file_name,
                     "mimeType": mime_type,
                     "fileSize": file_size,
+                    "locationName": location_name,
+                    "locationAddress": location_address,
+                    "latitude": latitude,
+                    "longitude": longitude,
+                    "contactName": contact_name,
+                    "contactPhone": contact_phone,
                     "ownJid": own,
                 }),
             );

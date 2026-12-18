@@ -217,3 +217,9 @@
 - 前端：`applyMediaDownloaded` 按 msgType 补兜底文本；Manager `downloadSticker` 输出 `chatdesk_media/sticker_<hash>_<ts>.webp`、成功 `applyMediaDownloaded`/失败清理 Toast“贴纸下载失败”；未下载贴纸气泡提示“点按可下载贴纸”、操作面板“下载贴纸”；VisualBridgeBubble STICKER 分支：未下载 `[贴纸]`，有本地文件 `BitmapFactory.decodeFile` 显示（max 140dp、Fit、圆角12dp）。
 - 测试：cache 新增 STICKER 占位→下载保留类型/文本/路径，全套 31 项通过。限制：仅本会话暂存贴纸可下载；静态首帧；发送贴纸/动画/商店/收藏未做；真机待验证。
 - **v4.20.0 正式发布**：Actions run `50332625786`（首次 attempt 1 的 Build 步骤卡住约 12 分钟无进展，已取消并 rerun attempt 2 成功；本地测试/构建/签名正常）；官方 APK 55,177,110 bytes，SHA-256 `b3463767c10e813cdc705cfa36a596f1c5fb6d8992716a68a912baffd26889e3`（本地构建 `ed429f03…`）；v2/v3 签名、zipalign 通过；官方 APK lib 仅含新版自有 `libchatdesk_bridge.so`（arm64 20,108,320 / x86_64 23,527,856），`wupp|whatsbridge` 命名条目 0；v4.19.0 免 API 更新器实测发现 v4.20.0。
+
+## Round 35：入站位置/联系人卡片（v4.21.0，不改原型视觉）
+
+- Rust：history/on_message 新增 location_message（name/address/degrees_latitude/degrees_longitude）与 contact_message（display_name + vcard 首个 TEL 冒号后值去空格）投射字段：`locationName/locationAddress/latitude/longitude/contactName/contactPhone`；JNI 仍 22 个。新库：x86_64 23,554,608 bytes SHA-256 `d2496a31853715efe22b4a23cfd8905330aea4c5a0401d36a2cdeeaf4ca794ae`；arm64-v8a 20,108,960 bytes SHA-256 `cb304778e81f4474356fddb50adf88e7ed34d9c052a606589484a69505beb860`。
+- 前端：`ChatDeskIncomingMessage` 新增 6 个字段及解析；`ChatDeskLine` 新增对应字段；`ingest/applyHistory` 位置/联系人预览带名字；VisualBridgeBubble 新增 LOCATION/CONTACT 卡片（沿用 field 底色/圆角/accent 图标）；`openBridgeLocation` 用 `geo:lat,lng?q=lat,lng(label)` ACTION_VIEW；`openBridgeContactDialer` 用 `tel:` ACTION_DIAL（仅打开拨号盘，不拨出）；失败 Toast。父气泡点击仍打开原消息操作面板（空白处）。
+- 测试：contract 位置/联系人解析；cache 入站位置/联系人预览、无名称兜底、坐标/电话保留、历史预览；全套 33 项通过。限制：仅入站显示，不支持发送位置/联系人；不读通讯录；vCard 只取首个 TEL；地图/拨号依赖系统应用。

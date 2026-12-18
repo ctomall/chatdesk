@@ -111,6 +111,30 @@ private fun openBridgeDocument(context: android.content.Context, line: ChatDeskL
     }
 }
 
+private fun openBridgeLocation(context: android.content.Context, line: ChatDeskLine, store: ChatDeskStore) {
+    val lat = line.latitude
+    val lng = line.longitude
+    if (lat == 0.0 && lng == 0.0) { store.showToast("这条位置消息没有坐标"); return }
+    val label = Uri.encode(line.locationName.ifBlank { "位置" })
+    try {
+        val uri = Uri.parse("geo:$lat,$lng?q=$lat,$lng($label)")
+        context.startActivity(Intent(Intent.ACTION_VIEW, uri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    } catch (_: Exception) {
+        store.showToast("没有可用的地图应用")
+    }
+}
+
+private fun openBridgeContactDialer(context: android.content.Context, line: ChatDeskLine, store: ChatDeskStore) {
+    val phone = line.contactPhone
+    if (phone.isBlank()) { store.showToast("这条联系人消息没有电话号码"); return }
+    try {
+        val uri = Uri.parse("tel:${Uri.encode(phone)}")
+        context.startActivity(Intent(Intent.ACTION_DIAL, uri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    } catch (_: Exception) {
+        store.showToast("没有可用的拨号应用")
+    }
+}
+
 private data class VisualDocument(val file: File, val name: String, val mime: String)
 
 private data class VoiceRecording(val recorder: MediaRecorder, val file: File, val startedAt: Long)
@@ -228,7 +252,8 @@ private fun VisualAudioContent(c: DsColors, line: ChatDeskLine, mine: Boolean, t
 
 @Composable
 private fun VisualBridgeBubble(
-    c: DsColors, line: ChatDeskLine, onTap: () -> Unit, onOpenDocument: (ChatDeskLine) -> Unit
+    c: DsColors, line: ChatDeskLine, onTap: () -> Unit, onOpenDocument: (ChatDeskLine) -> Unit,
+    onOpenLocation: (ChatDeskLine) -> Unit, onOpenContact: (ChatDeskLine) -> Unit
 ) {
     val mine = line.fromMe
     val shape = RoundedCornerShape(17.dp, 17.dp, if (mine) 4.dp else 17.dp, if (mine) 17.dp else 4.dp)
@@ -262,6 +287,41 @@ private fun VisualBridgeBubble(
                     if (sticker != null) {
                         Image(sticker, contentDescription = "贴纸", contentScale = ContentScale.Fit, modifier = Modifier.widthIn(max = 140.dp).heightIn(max = 140.dp).clip(RoundedCornerShape(12.dp)))
                     } else Text(line.text.ifBlank { "[贴纸]" }, color = textColor, fontSize = 15.sp, lineHeight = 21.sp)
+                } else if (line.msgType.uppercase() == "LOCATION") {
+                    val hasCoords = line.latitude != 0.0 || line.longitude != 0.0
+                    val locBase = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(c.field.copy(alpha = if (mine) .55f else .85f)).padding(8.dp)
+                    Column(if (hasCoords) locBase.pressClickable(scaleDown = 0.985f, onClick = { onOpenLocation(line) }) else locBase) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Box(Modifier.size(34.dp).clip(CircleShape).background(if (mine) c.surface.copy(alpha = .8f) else c.accentSoft), contentAlignment = Alignment.Center) {
+                                AppIcon("pin", size = 18.dp, tint = c.accentInk)
+                            }
+                            Spacer(Modifier.width(8.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text(line.locationName.ifBlank { "位置" }, color = textColor, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                if (line.locationAddress.isNotBlank()) Text(line.locationAddress, color = metaColor, fontSize = 11.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                if (hasCoords) Text(String.format(Locale.ROOT, "%.6f, %.6f", line.latitude, line.longitude), color = metaColor, fontSize = 10.sp, maxLines = 1)
+                            }
+                            if (hasCoords) Text("地图", color = c.accentInk, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 6.dp))
+                        }
+                        Text(if (hasCoords) "点按在地图中查看" else "无坐标信息", color = metaColor, fontSize = 10.sp, modifier = Modifier.padding(top = 3.dp))
+                    }
+                } else if (line.msgType.uppercase() == "CONTACT") {
+                    val canDial = line.contactPhone.isNotBlank()
+                    val contactBase = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(c.field.copy(alpha = if (mine) .55f else .85f)).padding(8.dp)
+                    Column(if (canDial) contactBase.pressClickable(scaleDown = 0.985f, onClick = { onOpenContact(line) }) else contactBase) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Box(Modifier.size(34.dp).clip(CircleShape).background(if (mine) c.surface.copy(alpha = .8f) else c.accentSoft), contentAlignment = Alignment.Center) {
+                                AppIcon("person", size = 18.dp, tint = c.accentInk)
+                            }
+                            Spacer(Modifier.width(8.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text(line.contactName.ifBlank { "联系人" }, color = textColor, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                if (canDial) Text(line.contactPhone, color = metaColor, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                            if (canDial) Text("拨号", color = c.accentInk, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 6.dp))
+                        }
+                        Text(if (canDial) "点按打开拨号盘（不会自动拨出）" else "仅显示联系人名称", color = metaColor, fontSize = 10.sp, modifier = Modifier.padding(top = 3.dp))
+                    }
                 } else if (line.msgType.uppercase() == "DOCUMENT") {
                     val docReady = line.mediaPath.isNotBlank() && File(line.mediaPath).isFile
                     val docBase = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(c.field.copy(alpha = if (mine) .55f else .85f)).padding(8.dp)
@@ -448,7 +508,14 @@ fun ChatDeskBridgeStyledChatDetailScreen(store: ChatDeskStore, chatJid: String) 
                     }
                 }
             }
-            items(lines, key = { it.id }) { line -> VisualBridgeBubble(c, line, onTap = { actionTargetId = line.id }, onOpenDocument = { openBridgeDocument(context, it, store) }) }
+            items(lines, key = { it.id }) { line ->
+                VisualBridgeBubble(
+                    c, line, onTap = { actionTargetId = line.id },
+                    onOpenDocument = { openBridgeDocument(context, it, store) },
+                    onOpenLocation = { openBridgeLocation(context, it, store) },
+                    onOpenContact = { openBridgeContactDialer(context, it, store) }
+                )
+            }
             if (lines.isEmpty()) item { DsEmptyState("chat", "还没有消息", "连接后输入文字发送第一条真实消息。") }
         }
         if (connected) {

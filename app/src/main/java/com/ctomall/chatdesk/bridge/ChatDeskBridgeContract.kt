@@ -28,7 +28,13 @@ data class ChatDeskIncomingMessage(
     val durationSeconds: Int = 0,
     val fileName: String = "",
     val mimeType: String = "",
-    val fileSize: Long = 0L
+    val fileSize: Long = 0L,
+    val locationName: String = "",
+    val locationAddress: String = "",
+    val latitude: Double = 0.0,
+    val longitude: Double = 0.0,
+    val contactName: String = "",
+    val contactPhone: String = ""
 )
 
 sealed interface ChatDeskBridgeEvent {
@@ -80,7 +86,10 @@ object ChatDeskEventEnvelope {
                     timestamp = p.optLong("timestamp", 0L), text = p.optString("text"),
                     msgType = p.optString("msgType", "TEXT").ifBlank { "TEXT" }, ownJid = p.optString("ownJid"),
                     chatAltJid = p.optString("chatAltJid"), durationSeconds = p.optInt("durationSec", 0),
-                    fileName = p.optString("fileName"), mimeType = p.optString("mimeType"), fileSize = p.optLong("fileSize", 0L)
+                    fileName = p.optString("fileName"), mimeType = p.optString("mimeType"), fileSize = p.optLong("fileSize", 0L),
+                    locationName = p.optString("locationName"), locationAddress = p.optString("locationAddress"),
+                    latitude = p.optDouble("latitude", 0.0), longitude = p.optDouble("longitude", 0.0),
+                    contactName = p.optString("contactName"), contactPhone = p.optString("contactPhone")
                 )
             )
             "message.sent" -> ChatDeskBridgeEvent.MessageSent(p.optString("id"), p.optString("chatJid"))
@@ -108,7 +117,10 @@ object ChatDeskEventEnvelope {
                             fromMe = m.optBoolean("fromMe", false), timestamp = m.optLong("timestamp", 0L),
                             text = m.optString("text"), msgType = m.optString("msgType", "TEXT").ifBlank { "TEXT" },
                             ownJid = m.optString("ownJid"), durationSeconds = m.optInt("durationSec", 0),
-                            fileName = m.optString("fileName"), mimeType = m.optString("mimeType"), fileSize = m.optLong("fileSize", 0L)
+                            fileName = m.optString("fileName"), mimeType = m.optString("mimeType"), fileSize = m.optLong("fileSize", 0L),
+                            locationName = m.optString("locationName"), locationAddress = m.optString("locationAddress"),
+                            latitude = m.optDouble("latitude", 0.0), longitude = m.optDouble("longitude", 0.0),
+                            contactName = m.optString("contactName"), contactPhone = m.optString("contactPhone")
                         )
                     }
                 }.orEmpty()

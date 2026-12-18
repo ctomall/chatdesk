@@ -459,4 +459,44 @@ class ChatDeskBridgeCacheTest {
         assertEquals("/files/chatdesk_media/sticker-1.webp", downloaded.mediaPath)
         assertEquals("[贴纸]", cache.threads.single().lastText)
     }
+
+    @Test fun incomingLocationKeepsCoordinatesAndNamedPreview() {
+        val incoming = ChatDeskIncomingMessage(
+            "loc-1", "123@s.whatsapp.net", "123@s.whatsapp.net", "Alice", false, 23000L, "", "LOCATION", "999@s.whatsapp.net",
+            locationName = "西湖", locationAddress = "杭州市西湖区", latitude = 30.25, longitude = 120.15
+        )
+        val cache = ChatDeskBridgeCacheOps.ingest(ChatDeskBridgeCache(), incoming)
+        val line = cache.messages["123@s.whatsapp.net"]!!.single()
+        assertEquals("LOCATION", line.msgType)
+        assertEquals("西湖", line.locationName)
+        assertEquals("杭州市西湖区", line.locationAddress)
+        assertEquals(30.25, line.latitude, 0.0001)
+        assertEquals(120.15, line.longitude, 0.0001)
+        assertEquals("[位置] 西湖", line.text)
+        assertEquals("[位置] 西湖", cache.threads.single().lastText)
+        val unnamed = ChatDeskBridgeCacheOps.ingest(ChatDeskBridgeCache(), incoming.copy(id = "loc-2", locationName = ""))
+        assertEquals("[位置]", unnamed.threads.single().lastText)
+        val hist = ChatDeskBridgeCacheOps.applyHistory(ChatDeskBridgeCache(), "456@s.whatsapp.net", "Bob", false, 0, 0, 24000L, listOf(incoming.copy(id = "loc-hist", chatJid = "456@s.whatsapp.net")))
+        assertEquals("[位置] 西湖", hist.threads.single().lastText)
+        assertEquals(30.25, hist.messages["456@s.whatsapp.net"]!!.single().latitude, 0.0001)
+    }
+
+    @Test fun incomingContactKeepsNamePhoneAndPreview() {
+        val incoming = ChatDeskIncomingMessage(
+            "contact-1", "123@s.whatsapp.net", "123@s.whatsapp.net", "Alice", false, 25000L, "", "CONTACT", "999@s.whatsapp.net",
+            contactName = "张三", contactPhone = "+8613800000000"
+        )
+        val cache = ChatDeskBridgeCacheOps.ingest(ChatDeskBridgeCache(), incoming)
+        val line = cache.messages["123@s.whatsapp.net"]!!.single()
+        assertEquals("CONTACT", line.msgType)
+        assertEquals("张三", line.contactName)
+        assertEquals("+8613800000000", line.contactPhone)
+        assertEquals("[联系人] 张三", line.text)
+        assertEquals("[联系人] 张三", cache.threads.single().lastText)
+        val unnamed = ChatDeskBridgeCacheOps.ingest(ChatDeskBridgeCache(), incoming.copy(id = "contact-2", contactName = ""))
+        assertEquals("[联系人]", unnamed.threads.single().lastText)
+        val hist = ChatDeskBridgeCacheOps.applyHistory(ChatDeskBridgeCache(), "456@s.whatsapp.net", "Bob", false, 0, 0, 26000L, listOf(incoming.copy(id = "contact-hist", chatJid = "456@s.whatsapp.net")))
+        assertEquals("[联系人] 张三", hist.threads.single().lastText)
+        assertEquals("+8613800000000", hist.messages["456@s.whatsapp.net"]!!.single().contactPhone)
+    }
 }

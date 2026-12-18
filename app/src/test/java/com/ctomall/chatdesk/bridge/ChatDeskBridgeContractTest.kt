@@ -73,6 +73,20 @@ class ChatDeskBridgeContractTest {
         assertEquals("report.pdf", document.message.fileName)
         assertEquals("application/pdf", document.message.mimeType)
         assertEquals(204800L, document.message.fileSize)
+        val location = ChatDeskEventEnvelope.parse(
+            "message.received",
+            envelope("message.received", """{"id":"l1","chatJid":"123@s.whatsapp.net","senderJid":"123@s.whatsapp.net","senderName":"Alice","fromMe":false,"timestamp":1700000000000,"text":"","msgType":"LOCATION","locationName":"西湖","locationAddress":"杭州市西湖区","latitude":30.25,"longitude":120.15,"ownJid":"999@s.whatsapp.net"}""")
+        ) as ChatDeskBridgeEvent.MessageReceived
+        assertEquals("西湖", location.message.locationName)
+        assertEquals("杭州市西湖区", location.message.locationAddress)
+        assertEquals(30.25, location.message.latitude, 0.0001)
+        assertEquals(120.15, location.message.longitude, 0.0001)
+        val contact = ChatDeskEventEnvelope.parse(
+            "message.received",
+            envelope("message.received", """{"id":"c1","chatJid":"123@s.whatsapp.net","senderJid":"123@s.whatsapp.net","senderName":"Alice","fromMe":false,"timestamp":1700000000000,"text":"","msgType":"CONTACT","contactName":"张三","contactPhone":"+8613800000000","ownJid":"999@s.whatsapp.net"}""")
+        ) as ChatDeskBridgeEvent.MessageReceived
+        assertEquals("张三", contact.message.contactName)
+        assertEquals("+8613800000000", contact.message.contactPhone)
         val failure = ChatDeskEventEnvelope.parse("bridge.error", envelope("bridge.error", """{"message":"offline"}"""))
         assertEquals(ChatDeskBridgeEvent.Failure("offline"), failure)
     }

@@ -1,10 +1,16 @@
-# ChatDesk 4.20.0 · 自有 Rust 协议桥：贴纸下载与预览（不改原型视觉）
+# ChatDesk 4.21.0 · 自有 Rust 协议桥：位置/联系人卡片（不改原型视觉）
 
 > v4.0.0 是方向纠正后的第一个 ChatDesk 自有协议桥版本：使用 ChatDesk 自己的 Rust crate（基于 MIT `whatsapp-rust`）、自有 JNI 与自有事件信封，移除 Wupp 预编译库、JNI 包、Wupp 前端文件与资产。当前自有桥范围：连接、二维码/配对码与文本收发；更多能力在后续版本逐项迁移。详见 [自有 Rust 桥改造说明](docs/OWN_BRIDGE_PIVOT.md)。
 
-[GitHub Releases](https://github.com/ctomall/chatdesk/releases/latest) · [v4.20.0 更新说明](release-notes/v4.20.0.md) · [自有桥改造说明](docs/OWN_BRIDGE_PIVOT.md)
+[GitHub Releases](https://github.com/ctomall/chatdesk/releases/latest) · [v4.21.0 更新说明](release-notes/v4.21.0.md) · [自有桥改造说明](docs/OWN_BRIDGE_PIVOT.md)
 
-Android 8.0 及以上 · 包名 `com.ctomall.chatdesk` · versionCode `4020000`。**v4.20.0 已发布（入站贴纸下载与预览，不改原型视觉）：** 官方 APK 55,177,110 bytes，SHA-256 `b3463767c10e813cdc705cfa36a596f1c5fb6d8992716a68a912baffd26889e3`；Actions run `50332625786`（attempt 2 重跑成功，首次 Build 步骤卡住已取消重跑）；v4.19.0 免 API 更新器实测发现 v4.20.0。Rust 暂存贴纸原消息；新 JNI `nativeDownloadSticker` 以 `MediaType::Sticker` 下载解密写 `chatdesk_media` 并发 `media.downloaded(kind=STICKER)`；前端 `[贴纸]` 占位、“点按可下载贴纸”→操作面板“下载贴纸”→下载后气泡内 BitmapFactory 解码显示（最大 140dp，Fit）；仅入站静态首帧预览，不支持发送贴纸/动画/商店。纯自有库，无 Wupp 条目。
+Android 8.0 及以上 · 包名 `com.ctomall.chatdesk` · versionCode `4021000`。v4.20.0 已发布（入站贴纸下载与预览，官方 APK 55,177,110 bytes，SHA-256 `b3463767c10e813cdc705cfa36a596f1c5fb6d8992716a68a912baffd26889e3`，Actions run `50332625786` attempt 2）。**v4.21.0 新增位置/联系人卡片（不改原型视觉）：** Rust 投射 `locationName/locationAddress/latitude/longitude` 与 `contactName/contactPhone`（vCard 首个 TEL）；前端预览 `[位置] 名称`/`[联系人] 名称`，位置卡片点按用 geo Intent 打开地图、联系人卡片点按用 ACTION_DIAL 打开拨号盘（不自动拨出）；无新 JNI（仍 22 个）。纯自有库，无 Wupp 条目。
+
+## 4.21.0 · 位置/联系人卡片（不改原型视觉）
+
+- Rust：`chat.history` 与 `message.received` 新增 `locationName/locationAddress/latitude/longitude`、`contactName/contactPhone`（`contact_message.vcard` 第一个 TEL 行）；不新增 JNI 导出。
+- 前端：`ChatDeskIncomingMessage`/`ChatDeskLine` 新增对应字段；`ingest/applyHistory` 预览 `[位置] 名称` 或 `[位置]`、`[联系人] 名称` 或 `[联系人]`；VisualBridgeBubble 新增 LOCATION（pin 图标/名称/地址/坐标，有坐标可点按 `geo:` 打开地图）与 CONTACT（person 图标/姓名/电话，有电话可点按 `tel:` 经 ACTION_DIAL 打开拨号盘、不自动拨出）卡片，沿用原气泡样式；失败 Toast；无发送位置/联系人入口、不读取通讯录。
+- 全套 33 项 JVM/Robolectric 测试通过（新增位置/联系人事件解析、入站/历史预览与结构化字段测试）。真实入站消息、地图/拨号外部应用需手机验证。
 
 ## 4.20.0 · 入站贴纸下载与预览（不改原型视觉）
 
