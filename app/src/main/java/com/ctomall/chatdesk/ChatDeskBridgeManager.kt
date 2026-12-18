@@ -41,7 +41,14 @@ class ChatDeskBridgeManager private constructor(context: Context) {
     val nativeVersion: String get() = ChatDeskNativeBridge.version()
 
     private fun loadCache(): ChatDeskBridgeCache = runCatching {
-        if (!file.isFile) ChatDeskBridgeCache() else json.decodeFromString(ChatDeskBridgeCache.serializer(), file.readText())
+        if (!file.isFile) ChatDeskBridgeCache() else {
+            val raw = json.decodeFromString(ChatDeskBridgeCache.serializer(), file.readText())
+            // Migrate legacy v4.0-v4.3 placeholders where non-text/wrapped messages had blank text.
+            raw.copy(
+                threads = raw.threads.map { if (it.lastText == "[UNSUPPORTED]") it.copy(lastText = "[暂不支持的旧消息]") else it },
+                messages = raw.messages.mapValues { (_, lines) -> lines.map { line -> if (line.text.isBlank() && !line.fromMe) line.copy(text = "[暂不支持的旧消息]") else line } }
+            )
+        }
     }.getOrDefault(ChatDeskBridgeCache())
 
     private fun save() {

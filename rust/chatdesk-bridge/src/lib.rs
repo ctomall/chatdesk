@@ -179,8 +179,32 @@ async fn build_and_spawn(pair_phone: Option<String>) -> Result<(), String> {
                     }));
                     return;
                 }
+                // Other protocol notifications (ephemeral settings, pins, etc.) are
+                // control traffic, not chat messages; do not materialize an empty thread.
+                return;
             }
-            let text = ctx.message.text_content().unwrap_or("").to_string();
+            // Use the unwrapped base message: incoming texts may arrive inside a
+            // deviceSent/ephemeral wrapper where the outer Message has no text.
+            let text = base.text_content().unwrap_or("").to_string();
+            let msg_type = if base.image_message.is_set() {
+                "IMAGE"
+            } else if base.video_message.is_set() {
+                "VIDEO"
+            } else if base.audio_message.is_set() {
+                "AUDIO"
+            } else if base.document_message.is_set() {
+                "DOCUMENT"
+            } else if base.sticker_message.is_set() {
+                "STICKER"
+            } else if base.location_message.is_set() {
+                "LOCATION"
+            } else if base.contact_message.is_set() {
+                "CONTACT"
+            } else if !text.is_empty() {
+                "TEXT"
+            } else {
+                "UNSUPPORTED"
+            };
             // v0.1 only projects text messages. Non-text events are still delivered as
             // message.received with their id and type so the frontend can queue support.
             emit(
@@ -193,7 +217,7 @@ async fn build_and_spawn(pair_phone: Option<String>) -> Result<(), String> {
                     "fromMe": info.source.is_from_me,
                     "timestamp": info.timestamp.as_millis(),
                     "text": text,
-                    "msgType": if text.is_empty() { "UNSUPPORTED" } else { "TEXT" },
+                    "msgType": msg_type,
                     "ownJid": own,
                 }),
             );

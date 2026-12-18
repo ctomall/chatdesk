@@ -16,6 +16,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -24,6 +25,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -31,6 +33,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 @Composable
 fun TabRoot(store: ChatDeskStore, tab: TabId, updateController: UpdateController) {
@@ -124,6 +129,16 @@ private fun BottomNav(store: ChatDeskStore, current: TabId, updateController: Up
 private fun ChatsTab(store: ChatDeskStore) {
     val c = dsColors
     val query = store.chatSearch.trim().lowercase()
+    val context = LocalContext.current
+    val bridgeManager = remember(context) { ChatDeskBridgeManager.get(context.applicationContext) }
+    val bridgeThreads = bridgeManager.cache.threads
+        .sortedByDescending { it.lastTimestamp }
+        .filter { thread ->
+            if (query.isEmpty()) true else {
+                val name = bridgeManager.threadName(thread.jid).lowercase()
+                name.contains(query) || thread.lastText.lowercase().contains(query) || thread.jid.lowercase().contains(query)
+            }
+        }
     val shown = if (query.isEmpty()) store.data.chats else store.data.chats.filter { chat ->
         buildString {
             append(chat.name); append(' '); append(chat.subtitle ?: ""); append(' '); append(chat.phone ?: "")
@@ -168,22 +183,32 @@ private fun ChatsTab(store: ChatDeskStore) {
                         }
                     }
                 }
-                if (query.isEmpty() && shown.isEmpty()) {
+                if (query.isEmpty() && shown.isEmpty() && bridgeThreads.isEmpty()) {
                     item {
                         Column(
                             Modifier.fillMaxWidth().padding(top = 20.dp),
                             horizontalAlignment = Alignment.CenterHorizontally
                         ) {
-                            DsEmptyState("chat", "还没有会话", "新建本机联系人，开始记录或分享文字。")
-                            DsButton("新建联系人", { store.openSheet(SheetKind.NewChat) }, kind = ButtonKind.Accent, icon = "user-plus")
+                            DsEmptyState("chat", "还没有会话", "连接到 WhatsApp 后的真实会话会出现在这里；也可以新建本机联系人，记录本机文字。")
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                DsButton("连接 WhatsApp", { store.navigate(Screen.Link) }, kind = ButtonKind.Primary, icon = "link")
+                                DsButton("新建联系人", { store.openSheet(SheetKind.NewChat) }, kind = ButtonKind.Soft, icon = "user-plus")
+                            }
                         }
                     }
                 } else if (shown.isEmpty() && query.isNotEmpty()) {
-                    item {
-                        DsEmptyState("search", "没有找到相关会话", "试试联系人姓名、号码或消息中的关键词。")
-                    }
+                    if (bridgeThreads.isEmpty()) item { DsEmptyState("search", "没有找到相关会话", "试试联系人姓名、号码或消息中的关键词。") }
                 } else {
-                    items(shown, key = { it.id }) { chat -> ChatRow(store, chat) }
+                    if (bridgeThreads.isNotEmpty()) {
+                        item(key = "bridge-header") {
+                            Text("真实 WhatsApp · ${bridgeThreads.size} 个会话 · 自有协议桥", color = c.accentInk, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 20.dp, end = 16.dp, top = 6.dp, bottom = 3.dp))
+                        }
+                        items(bridgeThreads, key = { "bridge-thread:${it.jid}" }) { thread -> BridgeThreadRow(bridgeManager, thread) { store.navigate(Screen.BridgeChat(thread.jid)) } }
+                    }
+                    if (shown.isNotEmpty()) {
+                        if (query.isEmpty()) item(key = "local-header") { Text("本机工作台 · ${shown.size}", color = c.text3, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 20.dp, end = 16.dp, top = 12.dp, bottom = 3.dp)) }
+                        items(shown, key = { "local-chat:${it.id}" }) { chat -> ChatRow(store, chat) }
+                    }
                 }
                 if (query.isEmpty()) {
                     item("footer") {
@@ -202,6 +227,35 @@ private fun ChatsTab(store: ChatDeskStore) {
             modifier = Modifier.align(Alignment.BottomEnd).padding(end = 17.dp, bottom = 15.dp)
         )
     }
+}
+
+private fun bridgeListTime(timestamp: Long): String =
+    if (timestamp <= 0L) "" else SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(timestamp))
+
+@Composable
+private fun BridgeThreadRow(manager: ChatDeskBridgeManager, thread: ChatDeskThread, onClick: () -> Unit) {
+    val c = dsColors
+    val name = manager.threadName(thread.jid)
+    Row(
+        Modifier.fillMaxWidth()
+            .pressClickable(scaleDown = 0.992f, onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        DsAvatar("sage", initials = name.take(2).uppercase(), name = name, icon = if (thread.jid.endsWith("@g.us")) "users" else null, size = 50.dp)
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(name, color = c.text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                Spacer(Modifier.width(6.dp))
+                DsChip("真实", fontSize = 9)
+            }
+            Text(thread.lastText.ifBlank { "等待消息…" }, color = c.text2, fontSize = 13.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 3.dp))
+        }
+        Spacer(Modifier.width(8.dp))
+        Text(bridgeListTime(thread.lastTimestamp), color = c.text3, fontSize = 11.5.sp)
+    }
+    Box(Modifier.fillMaxWidth().padding(start = 78.dp).height(1.dp).background(c.line.copy(alpha = .45f)))
 }
 
 @Composable

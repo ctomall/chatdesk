@@ -102,4 +102,16 @@ class ChatDeskBridgeCacheTest {
         cache = ChatDeskBridgeCacheOps.applyRemoteEdit(cache, "123@s.whatsapp.net", "peer-1", "不应复活")
         assertEquals("对方编辑后", cache.messages["123@s.whatsapp.net"]!!.single().text)
     }
+
+    @Test fun nonTextMessagesGetReadablePreviewInsteadOfUnsupported() {
+        var cache = ChatDeskBridgeCache()
+        val image = ChatDeskIncomingMessage("img-1", "123@s.whatsapp.net", "123@s.whatsapp.net", "Alice", false, 1000L, "", "IMAGE", "999@s.whatsapp.net")
+        cache = ChatDeskBridgeCacheOps.ingest(cache, image)
+        assertEquals("[图片]", cache.threads.single().lastText)
+        assertEquals("[图片]", cache.messages["123@s.whatsapp.net"]!!.single().text)
+        val document = ChatDeskIncomingMessage("doc-1", "123@s.whatsapp.net", "123@s.whatsapp.net", "Alice", false, 2000L, "", "DOCUMENT", "999@s.whatsapp.net")
+        cache = ChatDeskBridgeCacheOps.ingest(cache, document)
+        assertEquals("[文件]", cache.threads.single().lastText)
+        assertEquals(2, cache.messages["123@s.whatsapp.net"]!!.size)
+    }
 }

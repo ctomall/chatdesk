@@ -1,10 +1,17 @@
-# ChatDesk 4.3.0 · 自有 Rust 协议桥：消息收发、回执与入站/出站消息操作
+# ChatDesk 4.4.0 · 自有 Rust 协议桥：主界面接入真实会话 + 文本解包修复
 
 > v4.0.0 是方向纠正后的第一个 ChatDesk 自有协议桥版本：使用 ChatDesk 自己的 Rust crate（基于 MIT `whatsapp-rust`）、自有 JNI 与自有事件信封，移除 Wupp 预编译库、JNI 包、Wupp 前端文件与资产。当前自有桥范围：连接、二维码/配对码与文本收发；更多能力在后续版本逐项迁移。详见 [自有 Rust 桥改造说明](docs/OWN_BRIDGE_PIVOT.md)。
 
-[GitHub Releases](https://github.com/ctomall/chatdesk/releases/latest) · [v4.3.0 更新说明](release-notes/v4.3.0.md) · [自有桥改造说明](docs/OWN_BRIDGE_PIVOT.md)
+[GitHub Releases](https://github.com/ctomall/chatdesk/releases/latest) · [v4.4.0 更新说明](release-notes/v4.4.0.md) · [自有桥改造说明](docs/OWN_BRIDGE_PIVOT.md)
 
-Android 8.0 及以上 · 包名 `com.ctomall.chatdesk` · versionCode `4003000`。v4.2.0 已发布（官方 APK 53,573,822 bytes，SHA-256 `04775d4c243d08ddd12bd931ce1486544519e177238253868af22b5cdb28701b`，Actions run `50303665729`，v4.1.0 更新器实测发现）。**v4.3.0 成对设计交付入站表情/编辑/撤回：** Rust 自有桥发出 `message.reaction` / `message.edited` / `message.revoked`，前端自有契约与缓存同一版本消费并渲染；仍只含纯自有 `libchatdesk_bridge.so`，APK 无 Wupp `.so`/包名/资产。
+Android 8.0 及以上 · 包名 `com.ctomall.chatdesk` · versionCode `4004000`。v4.3.0 已发布（成对交付入站表情/编辑/撤回，Actions run 50305346159）。**v4.4.0 修复真机会话不显示/UNSUPPORTED：** 主 ChatDesk 聊天列表直接合并显示自有桥真实会话（不再只有“真实会话”子页面可见）；Rust 改用解包后的 base message 提取文本；非文本消息显示中文类型预览；协议控制消息不再生成空会话；旧缓存 `[UNSUPPORTED]` 迁移为中文标记。仍使用纯自有 `libchatdesk_bridge.so`、自有 JNI/事件，APK 无 Wupp `.so`/包名/资产。历史同步未接入，只能显示连接后新到消息与旧缓存。
+
+## 4.4.0 · 主界面接入真实会话、文本解包与类型预览
+
+- 主 ChatDesk 聊天列表新增“真实 WhatsApp”分区，直接用 `ChatDeskBridgeManager.cache.threads` 渲染真实桥会话（“真实”标记、时间、预览），点击进入 `Screen.BridgeChat` 自有聊天详情；有真实会话时不再显示空状态；本机工作台会话在同一列表的“本机工作台”分区。
+- Rust 自有桥：文本提取从外层 `ctx.message` 改为 `base = get_base_message()` 的 `text_content()`，修复包裹文本被误判 `UNSUPPORTED`；`msgType` 识别 IMAGE/VIDEO/AUDIO/DOCUMENT/STICKER/LOCATION/CONTACT/TEXT；其他 protocol 控制消息不再生成空 message.received。
+- 前端：非文本消息气泡/预览显示 `[图片]`等中文标签；旧缓存中的 `[UNSUPPORTED]`/空入站气泡在加载时迁移为 `[暂不支持的旧消息]`。
+- 全套 15 项测试通过（新增非文本预览测试）。未接入历史同步，仍不能回填旧聊天或还原此前误判消息原文。
 
 ## 4.3.0 · 入站表情、编辑与撤回（前后端同步设计）
 

@@ -89,3 +89,10 @@
 - 前端契约新增 `Reaction/Edited/Revoked` 事件；缓存新增 `applyRemoteReaction/Edit/Revoke`（仅更新目标消息，撤回清空表情、预览改“此消息已撤回”，已撤回不被迟到编辑/表情复活）；复用现有气泡渲染展示表情、“已编辑”、“此消息已撤回”。
 - 新库：x86_64 22,704,176 bytes SHA-256 `03888769d139645c490c149465024a526ba75bc8508ae3714e826d906966f877`；arm64-v8a 19,435,680 bytes SHA-256 `aa41fccac7f73d7b56b2403257056e9f59619827679b679beb4d5417d35e198c`；仍 13 个自有 JNI 导出、无 Wupp 符号。
 - 测试：新增三事件解析 + 远端反应/编辑/撤回缓存测试（含撤回后不复活），全套 14 项通过。
+
+## Round 18：真机会话显示修复与主界面融合（v4.4.0）
+
+- 真机反馈（截图证据）：自有桥已连接 `256766432426:32@s.whatsapp.net`，真实会话列表仅有 `70760223740145@lid` 一条 `[UNSUPPORTED]`；主 ChatDesk 列表仍“还没有会话”。原因：①主列表只渲染本机工作台，真实桥会话仅在二级“真实会话”屏；②未实现历史同步，只显示连接后事件；③入站文本提取用了外层 `ctx.message`，包裹消息返回 None 而落入 UNSUPPORTED；④非文本/其他协议消息也落入 UNSUPPORTED 且生成空文本会话。
+- 修复：①`TabScreens.ChatsTab` 读取 `ChatDeskBridgeManager.cache.threads`，新增“真实 WhatsApp”分区 + `BridgeThreadRow`（真实标记/时间/预览）点击进入 `Screen.BridgeChat`；空状态提供“连接 WhatsApp”；本机工作台会话仍在“本机工作台”分区。②Rust `on_message` 改用 `base = get_base_message()` 的 `text_content()`，按 image/video/audio/document/sticker/location/contact 设置 msgType，其他 protocol 控制消息直接忽略。③缓存对非文本生成中文 `[图片]/[视频]/[语音/音频]/[文件]/[贴纸]/[位置]/[联系人]/[暂不支持的消息]` 预览并写入气泡文本；加载旧缓存时迁移 `[UNSUPPORTED]`/空入站文本为 `[暂不支持的旧消息]`。
+- 新库：x86_64 22,704,304 bytes SHA-256 `743e4adc1c9336bf339b01577da93a6bfc22b1a3c72e6dd040db31febac77fb3`；arm64-v8a 19,436,064 bytes SHA-256 `01b8e915fc747ae8e45ffc20711c4accc9e7df63abba7684f2bd298b211ebc92`。
+- 测试：缓存新增非文本中文预览测试，全套 15 项通过。仍无历史同步；旧版误判消息原文无法从缓存恢复，需后续历史同步或对方重发。

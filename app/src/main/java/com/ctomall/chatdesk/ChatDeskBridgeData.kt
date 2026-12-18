@@ -40,17 +40,18 @@ object ChatDeskBridgeCacheOps {
         if (message.id.isBlank() || message.chatJid.isBlank()) return cache
         val existing = cache.messages[message.chatJid].orEmpty()
         if (existing.any { it.id == message.id }) return cache
+        val preview = message.text.ifBlank { if (message.msgType == "TEXT") "" else bridgeMessageLabel(message.msgType) }
         val line = ChatDeskLine(
             id = message.id, chatJid = message.chatJid, senderJid = message.senderJid,
             senderName = message.senderName, fromMe = message.fromMe, timestamp = message.timestamp,
-            text = message.text, status = if (message.fromMe) "SENT" else "RECEIVED"
+            text = preview, status = if (message.fromMe) "SENT" else "RECEIVED"
         )
         val lines = (existing + line).sortedBy { it.timestamp }
         val old = cache.threads.firstOrNull { it.jid == message.chatJid }
         val name = old?.name.orEmpty().ifBlank { message.senderName }.ifBlank { message.senderJid }
         val thread = ChatDeskThread(
             jid = message.chatJid, name = name,
-            lastText = message.text.ifBlank { if (message.msgType == "TEXT") "" else "[${message.msgType}]" },
+            lastText = preview,
             lastTimestamp = message.timestamp
         )
         val threads = (cache.threads.filterNot { it.jid == message.chatJid } + thread).sortedByDescending { it.lastTimestamp }
@@ -164,4 +165,16 @@ object ChatDeskBridgeCacheOps {
         jid == "status@broadcast" -> "状态"
         else -> jid
     }
+}
+
+private fun bridgeMessageLabel(type: String): String = when (type.uppercase()) {
+    "IMAGE" -> "[图片]"
+    "VIDEO" -> "[视频]"
+    "AUDIO" -> "[语音/音频]"
+    "DOCUMENT" -> "[文件]"
+    "STICKER" -> "[贴纸]"
+    "LOCATION" -> "[位置]"
+    "CONTACT" -> "[联系人]"
+    "UNSUPPORTED" -> "[暂不支持的消息]"
+    else -> "[$type]"
 }
