@@ -4,7 +4,7 @@
 
 [GitHub Releases](https://github.com/ctomall/chatdesk/releases/latest) · [v4.21.0 更新说明](release-notes/v4.21.0.md) · [自有桥改造说明](docs/OWN_BRIDGE_PIVOT.md)
 
-Android 8.0 及以上 · 包名 `com.ctomall.chatdesk` · versionCode `4021000`。v4.20.0 已发布（入站贴纸下载与预览，官方 APK 55,177,110 bytes，SHA-256 `b3463767c10e813cdc705cfa36a596f1c5fb6d8992716a68a912baffd26889e3`，Actions run `50332625786` attempt 2）。**v4.21.0 新增位置/联系人卡片（不改原型视觉）：** Rust 投射 `locationName/locationAddress/latitude/longitude` 与 `contactName/contactPhone`（vCard 首个 TEL）；前端预览 `[位置] 名称`/`[联系人] 名称`，位置卡片点按用 geo Intent 打开地图、联系人卡片点按用 ACTION_DIAL 打开拨号盘（不自动拨出）；无新 JNI（仍 22 个）。纯自有库，无 Wupp 条目。
+Android 8.0 及以上 · 包名 `com.ctomall.chatdesk` · versionCode `4021000`。**v4.21.0 已发布（位置/联系人卡片，不改原型视觉）：** 官方 APK 55,203,862 bytes，SHA-256 `66433f8ec4fede34d89e0af1f93b213122a1d19d619d51a794f79c919324a32e`；Actions run `50336398286`（attempt 2 重跑成功，首次 Build 步骤卡住已取消重跑）；v4.20.0 免 API 更新器实测发现 v4.21.0。Rust 投射 `locationName/locationAddress/latitude/longitude` 与 `contactName/contactPhone`（vCard 首个 TEL）；前端预览 `[位置] 名称`/`[联系人] 名称`，位置卡片点按用 geo Intent 打开地图、联系人卡片点按用 ACTION_DIAL 打开拨号盘（不自动拨出）；无新 JNI（仍 22 个）。纯自有库，无 Wupp 条目。
 
 ## 4.21.0 · 位置/联系人卡片（不改原型视觉）
 
