@@ -4,7 +4,7 @@
 
 [GitHub Releases](https://github.com/ctomall/chatdesk/releases/latest) · [v4.7.0 更新说明](release-notes/v4.7.0.md) · [自有桥改造说明](docs/OWN_BRIDGE_PIVOT.md)
 
-Android 8.0 及以上 · 包名 `com.ctomall.chatdesk` · versionCode `4007000`。v4.6.0 已发布（自有桥真实图片发送，官方 APK 54,198,718 bytes，SHA-256 `29ead873a446cd4d0f20ce8a4a9883f7cdf7ea53bc74ea1aeec0c681c983f258`，Actions run `50309938348`）。**v4.7.0 修复真机在线更新 HTTP 403：** 更新检查改为直连 `releases/latest/download/update.json`，不再依赖容易限流的 GitHub API；APK 使用标签固定 URL，失败才回退 API。
+Android 8.0 及以上 · 包名 `com.ctomall.chatdesk` · versionCode `4007000`。**v4.7.0 已发布（修复在线更新 HTTP 403）：** 官方 APK 54,198,718 bytes，SHA-256 `8f64672eec5d14a6c96186900014af18fdfc8c0064843f846740493d0615747a`；Actions run `50311468430` 成功；自有 v4.7.0 更新器实测：直连 manifest 返回 `up_to_date`，APK URL 固定为 `https://github.com/ctomall/chatdesk/releases/download/v4.7.0/chatdesk-v4.7.0.apk`（未使用 API 主路径）。更新检查改为直连 `releases/latest/download/update.json`，不再依赖容易限流的 GitHub API；APK 使用标签固定 URL，失败才回退 API。
 
 ## 4.7.0 · 在线更新免 GitHub API
 
