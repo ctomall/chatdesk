@@ -4,7 +4,7 @@
 
 [GitHub Releases](https://github.com/ctomall/chatdesk/releases/latest) · [v4.20.0 更新说明](release-notes/v4.20.0.md) · [自有桥改造说明](docs/OWN_BRIDGE_PIVOT.md)
 
-Android 8.0 及以上 · 包名 `com.ctomall.chatdesk` · versionCode `4020000`。v4.19.0 已发布（本地未读徽标修复，官方 APK 55,180,694 bytes，SHA-256 `b6b8f88e9c64d0d0008f8af8e8eabfec0eeee53425287c3a2efb040741403dce`，Actions run `50331210950`）。**v4.20.0 新增入站贴纸下载与预览（不改原型视觉）：** Rust 暂存贴纸原消息；新 JNI `nativeDownloadSticker` 以 `MediaType::Sticker` 下载解密写 `chatdesk_media` 并发 `media.downloaded(kind=STICKER)`；前端 `[贴纸]` 占位、“点按可下载贴纸”→操作面板“下载贴纸”→下载后气泡内 BitmapFactory 解码显示（最大 140dp，Fit）；仅入站静态首帧预览，不支持发送贴纸/动画/商店。纯自有库，无 Wupp 条目。
+Android 8.0 及以上 · 包名 `com.ctomall.chatdesk` · versionCode `4020000`。**v4.20.0 已发布（入站贴纸下载与预览，不改原型视觉）：** 官方 APK 55,177,110 bytes，SHA-256 `b3463767c10e813cdc705cfa36a596f1c5fb6d8992716a68a912baffd26889e3`；Actions run `50332625786`（attempt 2 重跑成功，首次 Build 步骤卡住已取消重跑）；v4.19.0 免 API 更新器实测发现 v4.20.0。Rust 暂存贴纸原消息；新 JNI `nativeDownloadSticker` 以 `MediaType::Sticker` 下载解密写 `chatdesk_media` 并发 `media.downloaded(kind=STICKER)`；前端 `[贴纸]` 占位、“点按可下载贴纸”→操作面板“下载贴纸”→下载后气泡内 BitmapFactory 解码显示（最大 140dp，Fit）；仅入站静态首帧预览，不支持发送贴纸/动画/商店。纯自有库，无 Wupp 条目。
 
 ## 4.20.0 · 入站贴纸下载与预览（不改原型视觉）
 
