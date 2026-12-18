@@ -133,7 +133,10 @@ class WuppBridgeManager private constructor(context: Context) {
             }
             return
         }
-        main.post { state = reduceWuppBridgeEvent(state, type, payload) }
+        main.post {
+            state = reduceWuppBridgeEvent(state, type, payload)
+            WuppDataStore.get(app).ingest(type, payload)
+        }
     }
 
     /** Loads the library and starts Wupp's bot runner, which requests a QR code when not linked. */
@@ -243,6 +246,7 @@ class WuppBridgeManager private constructor(context: Context) {
         scope.launch {
             try {
                 Whatsbridge.logout()
+                WuppDataStore.get(app).reset()
                 update {
                     it.copy(
                         phase = "loggedOut", qrCode = null, pairCode = null, ownJid = "", busy = false,

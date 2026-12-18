@@ -1,15 +1,16 @@
-# ChatDesk 2.4.0 · 真实协议桥接入（第一阶段）
+# ChatDesk 2.4.0 · 真实协议桥接入与消息只读同步
 
 [GitHub Releases](https://github.com/ctomall/chatdesk/releases/latest) · [v2.4.0 更新说明](release-notes/v2.4.0.md) · [Wupp 功能与协议桥审计](docs/WUPP_PARITY_AUDIT.md)
 
 Android 8.0 及以上 · 包名 `com.ctomall.chatdesk` · versionCode `2004000`。已发布版为 2.3.0；2.4.0 已完成本地构建与模拟器验证，待发布到 GitHub 时才推标签。
 
-## 2.4.0 · 真实协议桥 P1
+## 2.4.0 · 真实协议桥 P1 + 消息只读同步 P2
 
 - 设置 → 已关联的设备 → 连接 WhatsApp（或设置页右上角二维码图标）进入 `WuppLinkScreen`。
 - 使用随包的 Wupp v1.1.2（MIT）Rust 库初始化真实会话：请求二维码/手机号配对码，监听 `QR`、`PAIR_CODE`、`CONNECTION_STATE`（`PAIRED`、`CONNECTED`、`QR_EXPIRED`、`CONNECT_FAILURE`、`RATE_LIMITED`、`LOGGED_OUT` 等），支持断开、重连与确认后退出登录。
-- 本阶段只接入连接/登录状态；聊天页仍是本机记录，真实消息、联系人、媒体与通话按审计中的 P2–P7 逐项实现。已确认 x86_64 `.so` 导出全部 79 个 JNI 函数；应用现已声明并调用会话相关子集。
-- 模拟器实测：原生库加载、`whatsapp-rust` 初始化与连接尝试成功；当前无头模拟器直连 `web.whatsapp.com` 超时，因此尚未完成真实二维码/配对码握手。超时会在界面如实显示并提供重试，不显示虚假二维码。
+- P2 在原生事件流上新增只读消息模型（`WuppDataStore`）：处理 `MESSAGE_UPSERT`、`MESSAGE_EDIT`、`MESSAGE_REVOKE`、`MESSAGE_REACTION`、`RECEIPT`、`CONTACTS_SYNC_BATCH`、`HISTORY_SYNC_BATCH`，持久化到 `filesDir/wupp_ui_cache.json`。连接页有“查看真实会话”入口；会话列表与会话详情只读显示文本/类型、反应、编辑/撤回标记与回执图标。真实聊天 tab 仍是本机工作台，发送、媒体、群组、通话和已读上报按审计 P3–P7 逐项实现。
+- 已确认 x86_64 `.so` 导出全部 79 个 JNI 函数；应用现已声明并调用会话相关子集。
+- 模拟器实测（P1）：原生库加载、`whatsapp-rust` 初始化与连接尝试成功；当前无头模拟器直连 `web.whatsapp.com` 超时，因此尚未完成真实二维码/配对码握手。超时会在界面如实显示并提供重试，不显示虚假二维码。P2 核心事件规约与只读会话 UI 已由 Robolectric 测试覆盖；真实账号历史同步需在有可用网络的手机上配对后确认。
 - 非官方客户端可能违反 WhatsApp 服务条款并导致账号限流或受限，请只绑定本人账号，不用于群发或骚扰。
 
 ## 已恢复的 2.0.3 页面

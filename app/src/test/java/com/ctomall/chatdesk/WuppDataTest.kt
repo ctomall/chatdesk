@@ -1,0 +1,92 @@
+package com.ctomall.chatdesk
+
+import org.junit.Assert.*
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk=[34])
+class WuppDataTest {
+    private fun data(vararg events: Pair<String,String>): WuppData {
+        var d = WuppData()
+        events.forEach { (type,json) -> d = reduceWuppData(d,type,json) }
+        return d
+    }
+
+    @Test fun incomingAndOutgoingMessagesBuildChatAndUnreadState() {
+        val d1 = data("CONNECTION_STATE" to """{"state":"CONNECTED","ownJid":"999@s.whatsapp.net"}""",
+            "MESSAGE_UPSERT" to """{"id":"m1","chatJid":"123:2@s.whatsapp.net","senderJid":"123:2@s.whatsapp.net","senderName":"Alice","isFromMe":false,"timestamp":1700000000000,"body":"hello","msgType":"TEXT"}""")
+        val c = d1.chats.single()
+        assertEquals("123@s.whatsapp.net",c.jid)
+        assertEquals("Alice",c.name)
+        assertEquals("hello",c.lastMessage)
+        assertEquals(1,c.unread)
+        assertEquals("999@s.whatsapp.net",d1.selfJid)
+        assertEquals("hello",d1.messages[c.jid]!!.single().text)
+        // live upsert of the same id replaces instead of duplicating
+        val d2 = reduceWuppData(d1,"MESSAGE_UPSERT", """{"id":"m1","chatJid":"123@s.whatsapp.net","senderJid":"123@s.whatsapp.net","senderName":"Alice","isFromMe":false,"timestamp":1700000000000,"body":"hello updated","msgType":"TEXT"}""")
+        assertEquals(1,d2.messages[c.jid]!!.size)
+        assertEquals("hello updated",d2.messages[c.jid]!!.single().text)
+        // own message does not increase unread
+        val d3 = data("CONNECTION_STATE" to """{"state":"CONNECTED","ownJid":"999@s.whatsapp.net"}""",
+            "MESSAGE_UPSERT" to """{"id":"m1","chatJid":"123@s.whatsapp.net","senderJid":"123@s.whatsapp.net","senderName":"Alice","isFromMe":false,"timestamp":1700000000000,"body":"hello","msgType":"TEXT"}""",
+            "MESSAGE_UPSERT" to """{"id":"m2","chatJid":"123@s.whatsapp.net","senderJid":"999@s.whatsapp.net","isFromMe":true,"timestamp":1700000005000,"body":"my reply","msgType":"TEXT","deliveryStatus":"SENT"}""")
+        val chat3 = d3.chats.single()
+        assertEquals(1,chat3.unread)
+        assertEquals("my reply",chat3.lastMessage)
+        assertEquals(2,d3.messages[chat3.jid]!!.size)
+        assertEquals("SENT",d3.messages[chat3.jid]!!.last().status)
+    }
+
+    @Test fun editReactionRevokeAndReceiptUpdateStoredMessage() {
+        val base = data("MESSAGE_UPSERT" to """{"id":"m1","chatJid":"123@s.whatsapp.net","senderName":"Alice","isFromMe":false,"timestamp":1700000000000,"body":"original","msgType":"TEXT"}""",
+            "MESSAGE_UPSERT" to """{"id":"m2","chatJid":"123@s.whatsapp.net","senderName":"Me","isFromMe":true,"timestamp":1700000001000,"body":"out","msgType":"TEXT","deliveryStatus":"SENT"}""")
+        var d = reduceWuppData(base,"RECEIPT", """{"chatJid":"123@s.whatsapp.net","messageIds":["m2"],"receiptType":"DELIVERED"}""")
+        assertEquals("DELIVERED",d.messages["123@s.whatsapp.net"]!!.last().status)
+        d = reduceWuppData(d,"RECEIPT", """{"chatJid":"123@s.whatsapp.net","messageIds":["m2"],"receiptType":"READ"}""")
+        assertEquals("READ",d.messages["123@s.whatsapp.net"]!!.last().status)
+        d = reduceWuppData(d,"MESSAGE_EDIT", """{"chatJid":"123@s.whatsapp.net","targetMessageId":"m2","newBody":"out edited","editedAt":1700000002000}""")
+        val edited = d.messages["123@s.whatsapp.net"]!!.last()
+        assertEquals("out edited",edited.text)
+        assertEquals(listOf("out"),edited.editHistory)
+        assertTrue(edited.editedAt > 0)
+        assertEquals("out edited",d.chats.single().lastMessage)
+        d = reduceWuppData(d,"MESSAGE_REACTION", """{"chatJid":"123@s.whatsapp.net","targetMessageId":"m2","senderJid":"123@s.whatsapp.net","emoji":"👍"}""")
+        assertEquals("👍",d.messages["123@s.whatsapp.net"]!!.last().reactions.values.single())
+        d = reduceWuppData(d,"MESSAGE_REACTION", """{"chatJid":"123@s.whatsapp.net","targetMessageId":"m2","senderJid":"123@s.whatsapp.net","emoji":""}""")
+        assertTrue(d.messages["123@s.whatsapp.net"]!!.last().reactions.isEmpty())
+        d = reduceWuppData(d,"MESSAGE_REVOKE", """{"chatJid":"123@s.whatsapp.net","targetMessageId":"m2","revokedAt":1700000003000}""")
+        assertTrue(d.messages["123@s.whatsapp.net"]!!.last().deleted)
+        assertEquals("已撤回的消息",d.chats.single().lastMessage)
+    }
+
+    @Test fun historyBatchAndContactNamesPopulateReadModel() {
+        var d = data("HISTORY_SYNC_BATCH" to """{"syncType":"RECENT","progress":42,"isFinal":false,"pushnames":[{"jid":"456@s.whatsapp.net","name":"Bob"}],"chats":[{"jid":"456@s.whatsapp.net","name":"Bob","isGroup":false,"unreadCount":2,"archived":true,"pinned":1,"lastTimestampMs":1700000100000}],"messages":[{"id":"h1","chatJid":"456@s.whatsapp.net","senderJid":"456@s.whatsapp.net","senderName":"Bob","isFromMe":false,"timestamp":1700000000000,"body":"earlier","msgType":"TEXT"},{"id":"h2","chatJid":"456@s.whatsapp.net","senderJid":"456@s.whatsapp.net","senderName":"Bob","isFromMe":false,"timestamp":1700000100000,"body":"later","msgType":"TEXT"}],"reactions":[],"revokes":[]}""")
+        val c = d.chats.single()
+        assertEquals("Bob",c.name)
+        assertEquals(2,c.unread)
+        assertEquals("later",c.lastMessage)
+        assertEquals(1700000100000L,c.lastTimestamp)
+        assertTrue(c.archived)
+        assertEquals(1,c.pinned)
+        assertEquals(2,d.messages[c.jid]!!.size)
+        assertTrue(d.syncing)
+        assertEquals(42,d.syncProgress)
+        assertEquals("RECENT",d.syncType)
+        d = reduceWuppData(d,"CONTACTS_SYNC_BATCH", """{"contacts":[{"jid":"456@s.whatsapp.net","name":"Bobby"}]}""")
+        assertEquals("Bobby",d.chats.single().name)
+        assertEquals("Bobby",d.names["456@s.whatsapp.net"])
+        val empty = reduceWuppData(d,"CONNECTION_STATE", """{"state":"LOGGED_OUT"}""")
+        assertTrue(empty.chats.isEmpty() && empty.messages.isEmpty())
+    }
+
+    @Test fun anotherAccountReplacesOldCache() {
+        val d = data("CONNECTION_STATE" to """{"state":"CONNECTED","ownJid":"999@s.whatsapp.net"}""",
+            "MESSAGE_UPSERT" to """{"id":"m1","chatJid":"123@s.whatsapp.net","senderName":"Alice","isFromMe":false,"timestamp":1700000000000,"body":"hello","msgType":"TEXT"}""")
+        val switched = reduceWuppData(d,"CONNECTION_STATE", """{"state":"CONNECTED","ownJid":"888@s.whatsapp.net"}""")
+        assertTrue(switched.messages.isEmpty())
+        assertEquals("888@s.whatsapp.net",switched.selfJid)
+    }
+}

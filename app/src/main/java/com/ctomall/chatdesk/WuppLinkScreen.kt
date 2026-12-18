@@ -79,6 +79,8 @@ fun WuppLinkScreen(store: ChatDeskStore) {
     val c = dsColors
     val context = LocalContext.current
     val manager = remember(context) { WuppBridgeManager.get(context) }
+    val repo = remember(context) { WuppDataStore.get(context) }
+    val syncedChats = repo.data.chats.size
     val state = manager.state
     val clipboard = LocalClipboardManager.current
     var phone by rememberSaveable { mutableStateOf("") }
@@ -112,6 +114,17 @@ fun WuppLinkScreen(store: ChatDeskStore) {
                         DsButton("开始连接", { manager.start() }, Modifier.fillMaxWidth(), kind = ButtonKind.Primary, icon = "link")
                     }
                 }
+            }
+
+            if (syncedChats > 0 || state.phase == "connected") {
+                Spacer(Modifier.height(12.dp))
+                DsButton(
+                    if (syncedChats > 0) "查看真实会话（$syncedChats 个）" else "查看真实会话（等待同步）",
+                    { store.navigate(Screen.WuppChats) },
+                    Modifier.fillMaxWidth(),
+                    kind = ButtonKind.Soft,
+                    icon = "chat"
+                )
             }
 
             state.qrCode?.let { code ->

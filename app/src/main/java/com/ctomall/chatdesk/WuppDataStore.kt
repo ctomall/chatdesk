@@ -1,0 +1,392 @@
+package com.ctomall.chatdesk
+
+import android.content.Context
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.File
+
+@Serializable
+data class WuppMessage(
+    val id: String,
+    val chatJid: String,
+    val senderJid: String = "",
+    val senderName: String = "",
+    val fromMe: Boolean = false,
+    val timestamp: Long = 0L,
+    val text: String = "",
+    val msgType: String = "TEXT",
+    val status: String? = null,
+    val caption: String = "",
+    val mimeType: String = "",
+    val fileName: String = "",
+    val mediaPath: String = "",
+    val durationSec: Int = 0,
+    val fileSize: Long = 0L,
+    val quotedId: String = "",
+    val quotedBody: String = "",
+    val editedAt: Long = 0L,
+    val deleted: Boolean = false,
+    val isViewOnce: Boolean = false,
+    val editHistory: List<String> = emptyList(),
+    val reactions: Map<String, String> = emptyMap()
+)
+
+@Serializable
+data class WuppChat(
+    val jid: String,
+    val name: String = "",
+    val altJid: String = "",
+    val isGroup: Boolean = false,
+    val lastMessage: String = "",
+    val lastTimestamp: Long = 0L,
+    val unread: Int = 0,
+    val archived: Boolean = false,
+    val pinned: Int = 0,
+    val muted: Boolean = false
+)
+
+@Serializable
+data class WuppData(
+    val selfJid: String = "",
+    val chats: List<WuppChat> = emptyList(),
+    val messages: Map<String, List<WuppMessage>> = emptyMap(),
+    val names: Map<String, String> = emptyMap(),
+    val syncType: String = "",
+    val syncProgress: Int = 0,
+    val syncing: Boolean = false,
+    val eventCount: Long = 0,
+    val lastEventAt: Long = 0L
+)
+
+internal fun wuppNormJid(raw: String): String {
+    val text = raw.trim()
+    if (text.isEmpty()) return ""
+    val at = text.indexOf('@')
+    if (at < 0) return text
+    val user = text.substring(0, at).substringBefore(':')
+    return user.lowercase() + "@" + text.substring(at + 1).lowercase()
+}
+
+internal fun wuppShortJid(jid: String): String {
+    val j = wuppNormJid(jid)
+    if (j.endsWith("@s.whatsapp.net")) return "+" + j.substringBefore("@")
+    if (j.endsWith("@lid")) return "LID …" + j.substringBefore("@").takeLast(6)
+    if (j.endsWith("@g.us")) return "群组"
+    if (j.endsWith("@newsletter")) return "频道"
+    return j
+}
+
+private fun wuppTimestamp(raw: Long): Long = if (raw in 1..9_999_999_999L) raw * 1000L else raw
+
+private fun wuppPreview(m: WuppMessage): String {
+    val base = when (m.msgType.uppercase()) {
+        "TEXT" -> m.text
+        "IMAGE" -> "📷 图片"
+        "VIDEO" -> "🎬 视频"
+        "GIF" -> "GIF"
+        "PTT", "AUDIO" -> "🎤 语音"
+        "DOCUMENT" -> "📎 " + m.fileName.ifBlank { "文件" }
+        "STICKER" -> "贴纸"
+        "LOCATION" -> "📍 位置"
+        "CONTACT", "VCARD" -> "联系人"
+        "POLL" -> "投票"
+        "CALL" -> "通话"
+        else -> m.text.ifBlank { m.caption }
+    }
+    return if (m.deleted) "已撤回的消息" else base.ifBlank { m.caption }.ifBlank { "[${m.msgType}]" }
+}
+
+private fun wuppNameFor(data: WuppData, jid: String, fallback: String): String {
+    return fallback.ifBlank { data.names[jid].orEmpty() }.ifBlank { wuppShortJid(jid) }
+}
+
+private fun wuppUpsertMessage(data: WuppData, obj: JSONObject, fromHistory: Boolean): WuppData {
+    val chatJid = wuppNormJid(obj.optString("chatJid"))
+    val id = obj.optString("id")
+    if (chatJid.isBlank() || id.isBlank()) return data
+    val fromMe = obj.optBoolean("isFromMe", false)
+    val senderJid = wuppNormJid(obj.optString("senderJid"))
+    val timestamp = wuppTimestamp(obj.optLong("timestamp", 0L))
+    val msgType = obj.optString("msgType", "TEXT").ifBlank { "TEXT" }.uppercase()
+    val incoming = WuppMessage(
+        id = id, chatJid = chatJid, senderJid = senderJid, senderName = obj.optString("senderName"),
+        fromMe = fromMe, timestamp = timestamp, text = obj.optString("body"), msgType = msgType,
+        status = if (fromMe) obj.optString("deliveryStatus", "SENT").ifBlank { "SENT" } else null,
+        caption = obj.optString("caption"), mimeType = obj.optString("mimeType"),
+        fileName = obj.optString("fileName"), mediaPath = obj.optString("mediaPath"),
+        durationSec = obj.optInt("durationSec", 0), fileSize = obj.optLong("fileSize", 0L),
+        quotedId = obj.optString("quotedId"), quotedBody = obj.optString("quotedBody"),
+        isViewOnce = obj.optBoolean("isViewOnce", false)
+    )
+    val oldMessages = data.messages[chatJid].orEmpty()
+    val old = oldMessages.firstOrNull { it.id == id }
+    val merged = incoming.copy(
+        editHistory = old?.editHistory.orEmpty(),
+        editedAt = old?.editedAt ?: 0L,
+        deleted = old?.deleted ?: false,
+        reactions = old?.reactions ?: emptyMap(),
+        // A later history batch must not erase text already received live (edits can arrive first).
+        text = incoming.text.ifBlank { if (fromHistory) old?.text.orEmpty() else "" },
+        caption = incoming.caption.ifBlank { if (fromHistory) old?.caption.orEmpty() else "" }
+    )
+    val list = (oldMessages.filterNot { it.id == id } + merged).sortedBy { it.timestamp }.takeLast(800)
+    val existing = data.chats.firstOrNull { it.jid == chatJid }
+    val isGroup = obj.optBoolean("isGroup", chatJid.endsWith("@g.us"))
+    val discoveredName = if (!fromMe) wuppNameFor(data, senderJid, obj.optString("senderName")) else ""
+    val base = existing ?: WuppChat(
+        jid = chatJid, isGroup = isGroup,
+        name = wuppNameFor(data, chatJid, if (isGroup) "" else discoveredName.takeIf { !fromMe }.orEmpty())
+    )
+    val newest = list.maxByOrNull { it.timestamp } ?: merged
+    val chat = base.copy(
+        isGroup = isGroup || base.isGroup,
+        name = base.name.ifBlank { discoveredName }.ifBlank { wuppNameFor(data, chatJid, "") },
+        lastMessage = if (newest.id == merged.id) wuppPreview(merged) else wuppPreview(newest),
+        lastTimestamp = maxOf(base.lastTimestamp, timestamp, newest.timestamp),
+        unread = if (!fromHistory && old == null && !fromMe) base.unread + 1 else base.unread
+    )
+    return data.copy(
+        chats = (data.chats.filterNot { it.jid == chatJid } + chat).sortedByDescending { it.lastTimestamp },
+        messages = data.messages + (chatJid to list),
+        eventCount = data.eventCount + 1, lastEventAt = System.currentTimeMillis()
+    )
+}
+
+private fun wuppFindMessage(data: WuppData, chatJidRaw: String, id: String): Pair<String, WuppMessage>? {
+    val chatJid = wuppNormJid(chatJidRaw)
+    val list = data.messages[chatJid].orEmpty()
+    val m = list.firstOrNull { it.id == id } ?: return null
+    return chatJid to m
+}
+
+private fun wuppReplaceMessage(data: WuppData, chatJid: String, message: WuppMessage): WuppData {
+    val list = data.messages[chatJid].orEmpty().map { if (it.id == message.id) message else it }
+    val newest = list.maxByOrNull { it.timestamp } ?: message
+    val chats = data.chats.map {
+        if (it.jid == chatJid) it.copy(
+            lastMessage = wuppPreview(newest),
+            lastTimestamp = maxOf(it.lastTimestamp, newest.timestamp)
+        ) else it
+    }
+    return data.copy(messages = data.messages + (chatJid to list), chats = chats, eventCount = data.eventCount + 1, lastEventAt = System.currentTimeMillis())
+}
+
+private fun wuppApplyEdit(data: WuppData, obj: JSONObject): WuppData {
+    val target = obj.optString("targetMessageId")
+    val found = wuppFindMessage(data, obj.optString("chatJid"), target) ?: return data
+    val (chatJid, old) = found
+    val newBody = obj.optString("newBody")
+    if (newBody == old.text) return data
+    return wuppReplaceMessage(data, chatJid, old.copy(
+        editHistory = old.editHistory + old.text, text = newBody,
+        editedAt = wuppTimestamp(obj.optLong("editedAt", System.currentTimeMillis()))
+    ))
+}
+
+private fun wuppApplyRevoke(data: WuppData, obj: JSONObject): WuppData {
+    val target = obj.optString("targetMessageId")
+    val found = wuppFindMessage(data, obj.optString("chatJid"), target) ?: return data
+    val (chatJid, old) = found
+    if (old.deleted) return data
+    return wuppReplaceMessage(data, chatJid, old.copy(deleted = true, editedAt = old.editedAt))
+}
+
+private fun wuppApplyReaction(data: WuppData, obj: JSONObject): WuppData {
+    val target = obj.optString("targetMessageId")
+    val found = wuppFindMessage(data, obj.optString("chatJid"), target) ?: return data
+    val (chatJid, old) = found
+    val emoji = obj.optString("emoji")
+    val sender = wuppNormJid(obj.optString("senderJid")).ifBlank { if (obj.optBoolean("isFromMe")) data.selfJid else "" }
+    val key = sender.ifBlank { "unknown" }
+    val reactions = old.reactions.toMutableMap()
+    if (emoji.isBlank()) reactions.remove(key) else reactions[key] = emoji
+    if (reactions == old.reactions) return data
+    return wuppReplaceMessage(data, chatJid, old.copy(reactions = reactions))
+}
+
+private fun wuppApplyReceipt(data: WuppData, obj: JSONObject): WuppData {
+    val receipt = obj.optString("receiptType", "DELIVERED").uppercase()
+    val ids = obj.optJSONArray("messageIds") ?: return data
+    val chatHint = wuppNormJid(obj.optString("chatJid"))
+    val messageIds = (0 until ids.length()).map { ids.optString(it) }.filter { it.isNotBlank() }.toSet()
+    if (messageIds.isEmpty()) return data
+    var changed = false
+    val newMessages = data.messages.mapValues { (_, list) ->
+        list.map { m ->
+            if (m.id in messageIds && m.fromMe && (chatHint.isBlank() || m.chatJid == chatHint)) {
+                // READ/PLAYED are stronger than DELIVERED; never downgrade a blue/read message.
+                val rank = mapOf("SENT" to 1, "DELIVERED" to 2, "READ" to 3, "PLAYED" to 3)
+                if ((rank[receipt] ?: 0) >= (rank[m.status ?: "SENT"] ?: 0) && m.status != receipt) {
+                    changed = true; m.copy(status = receipt)
+                } else m
+            } else m
+        }
+    }
+    if (!changed) return data
+    val chats = data.chats.map { c ->
+        val newList = newMessages[c.jid] ?: return@map c
+        if (c.lastMessage.isNotBlank() || newList.isEmpty()) c else c
+    }
+    return data.copy(messages = newMessages, chats = chats, eventCount = data.eventCount + 1, lastEventAt = System.currentTimeMillis())
+}
+
+private fun wuppApplyContacts(data: WuppData, obj: JSONObject): WuppData {
+    val arr = obj.optJSONArray("contacts") ?: return data
+    val names = data.names.toMutableMap()
+    for (i in 0 until arr.length()) {
+        val c = arr.optJSONObject(i) ?: continue
+        val jid = wuppNormJid(c.optString("jid"))
+        val alt = wuppNormJid(c.optString("altJid"))
+        val name = c.optString("name").trim()
+        if (name.isBlank()) continue
+        if (jid.isNotBlank()) names[jid] = name
+        if (alt.isNotBlank()) names[alt] = name
+    }
+    val chats = data.chats.map { c ->
+        val n = names[c.jid].orEmpty().ifBlank { names[c.altJid].orEmpty() }
+        if (c.isGroup) c else c.copy(name = if (n.isNotBlank()) n else c.name)
+    }
+    return data.copy(names = names, chats = chats, eventCount = data.eventCount + 1, lastEventAt = System.currentTimeMillis())
+}
+
+private fun wuppApplyHistory(data: WuppData, obj: JSONObject): WuppData {
+    var next = data
+    val names = data.names.toMutableMap()
+    obj.optJSONArray("pushnames")?.let { arr ->
+        for (i in 0 until arr.length()) {
+            val p = arr.optJSONObject(i) ?: continue
+            val name = p.optString("name").trim()
+            if (name.isBlank()) continue
+            listOf(p.optString("jid"), p.optString("altJid")).map { wuppNormJid(it) }.filter { it.isNotBlank() }.forEach { names[it] = name }
+        }
+    }
+    obj.optJSONArray("chats")?.let { arr ->
+        val chats = next.chats.associateBy { it.jid }.toMutableMap()
+        for (i in 0 until arr.length()) {
+            val c = arr.optJSONObject(i) ?: continue
+            val jid = wuppNormJid(c.optString("jid"))
+            if (jid.isBlank()) continue
+            val old = chats[jid]
+            val isGroup = c.optBoolean("isGroup", jid.endsWith("@g.us"))
+            chats[jid] = (old ?: WuppChat(jid = jid, isGroup = isGroup)).copy(
+                name = c.optString("name").ifBlank { old?.name.orEmpty() }.ifBlank { names[jid].orEmpty() }.ifBlank { wuppShortJid(jid) },
+                altJid = wuppNormJid(c.optString("altJid")).ifBlank { old?.altJid.orEmpty() },
+                isGroup = isGroup,
+                unread = c.optInt("unreadCount", old?.unread ?: 0),
+                archived = c.optBoolean("archived", old?.archived ?: false),
+                pinned = c.optInt("pinned", old?.pinned ?: 0),
+                muted = c.optLong("muteEndTime", 0L) > 0L,
+                lastTimestamp = wuppTimestamp(c.optLong("lastTimestampMs", old?.lastTimestamp ?: 0L)),
+                lastMessage = old?.lastMessage.orEmpty()
+            )
+        }
+        next = next.copy(chats = chats.values.sortedByDescending { it.lastTimestamp }, names = names)
+    }
+    next = next.copy(names = names)
+    obj.optJSONArray("messages")?.let { arr ->
+        for (i in 0 until arr.length()) {
+            val m = arr.optJSONObject(i) ?: continue
+            next = wuppUpsertMessage(next, m, fromHistory = true)
+        }
+    }
+    obj.optJSONArray("reactions")?.let { arr ->
+        for (i in 0 until arr.length()) next = wuppApplyReaction(next, arr.optJSONObject(i) ?: continue)
+    }
+    obj.optJSONArray("revokes")?.let { arr ->
+        for (i in 0 until arr.length()) next = wuppApplyRevoke(next, arr.optJSONObject(i) ?: continue)
+    }
+    // Backfill previews/timestamps for chats whose metadata arrived before or after their messages.
+    val repaired = next.chats.map { chat ->
+        val msgs = next.messages[chat.jid].orEmpty()
+        val latest = msgs.maxByOrNull { it.timestamp }
+        if (latest != null && (chat.lastMessage.isBlank() || latest.timestamp > chat.lastTimestamp)) {
+            chat.copy(lastMessage = wuppPreview(latest), lastTimestamp = maxOf(chat.lastTimestamp, latest.timestamp))
+        } else chat
+    }.sortedByDescending { it.lastTimestamp }
+    return next.copy(
+        chats = if (repaired == next.chats) next.chats else repaired,
+        syncType = obj.optString("syncType"), syncProgress = obj.optInt("progress", next.syncProgress),
+        syncing = !obj.optBoolean("isFinal", true), eventCount = next.eventCount + 1, lastEventAt = System.currentTimeMillis()
+    )
+}
+
+/** Pure conversion of the Wupp v1.1.2 event stream into read-only UI state for phase 2. */
+internal fun reduceWuppData(data: WuppData, eventType: String, payloadJson: String): WuppData {
+    if (eventType == "BRIDGE_LOG") return data
+    val obj = runCatching { JSONObject(payloadJson) }.getOrNull() ?: return data
+    return when (eventType) {
+        "CONNECTION_STATE" -> when (obj.optString("state")) {
+            "CONNECTED", "PAIRED" -> {
+                val own = wuppNormJid(obj.optString("ownJid"))
+                val sameKind = own.substringAfter('@') == data.selfJid.substringAfter('@')
+                if (own.isBlank() || data.selfJid.isBlank() || data.selfJid == own || !sameKind) {
+                    // Prefer the phone-number JID when the bridge reports both a PN and a LID form.
+                    val preferred = if (own.endsWith("@s.whatsapp.net")) own else data.selfJid.ifBlank { own }
+                    data.copy(selfJid = preferred, eventCount = data.eventCount + 1, lastEventAt = System.currentTimeMillis())
+                }
+                else WuppData(selfJid = own, eventCount = 1, lastEventAt = System.currentTimeMillis())
+            }
+            "LOGGED_OUT" -> WuppData(eventCount = 1, lastEventAt = System.currentTimeMillis())
+            else -> data
+        }
+        "MESSAGE_UPSERT" -> wuppUpsertMessage(data, obj, false)
+        "MESSAGE_EDIT" -> wuppApplyEdit(data, obj)
+        "MESSAGE_REVOKE" -> wuppApplyRevoke(data, obj)
+        "MESSAGE_REACTION" -> wuppApplyReaction(data, obj)
+        "RECEIPT" -> wuppApplyReceipt(data, obj)
+        "CONTACTS_SYNC_BATCH" -> wuppApplyContacts(data, obj)
+        "HISTORY_SYNC_BATCH" -> wuppApplyHistory(data, obj)
+        else -> data
+    }
+}
+
+class WuppDataStore private constructor(context: Context) {
+    private val app = context.applicationContext
+    private val file = File(app.filesDir, "wupp_ui_cache.json")
+    private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val lock = Any()
+
+    var data by mutableStateOf(load())
+        private set
+
+    private fun load(): WuppData = runCatching { json.decodeFromString<WuppData>(file.readText()) }.getOrDefault(WuppData())
+
+    private fun save(snapshot: WuppData) {
+        scope.launch { synchronized(lock) { runCatching { file.writeText(json.encodeToString(snapshot)) } } }
+    }
+
+    /** Called on the main thread by WuppBridgeManager for every non-log bridge event. */
+    fun ingest(eventType: String, payloadJson: String) {
+        val next = reduceWuppData(data, eventType, payloadJson)
+        if (next != data) { data = next; save(next) }
+    }
+
+    /** Clears the local unread badge without sending a network read receipt. */
+    fun markRead(jid: String) {
+        val next = data.copy(chats = data.chats.map { if (it.jid == jid) it.copy(unread = 0) else it })
+        if (next != data) { data = next; save(next) }
+    }
+
+    fun reset() {
+        data = WuppData()
+        scope.launch { synchronized(lock) { runCatching { file.delete() } } }
+    }
+
+    companion object {
+        @Volatile private var instance: WuppDataStore? = null
+        fun get(context: Context): WuppDataStore = instance ?: synchronized(this) {
+            instance ?: WuppDataStore(context).also { instance = it }
+        }
+    }
+}

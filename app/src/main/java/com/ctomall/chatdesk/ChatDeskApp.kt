@@ -96,6 +96,8 @@ fun ChatDeskApp(
                         Screen.Update -> UpdateScreen(store, updateController)
                         Screen.About -> AboutScreen(store)
                         Screen.Link -> WuppLinkScreen(store)
+                        Screen.WuppChats -> WuppChatsScreen(store)
+                        is Screen.WuppChatDetail -> WuppChatDetailScreen(store, screen.jid)
                     }
                 }
                 ThemeSweepLayer(store)

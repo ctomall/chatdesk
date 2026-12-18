@@ -100,3 +100,11 @@
 - 应用进程 logcat 证明 `libwhatsbridge_rs.so` 由应用加载，`whatsapp_rust::bot` 创建客户端并输出 `INIT mode=WEB_COMPANION_WS loggedIn=false`。
 - 无头模拟器未配置可用代理，Rust 侧请求 `https://web.whatsapp.com/sw.js` 超时并进入重试；UI 如实显示连接失败。真实二维码/手机配对码握手和本人账号登录尚未在该模拟器完成，需要用户在可访问 WhatsApp 的手机上配对后确认；在此之前不宣称真机登录通过。
 - 官方 GitHub v2.4.0 发布**尚未执行**；需要单独发布时再提交/推标签。
+
+**P2 已实现（同一本地 v2.4.0 构建，2026-12-18）**
+
+- 新增 `WuppDataStore.kt`：纯函数 `reduceWuppData` 将 `MESSAGE_UPSERT`、`MESSAGE_EDIT`、`MESSAGE_REVOKE`、`MESSAGE_REACTION`、`RECEIPT`、`CONTACTS_SYNC_BATCH`、`HISTORY_SYNC_BATCH` 归一化为 `WuppChat`/`WuppMessage` 只读模型；`WuppBridgeManager` 把每个非日志事件同时交给该存储。
+- 独立缓存文件 `filesDir/wupp_ui_cache.json`；保留消息上限 800 条/会话；账号切换（同 JID 类型且不同账号）与退出登录时清空旧缓存；PN/LID 两种自身 JID 不互相误清。
+- 新增真实“WhatsApp 会话”列表与会话详情：显示名称、群组/置顶/静音/归档标志、未读数、文本或媒体类型占位、已编辑/已撤回、反应、回执图标。点击会话只清除本地未读角标，不发送网络回执；P2 为只读，无发送输入框。
+- 测试：新增 4 项事件规约测试（收发/去重、编辑/反应/撤回/回执、历史批次/联系人名/退出、账号切换）与 1 项 Compose 只读界面测试；与 P1 合计 14 项全部通过。
+- 边界：P2 只覆盖已列出的消息/联系人名称/历史批次；状态、群组/频道元数据、pins、媒体下载/上传、消息发送、呼叫等仍待 P3+。真实账号历史批次尚未在联网真机验证。
