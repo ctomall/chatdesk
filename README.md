@@ -6,6 +6,7 @@
 - 包名：`com.ctomall.chatdesk`
 - 当前版本：`2.0.0`（versionCode `2000000`）
 - 下载：[GitHub Releases](https://github.com/ctomall/chatdesk/releases/latest)
+- 验证与已知限制：[docs/QA.md](docs/QA.md)
 
 > **数据边界：** 这是 v1.0.2 交互基线的**本地演示版**。联系人、消息、通话、近况和工具数据全部是本机的虚构示例；尚未接入 WhatsApp Cloud API、真实通话或 AI 后端，也不会连接个人 WhatsApp 账号。正式上线前请勿用于真实客户数据。
 
