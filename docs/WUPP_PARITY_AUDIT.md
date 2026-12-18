@@ -153,3 +153,12 @@
 - 测试：新增 groups/channels/GROUP_NAME/GROUP_ANNOUNCE/applyGroupInfo 测试，全套 18 项通过。真实网络同步与成员/邀请链接需本人手机验证。
 - P5b2 管理动作、P5c 状态仍待。
 - **v2.8.0 正式发布**：Actions run `50284939003` 成功（首次遇 Maven 429，CI 改为对 Gradle 解析/构建最多重试 4 次）；官方 APK 59,004,431 bytes，SHA-256 `59fed0a550f89a880d0628966ada070a12a4622e19f023e45a4ce823332e17a9`，签名与旧版一致；v2.7.0 更新器实测发现 v2.8.0。
+
+**P5c 真实状态查看/回复/反应已实现（v2.9.0，2026-12-18）**
+
+- `WuppData` 新增 `statuses: Map<String,WuppStatus>`（sender/isFromMe/timestamp/text/caption/msgType/mimeType/fileName/mediaPath/duration/fileSize/mediaStatus/mediaError/viewed/reactions）。
+- 解析 `STATUS_UPSERT`、`STATUS_REACTION`；`MEDIA_DOWNLOAD_STATUS`/`MEDIA_DOWNLOADED` 在消息表中找不到 `messageId` 时回落到状态表（支持状态图片/视频/语音/文件下载与预览路径/状态）。
+- JNI 新增 `nativeSendStatusReply`/`nativeSendStatusReaction`（已有 `nativeMarkReadManual`）；`WuppBridgeManager` 新增 `markStatusViewed`（本地已读 + 网络已查看回执）、`requestStatusDownload`、`replyToStatus`、`reactToStatus`，失败用 Toast 提示。
+- 新增 `WuppStatusScreens.kt`：真实状态列表、深色全屏查看器、图片/文件显示、下载/重试、反应 emoji、文字回复输入；真实会话右上角入口。
+- 测试：新增 status upsert/media download/reaction/mark viewed 测试，全套 19 项通过。
+- P5c2 仍待：通过官方 WhatsApp 发布状态与状态查看者列表（Wupp 发布状态本身走官方分享入口，不是桥发送）；真实状态收发/回执需本人手机验证。

@@ -117,6 +117,27 @@ data class WuppChannel(
 )
 
 @Serializable
+data class WuppStatus(
+    val id: String,
+    val senderJid: String = "",
+    val senderName: String = "",
+    val isFromMe: Boolean = false,
+    val timestamp: Long = 0L,
+    val text: String = "",
+    val caption: String = "",
+    val msgType: String = "TEXT",
+    val mimeType: String = "",
+    val fileName: String = "",
+    val mediaPath: String = "",
+    val durationSec: Int = 0,
+    val fileSize: Long = 0L,
+    val mediaStatus: String = "",
+    val mediaError: String = "",
+    val viewed: Boolean = false,
+    val reactions: Map<String, String> = emptyMap()
+)
+
+@Serializable
 data class WuppData(
     val selfJid: String = "",
     val chats: List<WuppChat> = emptyList(),
@@ -130,7 +151,8 @@ data class WuppData(
     val contacts: Map<String, WuppContact> = emptyMap(),
     val ownProfile: WuppProfile = WuppProfile(),
     val groups: Map<String, WuppGroup> = emptyMap(),
-    val channels: Map<String, WuppChannel> = emptyMap()
+    val channels: Map<String, WuppChannel> = emptyMap(),
+    val statuses: Map<String, WuppStatus> = emptyMap()
 )
 
 internal fun wuppNormJid(raw: String): String {
@@ -445,6 +467,41 @@ private fun wuppApplyChatMeta(data: WuppData, obj: JSONObject): WuppData {
     }
 }
 
+private fun wuppApplyStatus(data: WuppData, obj: JSONObject): WuppData {
+    val id = obj.optString("id")
+    if (id.isBlank()) return data
+    val sender = wuppNormJid(obj.optString("senderJid"))
+    val old = data.statuses[id]
+    val name = obj.optString("senderName").ifBlank { old?.senderName.orEmpty() }
+        .ifBlank { data.names[sender].orEmpty() }.ifBlank { data.contacts[sender]?.name.orEmpty() }
+        .ifBlank { if (obj.optBoolean("isFromMe")) data.ownProfile.pushName.ifBlank { "我" } else wuppShortJid(sender) }
+    val status = WuppStatus(
+        id = id, senderJid = sender, senderName = name, isFromMe = obj.optBoolean("isFromMe", old?.isFromMe ?: false),
+        timestamp = wuppTimestamp(obj.optLong("timestamp", old?.timestamp ?: 0L)),
+        text = obj.optString("body").ifBlank { old?.text.orEmpty() },
+        caption = obj.optString("caption").ifBlank { old?.caption.orEmpty() },
+        msgType = obj.optString("msgType", "TEXT").ifBlank { "TEXT" }.uppercase(),
+        mimeType = obj.optString("mimeType").ifBlank { old?.mimeType.orEmpty() },
+        fileName = obj.optString("fileName").ifBlank { old?.fileName.orEmpty() },
+        mediaPath = obj.optString("mediaPath").ifBlank { old?.mediaPath.orEmpty() },
+        durationSec = obj.optInt("durationSec", old?.durationSec ?: 0), fileSize = obj.optLong("fileSize", old?.fileSize ?: 0L),
+        mediaStatus = old?.mediaStatus.orEmpty(), mediaError = old?.mediaError.orEmpty(),
+        viewed = old?.viewed ?: false, reactions = old?.reactions ?: emptyMap()
+    )
+    return data.copy(statuses = data.statuses + (id to status), eventCount = data.eventCount + 1, lastEventAt = System.currentTimeMillis())
+}
+
+private fun wuppApplyStatusReaction(data: WuppData, obj: JSONObject): WuppData {
+    val id = obj.optString("targetMessageId").ifBlank { obj.optString("statusId") }
+    val old = data.statuses[id] ?: return data
+    val emoji = obj.optString("emoji")
+    val key = wuppNormJid(obj.optString("senderJid")).ifBlank { if (obj.optBoolean("isFromMe")) "me" else "unknown" }
+    val reactions = old.reactions.toMutableMap()
+    if (emoji.isBlank()) reactions.remove(key) else reactions[key] = emoji
+    if (reactions == old.reactions) return data
+    return data.copy(statuses = data.statuses + (id to old.copy(reactions = reactions)), eventCount = data.eventCount + 1, lastEventAt = System.currentTimeMillis())
+}
+
 private fun wuppFindPoll(data: WuppData, pollId: String): Pair<String, WuppMessage>? {
     if (pollId.isBlank()) return null
     data.messages.entries.forEach { (chatJid, list) ->
@@ -482,7 +539,13 @@ private fun wuppApplyMediaStatus(data: WuppData, obj: JSONObject): WuppData {
         data.messages.entries.firstNotNullOfOrNull { (chatJid, list) ->
             list.firstOrNull { it.id == msgId }?.let { chatJid to it }
         }
-    } ?: return data
+    }
+    if (found == null) {
+        val old = data.statuses[msgId] ?: return data
+        val next = old.copy(mediaStatus = obj.optString("status").uppercase(), mediaError = obj.optString("reason"))
+        if (next == old) return data
+        return data.copy(statuses = data.statuses + (msgId to next), eventCount = data.eventCount + 1, lastEventAt = System.currentTimeMillis())
+    }
     val (chatJid, old) = found
     val status = obj.optString("status").uppercase()
     val next = old.copy(mediaStatus = status, mediaError = obj.optString("reason"))
@@ -498,7 +561,19 @@ private fun wuppApplyMediaDownloaded(data: WuppData, obj: JSONObject): WuppData 
         data.messages.entries.firstNotNullOfOrNull { (chatJid, list) ->
             list.firstOrNull { it.id == msgId }?.let { chatJid to it }
         }
-    } ?: return data
+    }
+    if (found == null) {
+        val old = data.statuses[msgId] ?: return data
+        val next = old.copy(
+            mediaPath = obj.optString("localPath").ifBlank { old.mediaPath },
+            fileSize = obj.optLong("fileSize", old.fileSize),
+            mimeType = obj.optString("mimeType").ifBlank { old.mimeType },
+            msgType = obj.optString("mediaType").uppercase().ifBlank { old.msgType },
+            mediaStatus = "READY", mediaError = ""
+        )
+        if (next == old) return data
+        return data.copy(statuses = data.statuses + (msgId to next), eventCount = data.eventCount + 1, lastEventAt = System.currentTimeMillis())
+    }
     val (chatJid, old) = found
     val next = old.copy(
         mediaPath = obj.optString("localPath").ifBlank { old.mediaPath },
@@ -606,6 +681,8 @@ internal fun reduceWuppData(data: WuppData, eventType: String, payloadJson: Stri
         "GROUPS_SYNC_BATCH" -> wuppApplyGroupsSync(data, obj)
         "NEWSLETTERS_SYNC_BATCH" -> wuppApplyChannelsSync(data, obj)
         "CHAT_META_UPDATE" -> wuppApplyChatMeta(data, obj)
+        "STATUS_UPSERT" -> wuppApplyStatus(data, obj)
+        "STATUS_REACTION" -> wuppApplyStatusReaction(data, obj)
         "HISTORY_SYNC_BATCH" -> wuppApplyHistory(data, obj)
         else -> data
     }
@@ -737,6 +814,19 @@ class WuppDataStore private constructor(context: Context) {
             chats = data.chats.map { if (it.jid == group.jid && merged.name.isNotBlank()) it.copy(name = merged.name) else it },
             eventCount = data.eventCount + 1, lastEventAt = System.currentTimeMillis()
         )
+        data = next; save(next)
+    }
+
+    fun markStatusViewed(statusId: String) {
+        val old = data.statuses[statusId] ?: return
+        if (old.viewed) return
+        val next = data.copy(statuses = data.statuses + (statusId to old.copy(viewed = true)), eventCount = data.eventCount + 1, lastEventAt = System.currentTimeMillis())
+        data = next; save(next)
+    }
+
+    fun markStatusMedia(statusId: String, status: String, error: String = "") {
+        val old = data.statuses[statusId] ?: return
+        val next = data.copy(statuses = data.statuses + (statusId to old.copy(mediaStatus = status, mediaError = error)), eventCount = data.eventCount + 1, lastEventAt = System.currentTimeMillis())
         data = next; save(next)
     }
 

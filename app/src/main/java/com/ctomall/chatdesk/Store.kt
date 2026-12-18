@@ -44,6 +44,8 @@ sealed interface Screen {
     data class WuppContactDetail(val jid: String) : Screen
     data object WuppGroups : Screen
     data class WuppGroupDetail(val jid: String) : Screen
+    data object WuppStatuses : Screen
+    data class WuppStatusView(val id: String) : Screen
 }
 
 enum class MenuKind { ChatList, Calls, Tools, Chat, Contact }

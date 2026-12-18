@@ -251,4 +251,35 @@ class WuppDataTest {
         assertTrue(repo.data.names["12345-678@g.us"] == "项目群")
         repo.reset()
     }
+
+    @Test fun statusUpsertMediaDownloadReactionAndViewedAreStored() {
+        var d = data("STATUS_UPSERT" to """{"id":"st1","chatJid":"status@broadcast","senderJid":"123@s.whatsapp.net","senderName":"Alice","isFromMe":false,"timestamp":1700000000000,"body":"今天天气真好","msgType":"TEXT"}""")
+        val s = d.statuses["st1"]!!
+        assertEquals("Alice",s.senderName)
+        assertEquals("今天天气真好",s.text)
+        assertEquals("TEXT",s.msgType)
+        assertFalse(s.viewed)
+        d = reduceWuppData(d,"STATUS_UPSERT", """{"id":"st2","chatJid":"status@broadcast","senderJid":"456@s.whatsapp.net","senderName":"Bob","isFromMe":false,"timestamp":1700000001000,"body":"","caption":"海边的日落","msgType":"IMAGE","mimeType":"image/jpeg","fileName":"sunset.jpg","mediaPath":""}""")
+        assertEquals("IMAGE",d.statuses["st2"]!!.msgType)
+        assertEquals("海边的日落",d.statuses["st2"]!!.caption)
+        d = reduceWuppData(d,"MEDIA_DOWNLOAD_STATUS", """{"messageId":"st2","chatJid":"status@broadcast","status":"DOWNLOADING","reason":""}""")
+        assertEquals("DOWNLOADING",d.statuses["st2"]!!.mediaStatus)
+        d = reduceWuppData(d,"MEDIA_DOWNLOADED", """{"messageId":"st2","chatJid":"status@broadcast","localPath":"/files/media/st2.jpg","fileSize":4096,"mimeType":"image/jpeg","mediaType":"image","isStatus":true}""")
+        assertEquals("/files/media/st2.jpg",d.statuses["st2"]!!.mediaPath)
+        assertEquals("READY",d.statuses["st2"]!!.mediaStatus)
+        assertEquals(4096L,d.statuses["st2"]!!.fileSize)
+        assertEquals("IMAGE",d.statuses["st2"]!!.msgType)
+        d = reduceWuppData(d,"STATUS_REACTION", """{"targetMessageId":"st1","senderJid":"999@s.whatsapp.net","emoji":"❤️"}""")
+        assertEquals("❤️",d.statuses["st1"]!!.reactions.values.single())
+        val context: Context = ApplicationProvider.getApplicationContext()
+        val repo = WuppDataStore.get(context)
+        repo.reset()
+        repo.ingest("STATUS_UPSERT", """{"id":"st3","senderJid":"123@s.whatsapp.net","senderName":"Alice","isFromMe":false,"timestamp":1700000003000,"text":"hi","msgType":"TEXT"}""")
+        repo.markStatusViewed("st3")
+        assertTrue(repo.data.statuses["st3"]!!.viewed)
+        repo.markStatusMedia("st3","FAILED","expired")
+        assertEquals("FAILED",repo.data.statuses["st3"]!!.mediaStatus)
+        assertEquals("expired",repo.data.statuses["st3"]!!.mediaError)
+        repo.reset()
+    }
 }

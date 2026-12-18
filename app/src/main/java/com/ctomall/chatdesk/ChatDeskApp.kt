@@ -102,6 +102,8 @@ fun ChatDeskApp(
                         is Screen.WuppContactDetail -> WuppContactDetailScreen(store, screen.jid)
                         Screen.WuppGroups -> WuppGroupsScreen(store)
                         is Screen.WuppGroupDetail -> WuppGroupDetailScreen(store, screen.jid)
+                        Screen.WuppStatuses -> WuppStatusesScreen(store)
+                        is Screen.WuppStatusView -> WuppStatusViewerScreen(store, screen.id)
                     }
                 }
                 ThemeSweepLayer(store)

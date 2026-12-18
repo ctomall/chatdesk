@@ -516,6 +516,49 @@ class WuppBridgeManager private constructor(context: Context) {
         }
     }
 
+    fun markStatusViewed(status: WuppStatus) {
+        val repo = WuppDataStore.get(app)
+        repo.markStatusViewed(status.id)
+        if (state.phase != "connected" || !initialized || status.isFromMe) return
+        scope.launch { runCatching { Whatsbridge.markReadManual("status@broadcast", status.senderJid, status.id) } }
+    }
+
+    fun requestStatusDownload(status: WuppStatus) {
+        if (state.phase != "connected" || !initialized) { toast("尚未连接 WhatsApp，无法下载状态媒体"); return }
+        if (status.mediaPath.isNotBlank() && java.io.File(status.mediaPath).isFile) return
+        val repo = WuppDataStore.get(app)
+        repo.markStatusMedia(status.id, "DOWNLOADING")
+        scope.launch {
+            try {
+                Whatsbridge.requestMediaDownload("status@broadcast", status.senderJid, status.id, status.timestamp)
+            } catch (t: Throwable) {
+                main.post { repo.markStatusMedia(status.id, "FAILED", t.message ?: t.javaClass.simpleName) }
+            }
+        }
+    }
+
+    fun replyToStatus(status: WuppStatus, text: String) {
+        val reply = text.trim()
+        if (reply.isEmpty()) return
+        if (state.phase != "connected" || !initialized || status.isFromMe) { toast("只能回复已连接账号收到的他人状态"); return }
+        scope.launch {
+            try {
+                Whatsbridge.sendStatusReply(status.senderJid, status.id, reply, status.msgType, status.caption.ifBlank { status.text }, false)
+                toast("已回复状态")
+            } catch (t: Throwable) { toast("状态回复失败：${t.message ?: t.javaClass.simpleName}") }
+        }
+    }
+
+    fun reactToStatus(status: WuppStatus, emoji: String) {
+        if (state.phase != "connected" || !initialized || status.isFromMe) { toast("只能对他人状态发送表情反应"); return }
+        scope.launch {
+            try {
+                Whatsbridge.sendStatusReaction(status.senderJid, status.id, emoji)
+                toast("已发送状态反应")
+            } catch (t: Throwable) { toast("状态反应失败：${t.message ?: t.javaClass.simpleName}") }
+        }
+    }
+
     /** Explicitly opening a chat marks recent incoming messages read and sends Wupp's manual read receipt when connected. */
     fun markChatRead(chatJid: String) {
         val repo = WuppDataStore.get(app)

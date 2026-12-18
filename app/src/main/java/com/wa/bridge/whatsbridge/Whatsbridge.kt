@@ -60,6 +60,8 @@ internal object Whatsbridge {
     private external fun nativeSetContactBlocked(jidStr: String, blocked: Boolean)
     private external fun nativeGetGroupInfoJson(groupJid: String): String?
     private external fun nativeGetGroupParticipantsJson(groupJid: String): String?
+    private external fun nativeSendStatusReply(authorJid: String, statusId: String, replyText: String, origType: String, origBody: String, isFromMe: Boolean)
+    private external fun nativeSendStatusReaction(authorJid: String, statusId: String, emoji: String)
 
     fun initialize(filesDir: String, callback: NativeBridgeCallback) {
         check(isNativeLoaded) { nativeLoadError?.message ?: "原生协议桥未加载" }
@@ -175,6 +177,14 @@ internal object Whatsbridge {
     fun getGroupInfoJson(groupJid: String): String = if (isNativeLoaded) nativeGetGroupInfoJson(groupJid).orEmpty() else ""
 
     fun getGroupParticipantsJson(groupJid: String): String = if (isNativeLoaded) nativeGetGroupParticipantsJson(groupJid).orEmpty() else ""
+
+    fun sendStatusReply(authorJid: String, statusId: String, replyText: String, origType: String, origBody: String, isFromMe: Boolean) {
+        if (isNativeLoaded) nativeSendStatusReply(authorJid, statusId, replyText, origType, origBody, isFromMe)
+    }
+
+    fun sendStatusReaction(authorJid: String, statusId: String, emoji: String) {
+        if (isNativeLoaded) nativeSendStatusReaction(authorJid, statusId, emoji)
+    }
 
     /**
      * Safe read of the native runtime flags. It initializes nothing: before `initialize`

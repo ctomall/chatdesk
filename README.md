@@ -1,8 +1,14 @@
-# ChatDesk 2.8.0 · 真实协议桥：消息、媒体、联系人、群组与频道
+# ChatDesk 2.9.0 · 真实协议桥：消息、媒体、联系人、群组、频道与状态
 
-[GitHub Releases](https://github.com/ctomall/chatdesk/releases/latest) · [v2.8.0 更新说明](release-notes/v2.8.0.md) · [Wupp 功能与协议桥审计](docs/WUPP_PARITY_AUDIT.md)
+[GitHub Releases](https://github.com/ctomall/chatdesk/releases/latest) · [v2.9.0 更新说明](release-notes/v2.9.0.md) · [Wupp 功能与协议桥审计](docs/WUPP_PARITY_AUDIT.md)
 
-Android 8.0 及以上 · 包名 `com.ctomall.chatdesk` · versionCode `2008000`。**v2.8.0 已发布**（群组、社区与频道只读同步 P5b）：官方 APK 59,004,431 bytes，SHA-256 `59fed0a550f89a880d0628966ada070a12a4622e19f023e45a4ce823332e17a9`；v2.7.0 更新器实测发现 v2.8.0。
+Android 8.0 及以上 · 包名 `com.ctomall.chatdesk` · versionCode `2009000`。v2.8.0 已发布（官方 APK 59,004,431 bytes，SHA-256 `59fed0a550f89a880d0628966ada070a12a4622e19f023e45a4ce823332e17a9`，v2.7.0 更新器实测发现 v2.8.0）。**v2.9.0 新增真实状态查看/回复/反应（P5c）**，作为本步独立版本发布。
+
+## 2.9.0 · 真实状态查看、回复与反应（P5c）
+
+- 真实会话右上角新增“真实状态”：解析 `STATUS_UPSERT` 到 `WuppStatus`，列表显示发送者、时间、文字/媒体占位、未查看标记；媒体状态复用 `MEDIA_DOWNLOAD_STATUS`/`MEDIA_DOWNLOADED`，支持图片预览、文件状态与下载。
+- 深色全屏状态查看器：查看时调用 `nativeMarkReadManual("status@broadcast", sender, statusId)`；他人状态可点表情发送 `nativeSendStatusReaction`，输入文字发送 `nativeSendStatusReply`（进入与对方的聊天）；解析 `STATUS_REACTION` 更新反应显示。
+- P5c 范围不含通过官方 WhatsApp 发布新状态与状态查看者列表，归 P5c2。全套 19 项 JVM/Robolectric 测试通过；真实状态收发/回执仍需本人手机联网验证。
 
 ## 2.8.0 · 群组、社区与频道（P5b）
 

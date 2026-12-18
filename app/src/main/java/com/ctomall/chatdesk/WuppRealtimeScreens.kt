@@ -74,6 +74,7 @@ fun WuppChatsScreen(store: ChatDeskStore) {
             DsChip(if (data.syncing) "同步中 ${data.syncProgress}%" else "${chats.size} 个会话")
             DsIconButton("person", "联系人", { store.navigate(Screen.WuppContacts) })
             DsIconButton("users", "群组与频道", { store.navigate(Screen.WuppGroups) })
+            DsIconButton("status", "真实状态", { store.navigate(Screen.WuppStatuses) })
         }
         if (data.syncing || data.syncProgress in 1..99) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
