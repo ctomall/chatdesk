@@ -4,7 +4,7 @@
 
 [GitHub Releases](https://github.com/ctomall/chatdesk/releases/latest) · [v4.0.0 更新说明](release-notes/v4.0.0.md) · [自有桥改造说明](docs/OWN_BRIDGE_PIVOT.md)
 
-Android 8.0 及以上 · 包名 `com.ctomall.chatdesk` · versionCode `4000000`。**v4.0.0（自有桥核心）：** 自有 `libchatdesk_bridge.so`（arm64-v8a、x86_64）、自有 JNI/事件信封；支持二维码/配对码连接、断开、文本消息收发与本机会话缓存；APK 不再包含 Wupp `.so` 或 Wupp 包名/资产。真实配对/收发需本人手机验证；headless 模拟器实测进入自有桥连接页、加载自有库并启动 whatsapp-rust companion 会话（无可用外网，未产出二维码/未完成真实配对）。
+Android 8.0 及以上 · 包名 `com.ctomall.chatdesk` · versionCode `4000000`。**v4.0.0 已发布（自有桥核心）：** 官方 APK 52,694,206 bytes，SHA-256 `64e25ab73d4fd9cebbbef7cc7a66bc5c2783baa0b63f7ad1c3e6029506f796df`；Actions run `50300414809` 成功；v2.3.0 官方更新器实测发现 v4.0.0。自有 `libchatdesk_bridge.so`（arm64-v8a、x86_64）、自有 JNI/事件信封；支持二维码/配对码连接、断开、文本消息收发与本机会话缓存；APK 不再包含 Wupp `.so` 或 Wupp 包名/资产。真实配对/收发需本人手机验证；headless 模拟器实测进入自有桥连接页、加载自有库并启动 whatsapp-rust companion 会话（无可用外网，未产出二维码/未完成真实配对）。
 
 ## 4.0.0 · 自有 Rust 协议桥核心
 
