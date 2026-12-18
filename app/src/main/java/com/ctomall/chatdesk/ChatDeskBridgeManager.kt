@@ -230,6 +230,25 @@ class ChatDeskBridgeManager private constructor(context: Context) {
         }
     }
 
+    fun sendAudio(chatJid: String, filePath: String, durationSeconds: Int) {
+        if (state.phase != "connected" || !initialized) { toast("尚未连接 WhatsApp，语音未发送"); return }
+        val file = File(filePath)
+        if (!file.isFile || file.length() <= 0L) { toast("录音文件为空，语音未发送"); return }
+        val now = System.currentTimeMillis()
+        val localId = "local-audio-$now"
+        val duration = durationSeconds.coerceAtLeast(1)
+        cache = ChatDeskBridgeCacheOps.appendPendingAudio(cache, chatJid, localId, filePath, duration, now)
+        save()
+        scope.launch {
+            val serverId = ChatDeskNativeBridge.sendAudio(chatJid, filePath, "audio/mp4", duration)
+            main.post {
+                cache = if (serverId.isNullOrBlank()) ChatDeskBridgeCacheOps.mark(cache, chatJid, localId, "FAILED", failure = "语音上传或发送失败")
+                else ChatDeskBridgeCacheOps.mark(cache, chatJid, localId, "SENT", serverId = serverId)
+                save()
+            }
+        }
+    }
+
     fun sendReaction(chatJid: String, line: ChatDeskLine, emoji: String) {
         if (state.phase != "connected" || !initialized) { toast("尚未连接 WhatsApp，无法发送表情"); return }
         if (line.id.startsWith("local-")) { toast("消息尚未发送完成，稍后再试"); return }

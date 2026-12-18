@@ -1,6 +1,9 @@
 package com.ctomall.chatdesk
 
 import android.graphics.BitmapFactory
+import android.Manifest
+import android.content.pm.PackageManager
+import android.media.MediaRecorder
 import android.net.Uri
 import android.provider.OpenableColumns
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -23,6 +26,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.core.content.ContextCompat
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -88,6 +92,30 @@ private fun visualPrepareImage(context: android.content.Context, uri: Uri): File
 
 private data class VisualDocument(val file: File, val name: String, val mime: String)
 
+private data class VoiceRecording(val recorder: MediaRecorder, val file: File, val startedAt: Long)
+
+@Suppress("DEPRECATION")
+private fun beginVoiceRecording(context: android.content.Context): VoiceRecording? {
+    val dir = File(context.cacheDir, "chatdesk_out").apply { mkdirs() }
+    val file = File(dir, "voice_${System.currentTimeMillis()}.m4a")
+    val recorder = MediaRecorder()
+    return try {
+        recorder.setAudioSource(MediaRecorder.AudioSource.MIC)
+        recorder.setOutputFormat(MediaRecorder.OutputFormat.MPEG_4)
+        recorder.setAudioEncoder(MediaRecorder.AudioEncoder.AAC)
+        recorder.setAudioSamplingRate(44100)
+        recorder.setAudioEncodingBitRate(96000)
+        recorder.setOutputFile(file.absolutePath)
+        recorder.prepare()
+        recorder.start()
+        VoiceRecording(recorder, file, System.currentTimeMillis())
+    } catch (_: Exception) {
+        runCatching { recorder.release() }
+        runCatching { file.delete() }
+        null
+    }
+}
+
 private fun visualPrepareDocument(context: android.content.Context, uri: Uri): VisualDocument? {
     val resolver = context.contentResolver
     var name = "file_${System.currentTimeMillis()}"
@@ -147,6 +175,17 @@ private fun VisualBridgeBubble(
                         }
                         if (line.text.isNotBlank() && !line.text.startsWith("[文件]")) { Spacer(Modifier.height(4.dp)); Text(line.text, color = textColor, fontSize = 15.sp, lineHeight = 21.sp) }
                     }
+                } else if (line.msgType.uppercase() == "AUDIO") {
+                    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(c.field.copy(alpha = if (mine) .55f else .85f)).padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.size(34.dp).clip(CircleShape).background(if (mine) c.surface.copy(alpha = .8f) else c.accentSoft), contentAlignment = Alignment.Center) {
+                            AppIcon("mic", size = 18.dp, tint = c.accentInk)
+                        }
+                        Spacer(Modifier.width(8.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(if (line.durationSeconds > 0) "语音消息 ${bridgeAudioDuration(line.durationSeconds)}" else line.text.ifBlank { "[语音/音频]" }, color = textColor, fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(if (line.mediaPath.isNotBlank()) "已录制 · 点击气泡查看操作" else "语音/音频", color = metaColor, fontSize = 10.5.sp, maxLines = 1)
+                        }
+                    }
                 } else {
                     Text(line.text, color = textColor, fontSize = 15.sp, lineHeight = 21.sp)
                 }
@@ -184,6 +223,13 @@ fun ChatDeskBridgeStyledChatDetailScreen(store: ChatDeskStore, chatJid: String) 
     var editTargetId by remember { mutableStateOf<String?>(null) }
     var editText by remember { mutableStateOf("") }
     var revokeTargetId by remember { mutableStateOf<String?>(null) }
+    var recording by remember { mutableStateOf<VoiceRecording?>(null) }
+    val activeRecording by rememberUpdatedState(recording)
+    DisposableEffect(Unit) {
+        onDispose {
+            activeRecording?.let { runCatching { it.recorder.stop() }; runCatching { it.recorder.release() }; runCatching { it.file.delete() } }
+        }
+    }
     val actionTarget = actionTargetId?.let { id -> lines.firstOrNull { it.id == id } }
     val editTarget = editTargetId?.let { id -> lines.firstOrNull { it.id == id } }
     val revokeTarget = revokeTargetId?.let { id -> lines.firstOrNull { it.id == id } }
@@ -212,10 +258,31 @@ fun ChatDeskBridgeStyledChatDetailScreen(store: ChatDeskStore, chatJid: String) 
             }
         }
     }
+    val beginRecording: () -> Unit = {
+        val session = runCatching { beginVoiceRecording(context) }.getOrNull()
+        if (session == null) store.showToast("无法开始录音，请检查麦克风是否可用")
+        else { recording = session; store.showToast("正在录音，再次点击麦克风发送") }
+    }
+    val audioPermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) beginRecording() else store.showToast("需要麦克风权限才能录音")
+    }
     fun submit() {
+        val active = recording
+        if (active != null) {
+            recording = null
+            val duration = ((System.currentTimeMillis() - active.startedAt + 500L) / 1000L).toInt().coerceAtLeast(1)
+            val stopped = runCatching { active.recorder.stop() }.isSuccess
+            runCatching { active.recorder.release() }
+            if (!stopped || !active.file.isFile || active.file.length() <= 0L) {
+                runCatching { active.file.delete() }
+                store.showToast("录音失败，未发送")
+            } else manager.sendAudio(chatJid, active.file.absolutePath, duration)
+            return
+        }
         val text = draft.trim()
         if (text.isNotEmpty()) { manager.sendText(chatJid, text); draft = "" }
-        else store.showToast("语音输入尚未迁移，可直接输入文字")
+        else if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) beginRecording()
+        else audioPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
     }
     Column(Modifier.fillMaxSize().background(c.bg)) {
         Column(Modifier.fillMaxWidth().background(c.bg)) {
@@ -281,7 +348,7 @@ fun ChatDeskBridgeStyledChatDetailScreen(store: ChatDeskStore, chatJid: String) 
                 Box(
                     Modifier.size(46.dp).clip(CircleShape).background(c.fab).pressClickable(scaleDown = 0.9f, onClick = { submit() }),
                     contentAlignment = Alignment.Center
-                ) { AppIcon(if (draft.isNotBlank()) "send" else "mic", size = 23.dp, tint = c.fabInk) }
+                ) { AppIcon(if (draft.isNotBlank() || recording != null) "send" else "mic", size = 23.dp, tint = c.fabInk) }
             }
         } else {
             Column(Modifier.fillMaxWidth().background(c.bg)) {

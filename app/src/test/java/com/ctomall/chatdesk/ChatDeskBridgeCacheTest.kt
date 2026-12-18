@@ -292,4 +292,30 @@ class ChatDeskBridgeCacheTest {
         val other = ChatDeskBridgeCacheOps.ingest(ChatDeskBridgeCache(), ChatDeskIncomingMessage("b-1", "70760223740147@lid", "70760223740147@lid", "Bob", false, 1000L, "hi", "TEXT", "999@s.whatsapp.net"))
         assertEquals(2, ChatDeskBridgeCacheOps.reconcileSameNameDirectThreads(reconciled.copy(threads = reconciled.threads + other.threads, messages = reconciled.messages + other.messages)).threads.size)
     }
+
+    @Test fun pendingAudioStoresDurationPreviewAndStatus() {
+        assertEquals("0:07", bridgeAudioDuration(7))
+        assertEquals("1:05", bridgeAudioDuration(65))
+        var cache = ChatDeskBridgeCacheOps.appendPendingAudio(ChatDeskBridgeCache(), "123@s.whatsapp.net", "local-audio-1", "/cache/out/voice.m4a", 7, 11000L)
+        val pending = cache.messages["123@s.whatsapp.net"]!!.single()
+        assertEquals("AUDIO", pending.msgType)
+        assertEquals(7, pending.durationSeconds)
+        assertEquals("audio/mp4", pending.mimeType)
+        assertEquals("[语音] 0:07", pending.text)
+        assertEquals("/cache/out/voice.m4a", pending.mediaPath)
+        assertEquals("SENDING", pending.status)
+        assertEquals("[语音] 0:07", cache.threads.single().lastText)
+        cache = ChatDeskBridgeCacheOps.mark(cache, "123@s.whatsapp.net", "local-audio-1", "SENT", serverId = "audio-srv-1")
+        val sent = cache.messages["123@s.whatsapp.net"]!!.single()
+        assertEquals("audio-srv-1", sent.id)
+        assertEquals("SENT", sent.status)
+        assertEquals(7, sent.durationSeconds)
+        assertEquals("/cache/out/voice.m4a", sent.mediaPath)
+        cache = ChatDeskBridgeCacheOps.appendPendingAudio(cache, "123@s.whatsapp.net", "local-audio-2", "/cache/out/voice2.m4a", 2, 12000L)
+        cache = ChatDeskBridgeCacheOps.mark(cache, "123@s.whatsapp.net", "local-audio-2", "FAILED", failure = "audio failed")
+        val failed = cache.messages["123@s.whatsapp.net"]!!.first { it.id == "local-audio-2" }
+        assertEquals("FAILED", failed.status)
+        assertEquals("audio failed", failed.failure)
+        assertEquals("[语音] 0:02", failed.text)
+    }
 }

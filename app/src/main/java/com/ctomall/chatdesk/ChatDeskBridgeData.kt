@@ -33,7 +33,8 @@ data class ChatDeskLine(
     val mediaPath: String = "",
     val fileName: String = "",
     val mimeType: String = "",
-    val fileSize: Long = 0L
+    val fileSize: Long = 0L,
+    val durationSeconds: Int = 0
 )
 
 @Serializable
@@ -132,6 +133,22 @@ object ChatDeskBridgeCacheOps {
         val old = cache.threads.firstOrNull { it.jid == chatJid }
         val thread = ChatDeskThread(
             jid = chatJid, name = old?.name.orEmpty().ifBlank { shortBridgeJid(chatJid) }, lastText = preview, lastTimestamp = timestamp,
+            archived = old?.archived ?: false, pinned = old?.pinned ?: 0, unread = old?.unread ?: 0
+        )
+        val threads = (cache.threads.filterNot { it.jid == chatJid } + thread).sortedByDescending { it.lastTimestamp }
+        return cache.copy(threads = threads, messages = cache.messages + (chatJid to lines.takeLast(800)))
+    }
+
+    fun appendPendingAudio(cache: ChatDeskBridgeCache, chatJid: String, localId: String, filePath: String, durationSeconds: Int, timestamp: Long): ChatDeskBridgeCache {
+        val label = "[语音] ${bridgeAudioDuration(durationSeconds)}"
+        val line = ChatDeskLine(
+            id = localId, chatJid = chatJid, senderName = "我", fromMe = true, timestamp = timestamp, text = label,
+            status = "SENDING", msgType = "AUDIO", mediaPath = filePath, mimeType = "audio/mp4", durationSeconds = durationSeconds
+        )
+        val lines = (cache.messages[chatJid].orEmpty() + line).sortedBy { it.timestamp }
+        val old = cache.threads.firstOrNull { it.jid == chatJid }
+        val thread = ChatDeskThread(
+            jid = chatJid, name = old?.name.orEmpty().ifBlank { shortBridgeJid(chatJid) }, lastText = label, lastTimestamp = timestamp,
             archived = old?.archived ?: false, pinned = old?.pinned ?: 0, unread = old?.unread ?: 0
         )
         val threads = (cache.threads.filterNot { it.jid == chatJid } + thread).sortedByDescending { it.lastTimestamp }
@@ -452,4 +469,9 @@ private fun bridgeMessageLabel(type: String): String = when (type.uppercase()) {
     "CONTACT" -> "[联系人]"
     "UNSUPPORTED" -> "[暂不支持的消息]"
     else -> "[$type]"
+}
+
+fun bridgeAudioDuration(seconds: Int): String {
+    val s = seconds.coerceAtLeast(0)
+    return String.format(java.util.Locale.ROOT, "%d:%02d", s / 60, s % 60)
 }

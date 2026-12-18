@@ -38,6 +38,7 @@ object ChatDeskNativeBridge {
     private external fun nativeSendImage(chatJid: String, filePath: String, caption: String, mimeType: String): String?
     private external fun nativeDownloadImage(chatJid: String, messageId: String, outPath: String): Boolean
     private external fun nativeSendDocument(chatJid: String, filePath: String, fileName: String, mimeType: String, caption: String): String?
+    private external fun nativeSendAudio(chatJid: String, filePath: String, mimeType: String, durationSeconds: Int): String?
 
     fun version(): String = if (isLoaded) runCatching { nativeVersion() }.getOrDefault("") else ""
     fun init(filesDir: String, listener: BridgeEventListener): Boolean =
@@ -63,4 +64,6 @@ object ChatDeskNativeBridge {
         isLoaded && runCatching { nativeDownloadImage(chatJid, messageId, outPath) }.getOrDefault(false)
     fun sendDocument(chatJid: String, filePath: String, fileName: String, mimeType: String, caption: String): String? =
         if (isLoaded) runCatching { nativeSendDocument(chatJid, filePath, fileName, mimeType, caption) }.getOrNull() else null
+    fun sendAudio(chatJid: String, filePath: String, mimeType: String, durationSeconds: Int): String? =
+        if (isLoaded) runCatching { nativeSendAudio(chatJid, filePath, mimeType, durationSeconds) }.getOrNull() else null
 }

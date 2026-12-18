@@ -11,7 +11,7 @@ use std::sync::{Mutex, OnceLock};
 use std::collections::HashMap;
 
 use jni::objects::{GlobalRef, JObject, JString, JValue};
-use jni::sys::{JNI_FALSE, JNI_TRUE, jboolean, jstring};
+use jni::sys::{JNI_FALSE, JNI_TRUE, jboolean, jint, jstring};
 use jni::{JNIEnv, JavaVM};
 use serde_json::{Value, json};
 use tokio::runtime::Runtime;
@@ -758,6 +758,56 @@ pub extern "system" fn Java_com_ctomall_chatdesk_bridge_ChatDeskNativeBridge_nat
         }
         Err(e) => {
             emit("bridge.error", json!({"message": format!("send document failed: {e}")}));
+            std::ptr::null_mut()
+        }
+    }
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_ctomall_chatdesk_bridge_ChatDeskNativeBridge_nativeSendAudio(
+    mut env: JNIEnv,
+    _this: JObject,
+    chat_jid: JString,
+    file_path: JString,
+    mime_type: JString,
+    duration_seconds: jint,
+) -> jstring {
+    let chat = jstring_to_rust(&mut env, &chat_jid).unwrap_or_default();
+    let path = jstring_to_rust(&mut env, &file_path).unwrap_or_default();
+    let mime = jstring_to_rust(&mut env, &mime_type).unwrap_or_default();
+    let client = match BOT.lock().ok().and_then(|g| g.as_ref().map(|h| h.client())) {
+        Some(c) => c,
+        None => { emit("bridge.error", json!({"message": "bridge not connected"})); return std::ptr::null_mut(); }
+    };
+    let jid: Jid = match chat.parse() {
+        Ok(j) => j,
+        Err(e) => { emit("bridge.error", json!({"message": format!("invalid chat JID: {e}")})); return std::ptr::null_mut(); }
+    };
+    let data = match std::fs::read(&path) {
+        Ok(bytes) if !bytes.is_empty() => bytes,
+        Ok(_) => { emit("bridge.error", json!({"message": "audio file is empty"})); return std::ptr::null_mut(); }
+        Err(e) => { emit("bridge.error", json!({"message": format!("read audio failed: {e}")})); return std::ptr::null_mut(); }
+    };
+    let result = runtime().block_on(async {
+        let upload = match client.upload(data, whatsapp_rust::wacore::download::MediaType::Audio, whatsapp_rust::UploadOptions::default()).await {
+            Ok(upload) => upload,
+            Err(e) => return Err(format!("upload failed: {e}")),
+        };
+        let mut opts = whatsapp_rust::media::AudioOptions::default();
+        opts.mimetype = Some(if mime.trim().is_empty() { "audio/mp4".to_string() } else { mime.clone() });
+        opts.duration_seconds = Some(duration_seconds.max(1) as u32);
+        opts.ptt = Some(false);
+        let message = whatsapp_rust::media::audio_message(upload, opts);
+        client.send_message(jid, message).await.map_err(|e| format!("send failed: {e}"))
+    });
+    match result {
+        Ok(sent) => {
+            let sent_id = sent.message_id.to_string();
+            emit("message.sent", json!({"id": sent_id, "chatJid": chat, "kind": "AUDIO"}));
+            env.new_string(sent_id).map(|s| s.into_raw()).unwrap_or(std::ptr::null_mut())
+        }
+        Err(e) => {
+            emit("bridge.error", json!({"message": format!("send audio failed: {e}")}));
             std::ptr::null_mut()
         }
     }

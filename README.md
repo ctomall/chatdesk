@@ -1,10 +1,17 @@
-# ChatDesk 4.13.0 · 自有 Rust 协议桥：LID/PN 身份合并（不改视觉）
+# ChatDesk 4.14.0 · 自有 Rust 协议桥：语音录制与音频发送（不改原型视觉）
 
 > v4.0.0 是方向纠正后的第一个 ChatDesk 自有协议桥版本：使用 ChatDesk 自己的 Rust crate（基于 MIT `whatsapp-rust`）、自有 JNI 与自有事件信封，移除 Wupp 预编译库、JNI 包、Wupp 前端文件与资产。当前自有桥范围：连接、二维码/配对码与文本收发；更多能力在后续版本逐项迁移。详见 [自有 Rust 桥改造说明](docs/OWN_BRIDGE_PIVOT.md)。
 
-[GitHub Releases](https://github.com/ctomall/chatdesk/releases/latest) · [v4.13.0 更新说明](release-notes/v4.13.0.md) · [自有桥改造说明](docs/OWN_BRIDGE_PIVOT.md)
+[GitHub Releases](https://github.com/ctomall/chatdesk/releases/latest) · [v4.14.0 更新说明](release-notes/v4.14.0.md) · [自有桥改造说明](docs/OWN_BRIDGE_PIVOT.md)
 
-Android 8.0 及以上 · 包名 `com.ctomall.chatdesk` · versionCode `4013000`。**v4.13.0 已发布（修复同一联系人出现两个会话，不改视觉）：** 官方 APK 55,006,658 bytes，SHA-256 `438ae2dd64836a52a419fb7007a0c98efabf3318cd03bce5faeff6df1abec20f`；Actions run `50321735609` 成功；v4.12.0 免 API 更新器实测发现 v4.13.0。Rust `HistorySync.phone_number_to_lid_mappings` → 自有 `identity.mappings`，`message.received` 新增 `chatAltJid`；前端持久化 `jidAliases`，合并 LID/PN 双线程、保留/去重消息与未读，旧别名事件仍可回执/编辑/撤回/下载；启动迁移对同名 PN+LID 旧重复线程自动去重。纯自有库，无 Wupp 条目。
+Android 8.0 及以上 · 包名 `com.ctomall.chatdesk` · versionCode `4014000`。v4.13.0 已发布（LID/PN 重复线程修复，官方 APK 55,006,658 bytes，SHA-256 `438ae2dd64836a52a419fb7007a0c98efabf3318cd03bce5faeff6df1abec20f`，Actions run `50321735609`）。**v4.14.0 新增语音录制与音频发送（不改原型视觉）：** 原麦克风按钮请求 `RECORD_AUDIO`，`MediaRecorder` 录 MPEG_4/AAC 到 `cache/chatdesk_out/voice_*.m4a`，再点击停止；Rust `nativeSendAudio` 使用 `MediaType::Audio` + `media::audio_message` 上传发送；前端保存时长/路径并 mark SENT/FAILED；语音气泡用原气泡几何/配色。普通 audio/mp4 音频而非 OGG/Opus PTT。纯自有库，无 Wupp 条目。
+
+## 4.14.0 · 语音录制与音频发送（不改原型视觉）
+
+- 原原型 Composer 的 mic 按钮接通：`RECORD_AUDIO` 运行时权限 → `MediaRecorder`（MIC、MPEG_4、AAC、44.1kHz/96kbps）→ `cache/chatdesk_out/voice_<ts>.m4a` → 再点停止按向上取整时长发送；离开页面释放并删除未发录音；录音失败不伪造成功。
+- Rust 新 JNI `nativeSendAudio(chatJid,filePath,mimeType,durationSeconds)`：`client.upload(MediaType::Audio)` → `media::audio_message(AudioOptions{mimetype:"audio/mp4",duration_seconds,ptt:false})` → `send_message`；成功 `message.sent(kind=AUDIO)` 返回 ID，失败 `bridge.error`；共 17 个自有 JNI 导出。
+- 前端：`ChatDeskLine.durationSeconds`、`appendPendingAudio`（`[语音] m:ss`、SENDING、成功/失败 mark 保留时长与路径）、Manager `sendAudio`；语音气泡沿用原气泡圆角/颜色/阴影，内置 mic 图标+“语音消息 m:ss”；入站/历史语音仍占位 `[语音/音频]`，不下载不播放。
+- 权限仅新增 `RECORD_AUDIO`；全套 25 项测试通过（语音时长格式、待发语音元数据/成功/失败）。普通音频消息（ptt=false、audio/mp4）非 WhatsApp OGG/Opus PTT。
 
 ## 4.13.0 · LID/PN 身份合并与重复会话自动去重（不改视觉）
 
