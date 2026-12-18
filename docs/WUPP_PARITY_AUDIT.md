@@ -162,3 +162,4 @@
 - 新增 `WuppStatusScreens.kt`：真实状态列表、深色全屏查看器、图片/文件显示、下载/重试、反应 emoji、文字回复输入；真实会话右上角入口。
 - 测试：新增 status upsert/media download/reaction/mark viewed 测试，全套 19 项通过。
 - P5c2 仍待：通过官方 WhatsApp 发布状态与状态查看者列表（Wupp 发布状态本身走官方分享入口，不是桥发送）；真实状态收发/回执需本人手机验证。
+- **v2.9.0 正式发布**：Actions run `50286292792` 成功；官方 APK 59,037,195 bytes，SHA-256 `d8347d76225b77b58b230bb72c56de8513afe19ea37eaa882917b4c99af11096`，签名与旧版一致；v2.8.0 更新器实测发现 v2.9.0。
