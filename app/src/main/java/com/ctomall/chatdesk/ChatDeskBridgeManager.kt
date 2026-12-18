@@ -104,6 +104,18 @@ class ChatDeskBridgeManager private constructor(context: Context) {
                 val next = ChatDeskBridgeCacheOps.applyReceipt(cache, event.chatJid, event.ids, event.status)
                 if (next != cache) { cache = next; save() }
             }
+            is ChatDeskBridgeEvent.Reaction -> {
+                val next = ChatDeskBridgeCacheOps.applyRemoteReaction(cache, event.chatJid, event.targetMessageId, event.emoji)
+                if (next != cache) { cache = next; save() }
+            }
+            is ChatDeskBridgeEvent.Edited -> {
+                val next = ChatDeskBridgeCacheOps.applyRemoteEdit(cache, event.chatJid, event.targetMessageId, event.newText)
+                if (next != cache) { cache = next; save() }
+            }
+            is ChatDeskBridgeEvent.Revoked -> {
+                val next = ChatDeskBridgeCacheOps.applyRemoteRevoke(cache, event.chatJid, event.targetMessageId)
+                if (next != cache) { cache = next; save() }
+            }
             is ChatDeskBridgeEvent.Failure -> toast(event.message)
             else -> Unit
         }

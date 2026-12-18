@@ -141,11 +141,46 @@ async fn build_and_spawn(pair_phone: Option<String>) -> Result<(), String> {
             }
         })
         .on_message(|ctx| async move {
-            let text = ctx.message.text_content().unwrap_or("").to_string();
             let info = &ctx.info;
             let chat = info.source.chat.to_string();
             let sender = info.source.sender.to_string();
             let own = ctx.client.pn().map(|j| j.to_string()).unwrap_or_default();
+            let ts = info.timestamp.as_millis();
+            let base = ctx.message.get_base_message();
+            if let Some(react) = base.reaction_message.as_option() {
+                let target_id = react.key.as_option().and_then(|k| k.id.clone()).unwrap_or_default();
+                if !target_id.is_empty() {
+                    emit("message.reaction", json!({
+                        "chatJid": chat, "targetMessageId": target_id,
+                        "senderJid": sender, "senderName": info.push_name.to_string(),
+                        "fromMe": info.source.is_from_me, "emoji": react.text.clone().unwrap_or_default(), "timestamp": ts,
+                    }));
+                    return;
+                }
+            }
+            if let Some(protocol) = base.protocol_message.as_option() {
+                let target_id = protocol.key.as_option().and_then(|k| k.id.clone()).unwrap_or_default();
+                if let Some(edited) = protocol.edited_message.as_option() {
+                    if !target_id.is_empty() {
+                        emit("message.edited", json!({
+                            "chatJid": chat, "targetMessageId": target_id,
+                            "newText": edited.text_content().unwrap_or("").to_string(),
+                            "senderJid": sender, "senderName": info.push_name.to_string(),
+                            "fromMe": info.source.is_from_me, "timestamp": ts,
+                        }));
+                        return;
+                    }
+                }
+                if protocol.r#type == Some(wa::message::protocol_message::Type::REVOKE) && !target_id.is_empty() {
+                    emit("message.revoked", json!({
+                        "chatJid": chat, "targetMessageId": target_id,
+                        "senderJid": sender, "senderName": info.push_name.to_string(),
+                        "fromMe": info.source.is_from_me, "timestamp": ts,
+                    }));
+                    return;
+                }
+            }
+            let text = ctx.message.text_content().unwrap_or("").to_string();
             // v0.1 only projects text messages. Non-text events are still delivered as
             // message.received with their id and type so the frontend can queue support.
             emit(

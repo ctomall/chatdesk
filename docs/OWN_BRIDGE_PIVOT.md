@@ -81,3 +81,11 @@
 - 前端 `ChatDeskNativeBridge` 新增 3 个包装；`ChatDeskLine` 新增 reaction/edited/deleted；`ChatDeskBridgeCacheOps` 新增 `applyLocalReaction/applyLocalEdit/applyLocalRevoke`（仅本人消息可改，保留原文本供本机灰色显示，更新会话预览）；`ChatDeskBridgeManager` 新增 `sendReaction/editMessage/revokeMessage`（成功才更新缓存，失败 Toast）；聊天详情点击气泡打开操作面板/编辑/撤回确认对话框。
 - 测试：缓存新增本地反应/编辑/撤回与“不改对方消息”测试，全套 13 项通过。尚未处理入站反应/编辑/撤回事件。
 - **v4.2.0 正式发布**：Actions run `50303665729` 成功；官方 APK 53,573,822 bytes，SHA-256 `04775d4c243d08ddd12bd931ce1486544519e177238253868af22b5cdb28701b`（本地构建 `807fe105…`）；v2/v3 签名、zipalign 通过；官方 APK lib 仅含新版自有 `libchatdesk_bridge.so`（arm64 19,426,976 / x86_64 22,694,704），`wupp|whatsbridge` 命名条目 0；v4.1.0 官方更新器实测发现 v4.2.0。
+
+## Round 17：入站表情/编辑/撤回（前后端成对设计，v4.3.0）
+
+- 按用户要求“前端和协议桥一块设计开发”：同一版本同时定义 Rust 事件产出、Kotlin 事件契约、缓存 reducer 和界面渲染，不让前后端各自解释不同字段。
+- Rust `on_message` 解析 `base.reaction_message`（key.id/text）→ `message.reaction`；`protocol_message.edited_message`（key.id + text_content）→ `message.edited`；`protocol_message.type == REVOKE`（key.id）→ `message.revoked`；命中后直接 return，不再发出空文本 `message.received`。
+- 前端契约新增 `Reaction/Edited/Revoked` 事件；缓存新增 `applyRemoteReaction/Edit/Revoke`（仅更新目标消息，撤回清空表情、预览改“此消息已撤回”，已撤回不被迟到编辑/表情复活）；复用现有气泡渲染展示表情、“已编辑”、“此消息已撤回”。
+- 新库：x86_64 22,704,176 bytes SHA-256 `03888769d139645c490c149465024a526ba75bc8508ae3714e826d906966f877`；arm64-v8a 19,435,680 bytes SHA-256 `aa41fccac7f73d7b56b2403257056e9f59619827679b679beb4d5417d35e198c`；仍 13 个自有 JNI 导出、无 Wupp 符号。
+- 测试：新增三事件解析 + 远端反应/编辑/撤回缓存测试（含撤回后不复活），全套 14 项通过。

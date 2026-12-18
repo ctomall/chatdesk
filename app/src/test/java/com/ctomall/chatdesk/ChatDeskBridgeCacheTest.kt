@@ -81,4 +81,25 @@ class ChatDeskBridgeCacheTest {
         assertTrue(revoked.text.isNotBlank())
         assertEquals("此消息已撤回", cache.threads.single().lastText)
     }
+
+    @Test fun remoteReactionEditAndRevokeUpdateIncomingMessages() {
+        var cache = ChatDeskBridgeCacheOps.ingest(ChatDeskBridgeCache(), incoming("peer-1", "123@s.whatsapp.net", "原文", 1000L))
+        cache = ChatDeskBridgeCacheOps.applyRemoteReaction(cache, "123@s.whatsapp.net", "peer-1", "😂")
+        assertEquals("😂", cache.messages["123@s.whatsapp.net"]!!.single().reaction)
+        cache = ChatDeskBridgeCacheOps.applyRemoteEdit(cache, "123@s.whatsapp.net", "peer-1", "对方编辑后")
+        val edited = cache.messages["123@s.whatsapp.net"]!!.single()
+        assertEquals("对方编辑后", edited.text)
+        assertTrue(edited.edited)
+        assertEquals("对方编辑后", cache.threads.single().lastText)
+        cache = ChatDeskBridgeCacheOps.applyRemoteRevoke(cache, "123@s.whatsapp.net", "peer-1")
+        val revoked = cache.messages["123@s.whatsapp.net"]!!.single()
+        assertTrue(revoked.deleted)
+        assertEquals("", revoked.reaction)
+        assertTrue(revoked.text.isNotBlank())
+        assertEquals("此消息已撤回", cache.threads.single().lastText)
+        cache = ChatDeskBridgeCacheOps.applyRemoteReaction(cache, "123@s.whatsapp.net", "peer-1", "❤️")
+        assertEquals("", cache.messages["123@s.whatsapp.net"]!!.single().reaction)
+        cache = ChatDeskBridgeCacheOps.applyRemoteEdit(cache, "123@s.whatsapp.net", "peer-1", "不应复活")
+        assertEquals("对方编辑后", cache.messages["123@s.whatsapp.net"]!!.single().text)
+    }
 }

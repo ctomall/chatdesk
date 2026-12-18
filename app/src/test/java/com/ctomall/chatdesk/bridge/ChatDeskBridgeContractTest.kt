@@ -30,6 +30,12 @@ class ChatDeskBridgeContractTest {
         assertEquals(ChatDeskBridgeEvent.MessageSent("s1", "123@s.whatsapp.net"), sent)
         val receipt = ChatDeskEventEnvelope.parse("message.receipt", envelope("message.receipt", """{"ids":["s1","s2"],"status":"READ","chatJid":"123@s.whatsapp.net","senderJid":"123@s.whatsapp.net","timestamp":1700000005000}"""))
         assertEquals(ChatDeskBridgeEvent.Receipt(listOf("s1", "s2"), "READ", "123@s.whatsapp.net", 1700000005000L), receipt)
+        val reaction = ChatDeskEventEnvelope.parse("message.reaction", envelope("message.reaction", """{"chatJid":"123@s.whatsapp.net","targetMessageId":"m1","senderJid":"123@s.whatsapp.net","fromMe":false,"emoji":"❤️","timestamp":1700000006000}"""))
+        assertEquals(ChatDeskBridgeEvent.Reaction("m1", "❤️", "123@s.whatsapp.net", "123@s.whatsapp.net", false, 1700000006000L), reaction)
+        val edited = ChatDeskEventEnvelope.parse("message.edited", envelope("message.edited", """{"chatJid":"123@s.whatsapp.net","targetMessageId":"m1","newText":"改过的内容","fromMe":false}"""))
+        assertEquals(ChatDeskBridgeEvent.Edited("m1", "改过的内容", "123@s.whatsapp.net", false), edited)
+        val revoked = ChatDeskEventEnvelope.parse("message.revoked", envelope("message.revoked", """{"chatJid":"123@s.whatsapp.net","targetMessageId":"m1","fromMe":false}"""))
+        assertEquals(ChatDeskBridgeEvent.Revoked("m1", "123@s.whatsapp.net", false), revoked)
         val failure = ChatDeskEventEnvelope.parse("bridge.error", envelope("bridge.error", """{"message":"offline"}"""))
         assertEquals(ChatDeskBridgeEvent.Failure("offline"), failure)
     }

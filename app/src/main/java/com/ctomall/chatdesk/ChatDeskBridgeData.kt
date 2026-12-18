@@ -136,6 +136,28 @@ object ChatDeskBridgeCacheOps {
         return next
     }
 
+    fun applyRemoteReaction(cache: ChatDeskBridgeCache, chatJid: String, targetId: String, emoji: String): ChatDeskBridgeCache =
+        updateLine(cache, chatJid, targetId) { if (it.deleted) it else it.copy(reaction = emoji) }
+
+    fun applyRemoteEdit(cache: ChatDeskBridgeCache, chatJid: String, targetId: String, newText: String): ChatDeskBridgeCache {
+        val trimmed = newText.trim()
+        if (trimmed.isEmpty()) return cache
+        val next = updateLine(cache, chatJid, targetId) { if (it.deleted) it else it.copy(text = trimmed, edited = true) }
+        val updated = next.messages[chatJid].orEmpty().firstOrNull { it.id == targetId } ?: return cache
+        if (lastLine(next, chatJid)?.id == targetId) {
+            return next.copy(threads = next.threads.map { if (it.jid == chatJid) it.copy(lastText = updated.text, lastTimestamp = updated.timestamp) else it })
+        }
+        return next
+    }
+
+    fun applyRemoteRevoke(cache: ChatDeskBridgeCache, chatJid: String, targetId: String): ChatDeskBridgeCache {
+        val next = updateLine(cache, chatJid, targetId) { it.copy(deleted = true, reaction = "") }
+        if (lastLine(next, chatJid)?.id == targetId) {
+            return next.copy(threads = next.threads.map { if (it.jid == chatJid) it.copy(lastText = "此消息已撤回") else it })
+        }
+        return next
+    }
+
     fun shortBridgeJid(jid: String): String = when {
         jid.endsWith("@s.whatsapp.net") -> "+" + jid.substringBefore("@")
         jid.endsWith("@g.us") -> "群组 " + jid.substringBefore("@").takeLast(6)

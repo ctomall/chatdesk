@@ -33,6 +33,9 @@ sealed interface ChatDeskBridgeEvent {
     data class MessageReceived(val message: ChatDeskIncomingMessage) : ChatDeskBridgeEvent
     data class MessageSent(val id: String, val chatJid: String) : ChatDeskBridgeEvent
     data class Receipt(val ids: List<String>, val status: String, val chatJid: String, val timestamp: Long) : ChatDeskBridgeEvent
+    data class Reaction(val targetMessageId: String, val emoji: String, val chatJid: String, val senderJid: String, val fromMe: Boolean, val timestamp: Long) : ChatDeskBridgeEvent
+    data class Edited(val targetMessageId: String, val newText: String, val chatJid: String, val fromMe: Boolean) : ChatDeskBridgeEvent
+    data class Revoked(val targetMessageId: String, val chatJid: String, val fromMe: Boolean) : ChatDeskBridgeEvent
     data class Failure(val message: String) : ChatDeskBridgeEvent
 }
 
@@ -68,6 +71,16 @@ object ChatDeskEventEnvelope {
                 val ids = p.optJSONArray("ids")?.let { arr -> (0 until arr.length()).map { arr.optString(it) }.filter { it.isNotBlank() } }.orEmpty()
                 ChatDeskBridgeEvent.Receipt(ids, p.optString("status").uppercase(), p.optString("chatJid"), p.optLong("timestamp", 0L))
             }
+            "message.reaction" -> ChatDeskBridgeEvent.Reaction(
+                p.optString("targetMessageId"), p.optString("emoji"), p.optString("chatJid"),
+                p.optString("senderJid"), p.optBoolean("fromMe", false), p.optLong("timestamp", 0L)
+            )
+            "message.edited" -> ChatDeskBridgeEvent.Edited(
+                p.optString("targetMessageId"), p.optString("newText"), p.optString("chatJid"), p.optBoolean("fromMe", false)
+            )
+            "message.revoked" -> ChatDeskBridgeEvent.Revoked(
+                p.optString("targetMessageId"), p.optString("chatJid"), p.optBoolean("fromMe", false)
+            )
             "bridge.error" -> ChatDeskBridgeEvent.Failure(p.optString("message", "协议桥错误"))
             else -> ChatDeskBridgeEvent.Failure("未知事件：$type")
         }
@@ -90,6 +103,9 @@ object ChatDeskEventEnvelope {
         is ChatDeskBridgeEvent.MessageReceived -> current.copy(lastEventType = "message.received")
         is ChatDeskBridgeEvent.MessageSent -> current.copy(lastEventType = "message.sent")
         is ChatDeskBridgeEvent.Receipt -> current.copy(lastEventType = "message.receipt")
+        is ChatDeskBridgeEvent.Reaction -> current.copy(lastEventType = "message.reaction")
+        is ChatDeskBridgeEvent.Edited -> current.copy(lastEventType = "message.edited")
+        is ChatDeskBridgeEvent.Revoked -> current.copy(lastEventType = "message.revoked")
         is ChatDeskBridgeEvent.Failure -> current.copy(phase = "error", message = event.message, connected = false, lastEventType = "bridge.error")
     }
 }
