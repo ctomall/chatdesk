@@ -842,4 +842,36 @@ class ChatDeskBridgeCacheTest {
         assertEquals("草稿保留", unblocked.drafts[pn])
         assertEquals(blocked.messages, unblocked.messages)
     }
+
+    @Test fun interruptedLocalSendsAreRecoveredOnRestartWithoutTouchingOtherMessages() {
+        val dm = "123@s.whatsapp.net"
+        var cache = ChatDeskBridgeCache(ownJid = "999@s.whatsapp.net")
+        cache = ChatDeskBridgeCacheOps.appendPending(cache, dm, "没发出的文字", "local-text-1", 1000L)
+        cache = ChatDeskBridgeCacheOps.appendPendingImage(cache, dm, "local-img-1", "/cache/a.jpg", "说明", 2000L)
+        cache = ChatDeskBridgeCacheOps.appendPendingAudio(cache, dm, "local-audio-1", "/cache/a.m4a", 5, 2500L)
+        cache = ChatDeskBridgeCacheOps.ingest(cache, incoming("in-1", dm, "收到的消息", 3000L))
+        val other = "222@s.whatsapp.net"
+        var otherCache = ChatDeskBridgeCacheOps.appendPending(cache, other, "已发出的文字", "local-text-2", 4000L)
+        otherCache = ChatDeskBridgeCacheOps.mark(otherCache, other, "local-text-2", "SENT", serverId = "srv-2")
+        val beforeThreads = otherCache.threads
+        val recovered = ChatDeskBridgeCacheOps.recoverInterruptedSends(otherCache)
+        val pending = recovered.messages[dm]!!.first { it.id == "local-text-1" }
+        assertEquals("FAILED", pending.status)
+        assertTrue(pending.failure.contains("发送已中断"))
+        assertTrue(pending.failure.contains("重发可能重复"))
+        assertEquals("FAILED", recovered.messages[dm]!!.first { it.id == "local-img-1" }.status)
+        assertEquals("FAILED", recovered.messages[dm]!!.first { it.id == "local-audio-1" }.status)
+        assertEquals("/cache/a.jpg", recovered.messages[dm]!!.first { it.id == "local-img-1" }.mediaPath)
+        assertEquals("/cache/a.m4a", recovered.messages[dm]!!.first { it.id == "local-audio-1" }.mediaPath)
+        assertEquals("收到的消息", recovered.messages[dm]!!.first { it.id == "in-1" }.text)
+        assertEquals("SENT", recovered.messages[other]!!.single { it.id == "srv-2" }.status)
+        assertEquals("srv-2", recovered.messages[other]!!.single { it.id == "srv-2" }.id)
+        assertEquals(beforeThreads, recovered.threads)
+        // Recovery is idempotent: already FAILED lines are not changed again.
+        assertEquals(recovered, ChatDeskBridgeCacheOps.recoverInterruptedSends(recovered))
+        // Retried recovery rows can be reset to SENDING by the normal markRetrying flow.
+        val retry = ChatDeskBridgeCacheOps.markRetrying(recovered, dm, "local-text-1")
+        assertEquals("SENDING", retry.messages[dm]!!.first { it.id == "local-text-1" }.status)
+        assertTrue(retry.messages[dm]!!.first { it.id == "local-text-1" }.failure.isEmpty())
+    }
 }

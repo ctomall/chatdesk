@@ -15,6 +15,7 @@ import com.ctomall.chatdesk.bridge.ChatDeskNativeBridge
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.Json
 import java.io.File
@@ -56,10 +57,10 @@ var profileUi by mutableStateOf(ChatDeskProfileUi())
         if (!file.isFile) ChatDeskBridgeCache() else {
             val raw = json.decodeFromString(ChatDeskBridgeCache.serializer(), file.readText())
             // Migrate legacy v4.0-v4.3 placeholders where non-text/wrapped messages had blank text.
-            raw.copy(
+            ChatDeskBridgeCacheOps.recoverInterruptedSends(raw.copy(
 threads = raw.threads.map { if (it.lastText == "[UNSUPPORTED]") it.copy(lastText = "[暂不支持的旧消息]") else it },
 messages = raw.messages.mapValues { (_, lines) -> lines.map { line -> if (line.text.isBlank() && !line.fromMe) line.copy(text = "[暂不支持的旧消息]") else line } }
-            )
+            ))
         }
     }.getOrDefault(ChatDeskBridgeCache())
 
@@ -149,6 +150,15 @@ messages = raw.messages.mapValues { (_, lines) -> lines.map { line -> if (line.t
                 }
             }
         }
+        scope.launch {
+            delay(20_000L)
+            main.post {
+                if (pendingChatActions[requestId] == key) {
+                    pendingChatActions = pendingChatActions - requestId
+                    toast("等待 WhatsApp 响应超时，请稍后重试")
+                }
+            }
+        }
     }
 
     private fun isPrivateBlockJid(jid: String): Boolean = jid.endsWith("@s.whatsapp.net") || jid.endsWith("@lid")
@@ -169,6 +179,15 @@ messages = raw.messages.mapValues { (_, lines) -> lines.map { line -> if (line.t
                 }
             }
         }
+        scope.launch {
+            delay(20_000L)
+            main.post {
+                if (pendingBlockRequests[requestId]?.chatJid == key && pendingBlockRequests[requestId]?.action == "query") {
+                    pendingBlockRequests = pendingBlockRequests - requestId
+                    toast("查询 WhatsApp 拉黑状态超时，请稍后重试")
+                }
+            }
+        }
     }
 
     /** Performs real block/unblock through whatsapp-rust blocking; local state changes only after ok=true. */
@@ -186,6 +205,15 @@ messages = raw.messages.mapValues { (_, lines) -> lines.map { line -> if (line.t
                 if (pendingBlockRequests[requestId]?.chatJid == key) {
                     pendingBlockRequests = pendingBlockRequests - requestId
                     toast("无法执行该操作，请确认已连接")
+                }
+            }
+        }
+        scope.launch {
+            delay(20_000L)
+            main.post {
+                if (pendingBlockRequests[requestId]?.chatJid == key) {
+                    pendingBlockRequests = pendingBlockRequests - requestId
+                    toast("等待 WhatsApp 响应超时，请稍后重试")
                 }
             }
         }
@@ -217,6 +245,16 @@ messages = raw.messages.mapValues { (_, lines) -> lines.map { line -> if (line.t
                 }
             }
         }
+        scope.launch {
+            delay(20_000L)
+            main.post {
+                if (profileUi.pushNameRequestId == requestId && profileUi.pushNamePending) {
+                    val message = "等待 WhatsApp 响应超时；推送名称结果未确认，请稍后重试"
+                    profileUi = profileUi.copy(pushNamePending = false, pushNameOk = false, pushNameMessage = message)
+                    toast(message)
+                }
+            }
+        }
     }
 
     /** Sets (non-blank) or clears (blank) the real WhatsApp About via permanent text status. */
@@ -236,6 +274,16 @@ messages = raw.messages.mapValues { (_, lines) -> lines.map { line -> if (line.t
             if (!dispatched) main.post {
                 if (profileUi.aboutRequestId == requestId && profileUi.aboutPending) {
                     profileUi = profileUi.copy(aboutPending = false, aboutOk = false, aboutMessage = "无法提交个性签名，请确认已连接")
+                }
+            }
+        }
+        scope.launch {
+            delay(20_000L)
+            main.post {
+                if (profileUi.aboutRequestId == requestId && profileUi.aboutPending) {
+                    val message = "等待 WhatsApp 响应超时；个性签名结果未确认，请稍后重试"
+                    profileUi = profileUi.copy(aboutPending = false, aboutOk = false, aboutMessage = message)
+                    toast(message)
                 }
             }
         }
@@ -554,6 +602,15 @@ messages = raw.messages.mapValues { (_, lines) -> lines.map { line -> if (line.t
                         mediaTasks = mediaTasks + (taskKey to BridgeMediaTask("FAILED", message))
                         toast(message)
                     }
+                }
+            }
+        }
+        scope.launch {
+            delay(30_000L)
+            main.post {
+                if (mediaTasks[taskKey]?.state == "DOWNLOADING") {
+                    mediaTasks = mediaTasks + (taskKey to BridgeMediaTask("FAILED", "下载超时，请重试"))
+                    toast("下载超时，请重试")
                 }
             }
         }

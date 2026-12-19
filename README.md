@@ -1,10 +1,17 @@
-# ChatDesk 4.37.0 · 前端功能接协议桥③：真实 WhatsApp 推送名称与个性签名（whatsapp-rust profile）
+# ChatDesk 4.38.0 · 日常稳定性修复：普通失败不再误断线、重启恢复卡住消息、等待超时
 
 > v4.0.0 是方向纠正后的第一个 ChatDesk 自有协议桥版本：使用 ChatDesk 自己的 Rust crate（基于 MIT `whatsapp-rust`）、自有 JNI 与自有事件信封，移除 Wupp 预编译库、JNI 包、Wupp 前端文件与资产。当前自有桥范围：连接、二维码/配对码与文本收发；更多能力在后续版本逐项迁移。详见 [自有 Rust 桥改造说明](docs/OWN_BRIDGE_PIVOT.md)。
 
-[GitHub Releases](https://github.com/ctomall/chatdesk/releases/latest) · [v4.37.0 更新说明](release-notes/v4.37.0.md) · [自有桥改造说明](docs/OWN_BRIDGE_PIVOT.md) · [功能入口设计方案](docs/CHATDESK_FEATURE_ACCESS_PLAN.md)
+[GitHub Releases](https://github.com/ctomall/chatdesk/releases/latest) · [v4.38.0 更新说明](release-notes/v4.38.0.md) · [自有桥改造说明](docs/OWN_BRIDGE_PIVOT.md) · [功能入口设计方案](docs/CHATDESK_FEATURE_ACCESS_PLAN.md)
 
-Android 8.0 及以上 · 包名 `com.ctomall.chatdesk` · versionCode `4037000`。**v4.37.0 已发布（前端功能接协议桥③）：** 官方 APK 57,817,842 bytes，SHA-256 `5939396905bdf9fda185167244f194e5044ccf14db47caf19d83b9221f795750`；Actions run `50448691797` 成功；v4.36.0 免 API 更新器实测发现 v4.37.0。“个人资料”面板新增“WhatsApp 资料（真实后端）”：推送名称 `profile().set_push_name`、文本个性签名 `set_text_status(Never)` 与留空清除 `clear_text_status` 真实接入；`profile.push_name_result`/`profile.about_result` 事件，Synced/SyncPending/失败分别提示；等待禁用、失败保持原说明、账号切换重置；本机资料/本机近况/本机拉黑与真实 WhatsApp 资料明确区分；Rust 新 JNI `nativeSetPushName`/`nativeSetAboutText`（35 JNI）；全套 71 项测试通过。
+Android 8.0 及以上 · 包名 `com.ctomall.chatdesk` · versionCode `4038000`。**v4.38.0（日常稳定性修复，选 A 第一步）：** 普通 `bridge.error` 仅 Toast/记录错误，不再把桥状态误设为断开/隐藏输入栏；只有 `bridge.state` 才能改变连接状态；启动时把中断的自发本地 SENDING 消息恢复为 FAILED（提示重发可能重复），不碰其它消息/草稿；会话管理/拉黑/资料提交等待 20 秒超时解禁并提示，媒体下载 30 秒超时失败可重试（晚到成功仍写回）；Rust 未改（35 JNI）；全套 72 项测试通过。
+
+## 4.38.0 · 日常稳定性修复（不增加新功能）
+
+- Contract：`bridge.error` reduce 不再改 phase/connected/loggedIn，只记录 message/lastEventType；真正断开仍由 `bridge.state` 决定。
+- Cache：`recoverInterruptedSends` 启动恢复自发本地 SENDING → FAILED（“发送已中断，未确认是否到达；重发可能重复”），幂等且保留其它状态；可 markRetrying 重发。
+- Manager：会话管理 20s、拉黑查询/操作 20s、推送名称/About 20s、媒体下载 30s 超时保护；超时清理 pending 并提示，晚到回执在 pending 清理后忽略（媒体晚到成功会写回）；不改发送原生调用本身。
+- 测试：72 项通过（更新 contract bridge.error 行为、新增 interrupted send recovery）。限制：真机弱网/重连体验未验证；超时阈值固定；不自动重试。
 
 ## 4.37.0 · 真实 WhatsApp 推送名称与个性签名
 

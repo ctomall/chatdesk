@@ -244,6 +244,9 @@ is ChatDeskBridgeEvent.BlockResult -> current.copy(lastEventType = "contact.bloc
 is ChatDeskBridgeEvent.BlockState -> current.copy(lastEventType = "contact.block_state")
 is ChatDeskBridgeEvent.PushNameResult -> current.copy(lastEventType = "profile.push_name_result")
 is ChatDeskBridgeEvent.AboutResult -> current.copy(lastEventType = "profile.about_result")
-is ChatDeskBridgeEvent.Failure -> current.copy(phase = "error", message = event.message, connected = false, lastEventType = "bridge.error")
-    }
+// `bridge.error` is also emitted by ordinary actions (send/edit/download/block/profile failures).
+// It must not masquerade as a transport disconnect; only an explicit `bridge.state` event may change
+// phase/connected/loggedIn. The message is still surfaced for diagnostics and Toast feedback.
+is ChatDeskBridgeEvent.Failure -> current.copy(message = event.message, lastEventType = "bridge.error")
+}
 }

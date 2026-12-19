@@ -118,9 +118,11 @@ class ChatDeskBridgeContractTest {
         assertNull(s.qrCode)
         assertNull(s.pairCode)
         s = ChatDeskEventEnvelope.reduce(s, "bridge.error", envelope("bridge.error", """{"message":"network timeout"}"""))
-        assertEquals("error", s.phase)
+        // Ordinary operation errors are reported via Toast/message, but only bridge.state may disconnect the UI.
+        assertEquals("connected", s.phase)
+        assertTrue(s.connected)
+        assertTrue(s.loggedIn)
         assertEquals("network timeout", s.message)
-        assertFalse(s.connected)
         s = ChatDeskEventEnvelope.reduce(s, "bridge.state", envelope("bridge.state", """{"state":"logged_out","message":"unlinked"}"""))
         assertEquals("logged_out", s.phase)
         assertFalse(s.loggedIn)

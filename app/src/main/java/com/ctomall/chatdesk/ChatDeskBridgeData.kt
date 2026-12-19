@@ -564,6 +564,23 @@ object ChatDeskBridgeCacheOps {
         }
     }
 
+    /**
+     * On app start, an own local message still marked SENDING cannot still be in-flight: the process that owned
+     * the request is gone. Mark it FAILED with an honest "may duplicate" warning so the user can retry it.
+     */
+    fun recoverInterruptedSends(cache: ChatDeskBridgeCache): ChatDeskBridgeCache {
+        var changed = false
+        val recovered = cache.messages.mapValues { (_, lines) ->
+            lines.map { line ->
+                if (line.fromMe && !line.deleted && line.id.startsWith("local-") && line.status.equals("SENDING", ignoreCase = true)) {
+                    changed = true
+                    line.copy(status = "FAILED", failure = "发送已中断，未确认是否到达；重发可能重复")
+                } else line
+            }
+        }
+        return if (changed) cache.copy(messages = recovered) else cache
+    }
+
     /** Applies a confirmed WhatsApp chat action to the local thread projection. Never call before backend ok=true. */
     fun applyChatAction(cache: ChatDeskBridgeCache, chatJid: String, action: String): ChatDeskBridgeCache {
         val key = canonical(cache, chatJid)

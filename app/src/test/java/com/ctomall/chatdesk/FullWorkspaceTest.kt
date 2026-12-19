@@ -32,9 +32,9 @@ class FullWorkspaceTest {
         assertTrue(store.data.messages.isEmpty())
         assertTrue(store.data.settings.quickReplies.isEmpty())
         assertTrue(store.data.settings.greetingText.isEmpty() && store.data.settings.awayText.isEmpty())
-        assertEquals("4.37.0", BuildConfig.VERSION_NAME)
-        assertEquals(4037000, BuildConfig.VERSION_CODE)
-        assertTrue(BuildConfig.VERSION_CODE > 4036000)
+        assertEquals("4.38.0", BuildConfig.VERSION_NAME)
+        assertEquals(4038000, BuildConfig.VERSION_CODE)
+        assertTrue(BuildConfig.VERSION_CODE > 4037000)
     }
 
     @Test fun localContactRecordFavoriteAndDialerAreRealLocalActions() {
