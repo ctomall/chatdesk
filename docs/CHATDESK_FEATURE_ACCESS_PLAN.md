@@ -137,3 +137,7 @@
 - **v4.34.0 已交付（最终项）**：列表草稿预览（“草稿：…”不改变消息时间，清空恢复上一条）；真实归档视图（仅 HistorySync archived、数量、空态、返回全部会话，本机记录不进归档）；聊天头像绿点不再暗示对方在线；菜单“本机记录全部标为已读”；隐私设置标为“本机偏好”并说明遵循 WhatsApp 设置；删除新建群组/限时消息等无执行链路占位；工具页新增“功能与用法”指南（仅真实入口，明确暂不支持项）。60 项测试通过（新增 ThreadListPolicy3 与指南/归档 UI 检查）。限制：归档来源仅 HistorySync、无 App 内归档操作；草稿离页落盘/单行摘要；真实已连接状态/发送/下载仍需本人手机验收。
 
   - v4.34.0 发布校验：官方 APK 55,772,146 bytes / SHA-256 `8dcaa3d335cc6507783f78bba84cbc5cf029d14a319f0e5bb1562009a4b90dac`；run `50424805281` attempt 1；v4.33.0 更新器实测发现；emulator-5554 实测默认空态→已归档空态（截图 `docs/evidence/v4.34.0/02-archived-empty.png`）。四项版本任务 v4.31→v4.34 均已发布；剩余真机项见各版本限制说明，需本人已配对手机验证真实连接/发送/下载/归档/草稿状态。
+
+## 后续目标：前端功能接入 whatsapp-rust 协议桥（新目标 `goal-3dd69af1-bbed-4020-b772-646981864b54`）
+
+- **v4.35.0 已交付（真实会话管理）**：聊天页“会话选项→会话管理（WhatsApp）”新增归档/取消归档、置顶/取消置顶、静音/取消静音；Rust `nativeChatAction` 调 `chat_actions` 后端（archive_chat/unarchive_chat/pin_chat/unpin_chat/mute_chat/unmute_chat），经 `chat.action_result` 回执更新 `ChatDeskThread.archived/pinned/muted`；等待期间禁用按钮、失败保持原状态并 Toast；列表显示置顶/静音标记且置顶优先；指南已更新。64 项测试通过；官方 APK 57,759,986 bytes / SHA-256 `b114607ee085417dc48567b2bcd38dad4c4a2f9821a3693ba98eaaa6cbb77177`；run `50447045737` attempt 1；v4.34.0 更新器实测发现。限制：真实后端确认待已配对账号真机验证；静音无限期；历史 muted 未投射；无超时取消。下一步 v4.36.0：真实会话拉黑/解除接入 `client.blocking()`。

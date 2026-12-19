@@ -4,7 +4,7 @@
 
 [GitHub Releases](https://github.com/ctomall/chatdesk/releases/latest) · [v4.35.0 更新说明](release-notes/v4.35.0.md) · [自有桥改造说明](docs/OWN_BRIDGE_PIVOT.md) · [功能入口设计方案](docs/CHATDESK_FEATURE_ACCESS_PLAN.md)
 
-Android 8.0 及以上 · 包名 `com.ctomall.chatdesk` · versionCode `4035000`。**v4.35.0（前端功能接协议桥①）：** 聊天页“会话选项”新增真实会话管理按钮：归档/取消归档、置顶/取消置顶、静音/取消静音，调用 Rust `chat_actions` 后端，经 `chat.action_result` 回执更新线程；等待期间禁用按钮并显示等待确认，失败 Toast 原因且保持原状态；列表显示“置顶”/静音图标并按置顶优先排序；Rust 新 JNI `nativeChatAction`（31 JNI）；全套 64 项测试通过。
+Android 8.0 及以上 · 包名 `com.ctomall.chatdesk` · versionCode `4035000`。**v4.35.0 已发布（前端功能接协议桥①）：** 官方 APK 57,759,986 bytes，SHA-256 `b114607ee085417dc48567b2bcd38dad4c4a2f9821a3693ba98eaaa6cbb77177`；Actions run `50447045737` 成功；v4.34.0 免 API 更新器实测发现 v4.35.0。聊天页“会话选项”新增真实会话管理按钮：归档/取消归档、置顶/取消置顶、静音/取消静音，调用 Rust `chat_actions` 后端，经 `chat.action_result` 回执更新线程；等待期间禁用按钮并显示等待确认，失败 Toast 原因且保持原状态；列表显示“置顶”/静音图标并按置顶优先排序；Rust 新 JNI `nativeChatAction`（31 JNI）；全套 64 项测试通过。
 
 ## 4.35.0 · 会话归档/置顶/静音接入真实协议桥
 
