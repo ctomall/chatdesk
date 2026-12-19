@@ -32,9 +32,9 @@ class FullWorkspaceTest {
         assertTrue(store.data.messages.isEmpty())
         assertTrue(store.data.settings.quickReplies.isEmpty())
         assertTrue(store.data.settings.greetingText.isEmpty() && store.data.settings.awayText.isEmpty())
-        assertEquals("4.38.0", BuildConfig.VERSION_NAME)
-        assertEquals(4038000, BuildConfig.VERSION_CODE)
-        assertTrue(BuildConfig.VERSION_CODE > 4037000)
+        assertEquals("4.39.0", BuildConfig.VERSION_NAME)
+        assertEquals(4039000, BuildConfig.VERSION_CODE)
+        assertTrue(BuildConfig.VERSION_CODE > 4038000)
     }
 
     @Test fun localContactRecordFavoriteAndDialerAreRealLocalActions() {
@@ -106,13 +106,17 @@ class FullWorkspaceTest {
         val controller = UpdateController(context)
         controller.hasChecked = true
         compose.setContent { ChatDeskApp(store,controller) {} }
-        compose.onNodeWithText("还没有会话").assertExists()
+        compose.onNodeWithText("还没有 WhatsApp 会话").assertExists()
+        // Main navigation is focused on the WhatsApp chat flow and the tools hub; local calls/status are secondary.
+        compose.onNodeWithText("工具").assertExists()
+        compose.onNodeWithText("通话").assertDoesNotExist()
+        compose.onNodeWithText("更新").assertDoesNotExist()
         compose.onNodeWithText("已归档").performClick()
         compose.waitForIdle()
         compose.onNodeWithText("没有已归档会话").assertExists()
         compose.onNodeWithText("返回全部会话").performClick()
         compose.waitForIdle()
-        compose.onNodeWithText("还没有会话").assertExists()
+        compose.onNodeWithText("还没有 WhatsApp 会话").assertExists()
         compose.onNodeWithText("新建会话").performClick()
         compose.waitForIdle()
         compose.onNodeWithText("发 WhatsApp 消息").assertExists()
@@ -157,6 +161,13 @@ class FullWorkspaceTest {
         compose.onNodeWithText("更新 WhatsApp 推送名称").assertExists()
         compose.onNodeWithText("清除 WhatsApp 个性签名").assertExists()
         compose.runOnIdle { store.dismissTransientOverlays() }
+        compose.waitForIdle()
+        compose.runOnIdle { store.switchTab(TabId.Tools) }
+        compose.waitForIdle()
+        compose.onNodeWithText("本机工作台（非 WhatsApp）").assertExists()
+        compose.onAllNodesWithText("本机近况").onFirst().assertExists()
+        compose.onNodeWithText("本机通话记录").assertExists()
+        compose.runOnIdle { store.switchTab(TabId.Chats) }
         compose.waitForIdle()
         val id = store.addLocalContact("本机联系人","67890")!!
         compose.runOnIdle { store.openChat(id) }

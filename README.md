@@ -1,10 +1,17 @@
-# ChatDesk 4.38.0 · 日常稳定性修复：普通失败不再误断线、重启恢复卡住消息、等待超时
+# ChatDesk 4.39.0 · 日常稳定可用②：主页聚焦 WhatsApp，本机近况/通话记录收进工具页
 
 > v4.0.0 是方向纠正后的第一个 ChatDesk 自有协议桥版本：使用 ChatDesk 自己的 Rust crate（基于 MIT `whatsapp-rust`）、自有 JNI 与自有事件信封，移除 Wupp 预编译库、JNI 包、Wupp 前端文件与资产。当前自有桥范围：连接、二维码/配对码与文本收发；更多能力在后续版本逐项迁移。详见 [自有 Rust 桥改造说明](docs/OWN_BRIDGE_PIVOT.md)。
 
-[GitHub Releases](https://github.com/ctomall/chatdesk/releases/latest) · [v4.38.0 更新说明](release-notes/v4.38.0.md) · [自有桥改造说明](docs/OWN_BRIDGE_PIVOT.md) · [功能入口设计方案](docs/CHATDESK_FEATURE_ACCESS_PLAN.md)
+[GitHub Releases](https://github.com/ctomall/chatdesk/releases/latest) · [v4.39.0 更新说明](release-notes/v4.39.0.md) · [自有桥改造说明](docs/OWN_BRIDGE_PIVOT.md) · [功能入口设计方案](docs/CHATDESK_FEATURE_ACCESS_PLAN.md)
 
-Android 8.0 及以上 · 包名 `com.ctomall.chatdesk` · versionCode `4038000`。**v4.38.0 已发布（日常稳定性修复，选 A 第一步）：** 官方 APK 57,834,226 bytes，SHA-256 `cde592fd83f72d4fe8d4fb34dec61ceef650d5423f5537a4c9f3ede5d4714934`；Actions run `50454527472` 成功；v4.37.0 免 API 更新器实测发现 v4.38.0。普通操作失败只提示，不再把整个连接误显示为断开/隐藏输入栏；重启后中断的“发送中”消息转为失败并可重发（提示可能重复）；会话管理/拉黑/资料提交等待 20 秒超时解禁，媒体下载 30 秒超时可重试；Rust 未改（35 JNI）；全套 72 项测试通过。
+Android 8.0 及以上 · 包名 `com.ctomall.chatdesk` · versionCode `4039000`。**v4.39.0（日常可用②）：** 底部导航只保留“聊天 / 工具”，通话与本机近况收进“工具 → 本机工作台（非 WhatsApp）”；聊天页移除本机近况相机入口，空态改为“还没有 WhatsApp 会话”，本机记录前增加“仅保存在本机，不会发送”分隔标题。原外观样式与消息能力不变，Rust 未改（35 JNI）；72 项测试通过。
+
+## 4.39.0 · 主页聚焦 WhatsApp（只收拢入口，不加功能）
+
+- 底部导航：仅 `Chats`、`Tools`；Calls/Updates 作为 Tools 子页，从子页进入时 Tools 高亮；Calls 标题“本机通话记录”、Updates 标题“本机近况”，均有返回工具页按钮。
+- Tools 新分组“本机工作台（非 WhatsApp）”：本机近况、本机通话记录；清楚标明仅本机/系统拨号器，非 WhatsApp 通话/状态。
+- ChatsTab：去掉顶部相机（本机近况）入口；空态标题“还没有 WhatsApp 会话”；本机记录前显示仅本机说明标题。
+- 指南更新本机工作台位置与不支持项；测试 72 项通过（FullWorkspace 新增底部导航与 Tools 本机分区检查）。限制：真实真机视觉/使用待用户确认，本机记录仍在主列表但已明确分隔。
 
 ## 4.38.0 · 日常稳定性修复（不增加新功能）
 

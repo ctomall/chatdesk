@@ -68,8 +68,10 @@ private fun BottomNav(store: ChatDeskStore, current: TabId, updateController: Up
             Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
             verticalAlignment = Alignment.Top
         ) {
-            TabId.entries.forEach { tab ->
-                val active = tab == current
+            // Daily-use layout: only the actual WhatsApp chat flow and the tools hub stay in the bottom bar.
+            // Local-only calls/status pages are opened from Tools as secondary pages instead of competing as top tabs.
+            listOf(TabId.Chats, TabId.Tools).forEach { tab ->
+                val active = tab == current || (tab == TabId.Tools && current in setOf(TabId.Calls, TabId.Updates))
                 Column(
                     modifier = Modifier
                         .weight(1f)
@@ -153,7 +155,6 @@ private fun ChatsTab(store: ChatDeskStore) {
             DsTopBar(
                 title = "ChatDesk", large = true,
                 actions = {
-                    DsIconButton("camera", "发布近况", { store.openSheet(SheetKind.StatusComposer) })
                     DsIconButton("more", "更多选项", { store.openMenu(MenuKind.ChatList) })
                 }
             )
@@ -197,7 +198,7 @@ private fun ChatsTab(store: ChatDeskStore) {
                             Modifier.fillMaxWidth().padding(top = 20.dp),
                             horizontalAlignment = Alignment.CenterHorizontally
                        ) {
-                            DsEmptyState("chat", "还没有会话", "发 WhatsApp 消息，或新建只保存在本机的记录。")
+                            DsEmptyState("chat", "还没有 WhatsApp 会话", "连接并配对本人账号后，从“＋”选择“发 WhatsApp 消息”；本机记录只保存在这台设备，不会发送。")
                             DsButton("新建会话", { store.openSheet(SheetKind.NewSession) }, kind = ButtonKind.Accent, icon = "plus")
                         }
                     }
@@ -220,6 +221,13 @@ private fun ChatsTab(store: ChatDeskStore) {
                         }
                     }
                     if (shown.isNotEmpty()) {
+                        item(key = "local-heading") {
+                            Text(
+                                if (query.isEmpty()) "本机记录 · 仅保存在本机，不会发送" else "本机记录搜索结果 · 仅在本机，不会发送",
+                                color = c.text3, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 10.dp, bottom = 2.dp)
+                            )
+                        }
                         items(shown, key = { "local-chat:${it.id}" }) { chat -> ChatRow(store, chat) }
                     }
                 }
@@ -414,7 +422,8 @@ private fun CallsTab(store: ChatDeskStore) {
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize()) {
             DsTopBar(
-                title = "通话",
+                title = "本机通话记录",
+                onBack = { store.switchTab(TabId.Tools) },
                 actions = {
                     DsIconButton("search", "搜索通话", { store.openSheet(SheetKind.CallSearch) })
                     DsIconButton("more", "通话选项", { store.openMenu(MenuKind.Calls) })
@@ -435,7 +444,7 @@ private fun CallsTab(store: ChatDeskStore) {
                 }
                 items(store.data.calls, key = { it.id }) { call -> CallRow(store, call) }
                 if (store.data.calls.isEmpty()) {
-                    item { DsEmptyState("call", "还没有拨号记录", "点击右下角选择联系人，或使用数字键盘打开系统拨号器。") }
+                    item { DsEmptyState("call", "还没有拨号记录", "点击右下角选择联系人，或使用数字键盘打开系统拨号器。这里是系统拨号，不是 WhatsApp 通话。") }
                 }
             }
         }
@@ -499,7 +508,7 @@ private fun UpdatesTab(store: ChatDeskStore) {
     Column(
         Modifier.fillMaxSize().background(c.bg).verticalScroll(rememberScrollState()).padding(bottom = 38.dp)
     ) {
-        DsTopBar("更新", actions = {
+        DsTopBar("本机近况", onBack = { store.switchTab(TabId.Tools) }, actions = {
             DsIconButton("camera", "发布近况", { store.openSheet(SheetKind.StatusComposer) })
         })
         Row(
@@ -665,6 +674,10 @@ private fun ToolsTab(store: ChatDeskStore, updateController: UpdateController) {
             DsSettingsRow("chat", "问候消息", "保存欢迎文案，手动复制或分享", { store.navigate(Screen.Feature("greeting")) })
             DsSettingsRow("clock", "离开消息", "保存暂时离开时的说明文字", { store.navigate(Screen.Feature("away")) })
             DsSettingsRow("list", "列表", "管理用户和群组", { store.navigate(Screen.SettingsDetail("lists")) })
+        }
+        ToolsSection("本机工作台（非 WhatsApp）") {
+            DsSettingsRow("status", "本机近况", "仅保存在本机的状态文案，不会发到 WhatsApp", { store.switchTab(TabId.Updates) })
+            DsSettingsRow("call", "本机通话记录", "系统拨号器记录，不是 WhatsApp 通话", { store.switchTab(TabId.Calls) })
         }
         ToolsSection("了解 ChatDesk") {
             DsSettingsRow("info", "功能与用法", "发消息、收媒体、状态与暂不支持项", { store.navigate(Screen.Feature("bridgeGuide")) })

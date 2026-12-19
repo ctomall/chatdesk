@@ -365,3 +365,10 @@
 - Manager 超时：`performChatAction` 20s 清除 pending + Toast；`refreshBlockState` 20s 清 query + Toast；`performBlockAction` 20s 清 pending + Toast；`setPushName`/`setAboutText` 20s 清对应 pending、设 ok=false 与超时消息并 Toast；`startMediaDownload` 30s 将 DOWNLOADING 任务置 FAILED“下载超时，请重试”；晚到成功仍 applyMediaDownloaded/清任务，晚到失败不覆盖非 DOWNLOADING 状态。新增 `import kotlinx.coroutines.delay`。
 - 测试：全套72项通过（Contract8/Action3/Cache36/Profile3/Session2/AttachmentPolicy4/AttachmentUi2/MediaPolicy4/MediaUi1/ThreadList3/Full6）。限制：未真机验证弱网/超时；超时阈值固定；发送调用本身无前端超时；无自动重试。下一步 v4.39 简化主页/本机入口。
 - **v4.38.0 正式发布**：Actions run `50454527472` attempt 1 成功；官方 APK 57,834,226 bytes，SHA-256 `cde592fd83f72d4fe8d4fb34dec61ceef650d5423f5537a4c9f3ede5d4714934`（本地构建 `8d049833…`）；v2/v3 签名、zipalign 通过；APK lib 与 v4.37 相同（arm64 21,302,688 / x86_64 24,890,544），`wupp|whatsbridge` 命名条目 0；v4.37.0 免 API 更新器实测发现 v4.38.0。下一步仍为 v4.39 减少界面混淆与真机验收。
+
+## v4.39.0：日常可用（选 A）第二步——主页聚焦 WhatsApp，收拢本机入口
+
+- `BottomNav` 只渲染 `Chats`、`Tools`；进入 Calls/Updates 子页时 Tools 保持 active；`CallsTab` 标题改“本机通话记录”+返回 Tools；`UpdatesTab` 标题改“本机近况”+返回 Tools；Calls 空态说明为系统拨号而非 WhatsApp 通话。
+- `ToolsTab` 新增分组“本机工作台（非 WhatsApp）”：本机近况→switchTab(Updates)、本机通话记录→switchTab(Calls)，明确副标题。
+- `ChatsTab` 移除顶部 camera/StatusComposer 本机近况入口；空态“还没有 WhatsApp 会话”+新说明；列表本机记录前加“本机记录 · 仅保存在本机，不会发送”/搜索时“本机记录搜索结果 · 仅在本机，不会发送”标题；WhatsApp 线程位于本机记录之前；原卡片/行样式不变。
+- Guide 更新底部入口说明与不支持项；FullWorkspaceTest 更新空态文字并新增底部导航（工具存在、通话/更新不存在）与 Tools 本机工作台检查；全套72项通过。Rust 未改（35 JNI）。限制：真机视觉/使用待用户确认；本机记录仍在主列表带分隔标题；WhatsApp 通话与 Status/动态仍未支持。
