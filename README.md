@@ -4,7 +4,7 @@
 
 [GitHub Releases](https://github.com/ctomall/chatdesk/releases/latest) · [v4.36.0 更新说明](release-notes/v4.36.0.md) · [自有桥改造说明](docs/OWN_BRIDGE_PIVOT.md) · [功能入口设计方案](docs/CHATDESK_FEATURE_ACCESS_PLAN.md)
 
-Android 8.0 及以上 · 包名 `com.ctomall.chatdesk` · versionCode `4036000`。**v4.36.0（前端功能接协议桥②）：** 会话选项“隐私（WhatsApp）”对私聊新增真实“拉黑此会话/解除拉黑”，打开菜单先查询 `is_blocked` 真实状态，操作调 `blocking().block/unblock`，仅成功回执后更新列表“已拉黑”标记；等待禁用，失败保持原状态并 Toast；Rust 新增 `nativeBlockContact`/`nativeBlockingState`（33 JNI）与 `contact.block_result`/`contact.block_state` 事件；全套 67 项测试通过。
+Android 8.0 及以上 · 包名 `com.ctomall.chatdesk` · versionCode `4036000`。**v4.36.0 已发布（前端功能接协议桥②）：** 官方 APK 57,536,114 bytes，SHA-256 `2e5446e3655ec137c3ee0c28690ca4e99e33ce1f8f75b766d35b861ca0c9addf`；Actions run `50447927807` 成功；v4.35.0 免 API 更新器实测发现 v4.36.0。会话选项“隐私（WhatsApp）”对私聊新增真实“拉黑此会话/解除拉黑”，打开菜单先查询 `is_blocked` 真实状态，操作调 `blocking().block/unblock`，仅成功回执后更新列表“已拉黑”标记；等待禁用，失败保持原状态并 Toast；Rust 新增 `nativeBlockContact`/`nativeBlockingState`（33 JNI）与 `contact.block_result`/`contact.block_state` 事件；全套 67 项测试通过。
 
 ## 4.36.0 · 真实私聊拉黑/解除接入 blocking API
 
