@@ -180,9 +180,25 @@ private fun AccountDetail(store: ChatDeskStore) {
     }
 }
 
+private fun privacyLabel(value: String?): String = when (value) {
+    "all" -> "所有人"
+    "contacts" -> "我的联系人"
+    "none" -> "无人"
+    "contact_blacklist" -> "我的联系人（除外名单）"
+    "match_last_seen" -> "与最后上线一致"
+    "known" -> "已知联系人"
+    "off" -> "关闭"
+    "on_standard" -> "标准"
+    else -> value?.ifBlank { "未返回" } ?: "未返回"
+}
+
 @Composable
 private fun PrivacyDetail(store: ChatDeskStore) {
     val s = store.data.settings
+    val c = dsColors
+    val context = LocalContext.current
+    val manager = remember(context) { ChatDeskBridgeManager.get(context.applicationContext) }
+    LaunchedEffect(manager.state.connected) { if (manager.state.connected) manager.refreshPrivacy() }
     DsCard(Modifier.fillMaxWidth().padding(top = 8.dp)) {
         Column {
             DsSwitchRow("已读回执（本机偏好）", "仅保存本机工作台偏好；不会更改 WhatsApp 的已读回执设置", s.readReceipts, { checked -> store.updateSettings { it.copy(readReceipts = checked) } })
@@ -190,8 +206,44 @@ private fun PrivacyDetail(store: ChatDeskStore) {
             DsSwitchRow("在线状态（本机偏好）", "仅保存本机工作台偏好；不会提交到 WhatsApp", s.onlinePresence, { checked -> store.updateSettings { it.copy(onlinePresence = checked) } })
         }
     }
+    Spacer(Modifier.height(14.dp))
+    DsSectionHeading("WhatsApp 隐私（真实账号设置）", modifier = Modifier.padding(start = 0.dp, end = 0.dp, top = 4.dp, bottom = 5.dp))
+    val wp = manager.whatsappPrivacy
+    if (!manager.state.connected) {
+        Text("尚未连接 WhatsApp，真实隐私设置未读取。", color = c.text2, fontSize = 13.sp)
+    } else {
+        val readPending = "readreceipts" in manager.pendingPrivacy
+        val onlinePending = "online" in manager.pendingPrivacy
+        val waiting = wp == null
+        DsCard(Modifier.fillMaxWidth()) {
+            Column {
+                DsSwitchRow(
+                    "已读回执（WhatsApp）",
+                    when { waiting -> "正在读取 WhatsApp 隐私设置…"; readPending -> "等待 WhatsApp 确认…"; else -> "真实写入 WhatsApp 账号：${privacyLabel(wp?.readReceipts)}" },
+                    wp?.readReceipts == "all",
+                    { checked -> if (wp != null && !readPending) manager.setPrivacy("readreceipts", if (checked) "all" else "none") }
+                )
+                Box(Modifier.fillMaxWidth().height(1.dp).background(dsColors.line))
+                DsSwitchRow(
+                    "显示在线状态（WhatsApp）",
+                    when { waiting -> "正在读取 WhatsApp 隐私设置…"; onlinePending -> "等待 WhatsApp 确认…"; else -> "真实写入 WhatsApp 账号：${if (wp?.online == "all") "显示在线" else "与最后上线一致"}" },
+                    wp?.online == "all",
+                    { checked -> if (wp != null && !onlinePending) manager.setPrivacy("online", if (checked) "all" else "match_last_seen") }
+                )
+            }
+        }
+        if (wp != null) {
+            Text(
+                "最后上线：${privacyLabel(wp.lastSeen)} · 头像：${privacyLabel(wp.profile)} · 个人简介：${privacyLabel(wp.status)} · 拉我入群：${privacyLabel(wp.groupAdd)}",
+                color = c.text3, fontSize = 11.5.sp, lineHeight = 17.sp, modifier = Modifier.padding(top = 6.dp)
+            )
+        }
+        Row(Modifier.padding(top = 2.dp)) {
+            DsTextButton(if (waiting) "读取中…" else "刷新 WhatsApp 隐私", { manager.refreshPrivacy() }, color = c.accentInk, fontSize = 12)
+        }
+    }
     Spacer(Modifier.height(12.dp))
-    DsInfoNote("WhatsApp 隐私与拉黑", "以上偏好仅用于本机工作台，不会提交到 WhatsApp，也不会关闭 WhatsApp 的真实已读回执或更改在线状态；真实聊天的已读/播放回执遵循 WhatsApp 账号隐私设置。拉黑只是本机联系人标记，不会向任何平台提交。")
+    DsInfoNote("WhatsApp 隐私与拉黑", "上方第一组仅是本机工作台偏好，不会提交到 WhatsApp；第二组「WhatsApp 隐私（真实账号设置）」会真实读写你的 WhatsApp 账号隐私设置（成功回执后才更新显示）。真实聊天已读/播放回执也遵循该账号设置。联系人拉黑在资料页执行真实拉黑/解除。")
     Spacer(Modifier.height(6.dp))
     DsActionRow("block", "已在本机拉黑的联系人", "${store.data.chats.count { it.blocked }} 个 · 在联系人资料页可标记/解除") { store.showToast("共 ${store.data.chats.count { it.blocked }} 个本机拉黑标记") }
 }

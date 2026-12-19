@@ -40,6 +40,8 @@ class ChatBridgeIntegrationTest {
         val labelActions = java.util.concurrent.CopyOnWriteArrayList<String>()
         val starRequests = java.util.concurrent.CopyOnWriteArrayList<String>()
         val quotedSends = java.util.concurrent.CopyOnWriteArrayList<String>()
+        val privacyFetches = java.util.concurrent.CopyOnWriteArrayList<String>()
+        val privacySets = java.util.concurrent.CopyOnWriteArrayList<String>()
         override fun chatAction(requestId: String, chatJid: String, action: String): Boolean { actions += Triple(requestId, chatJid, action); return true }
         override fun blockContact(requestId: String, chatJid: String, block: Boolean): Boolean { actions += Triple(requestId, chatJid, if (block) "block" else "unblock"); return true }
         override fun reportSpam(requestId: String, chatJid: String, messageId: String, senderJid: String, timestampMillis: Long, flow: String): Boolean {
@@ -79,6 +81,11 @@ class ChatBridgeIntegrationTest {
         override fun sendTextQuoted(chatJid: String, text: String, quotedId: String): String? {
             quotedSends += "$chatJid|$quotedId|$text"
             return "quoted-server-1"
+        }
+        override fun fetchPrivacy(requestId: String): Boolean { privacyFetches += requestId; return true }
+        override fun setPrivacy(requestId: String, category: String, value: String): Boolean {
+            privacySets += listOf(requestId, category, value).joinToString("|")
+            return true
         }
         override fun mediaAvailable(chatJid: String, id: String) = true
         override fun download(chatJid: String, id: String, kind: String, destination: String): Boolean {
@@ -442,6 +449,34 @@ class ChatBridgeIntegrationTest {
         val inbound = manager.cache.messages[jid]!!.first { it.id == "q-2" }
         assertEquals("q-1", inbound.quotedId)
         assertEquals("原始消息内容", inbound.quotedText)
+    }
+
+    @Test fun whatsAppPrivacySettingsAreFetchedAndOnlyUpdatedAfterServerConfirmation() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val port = Port()
+        val manager = ChatDeskBridgeManager.withPort(context, port)
+        manager.start()
+        port.emit("bridge.state", """{"state":"connected","ownJid":"privacy-owner@s.whatsapp.net"}""")
+        await { manager.state.connected }
+        manager.refreshPrivacy()
+        await { port.privacyFetches.size == 1 }
+        assertNull(manager.whatsappPrivacy)
+        port.emit("privacy.result", """{"requestId":"x","ok":true,"readReceipts":"none","online":"match_last_seen","lastSeen":"contacts","profile":"contacts","status":"contacts","groupAdd":"contacts"}""")
+        await { manager.whatsappPrivacy != null }
+        assertEquals("none", manager.whatsappPrivacy!!.readReceipts)
+        assertEquals("match_last_seen", manager.whatsappPrivacy!!.online)
+
+        manager.setPrivacy("readreceipts", "all")
+        await { port.privacySets.size == 1 }
+        assertTrue("readreceipts" in manager.pendingPrivacy)
+        assertEquals("none", manager.whatsappPrivacy!!.readReceipts) // unchanged until result
+        val setId = port.privacySets.single().substringBefore('|')
+        assertEquals("readreceipts|all", port.privacySets.single().substringAfter('|'))
+        port.emit("privacy.set_result", """{"requestId":"$setId","category":"readreceipts","value":"all","ok":true,"message":"已开启 WhatsApp 已读回执"}""")
+        await { manager.pendingPrivacy.isEmpty() }
+        await { port.privacyFetches.size >= 2 }
+        port.emit("privacy.result", """{"requestId":"y","ok":true,"readReceipts":"all","online":"all","lastSeen":"all","profile":"contacts","status":"contacts","groupAdd":"contacts"}""")
+        await { manager.whatsappPrivacy?.readReceipts == "all" && manager.whatsappPrivacy?.online == "all" }
     }
     @Test fun realManagerUsesInjectedPortAndAppliesServerReceiptWithoutWritingLocalWorkspace() {
         val context = ApplicationProvider.getApplicationContext<Context>()

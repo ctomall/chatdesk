@@ -2188,6 +2188,106 @@ pub extern "system" fn Java_com_ctomall_chatdesk_bridge_ChatDeskNativeBridge_nat
     }
 }
 
+fn privacy_value_text(value: &whatsapp_rust::wacore::iq::privacy::PrivacyValue) -> String {
+    use whatsapp_rust::wacore::iq::privacy::PrivacyValue;
+    match value {
+        PrivacyValue::All => "all",
+        PrivacyValue::Contacts => "contacts",
+        PrivacyValue::None => "none",
+        PrivacyValue::ContactBlacklist => "contact_blacklist",
+        PrivacyValue::MatchLastSeen => "match_last_seen",
+        PrivacyValue::Known => "known",
+        PrivacyValue::Off => "off",
+        PrivacyValue::OnStandard => "on_standard",
+        _ => "other",
+    }.to_string()
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_ctomall_chatdesk_bridge_ChatDeskNativeBridge_nativeFetchPrivacy(
+    mut env: JNIEnv,
+    _this: JObject,
+    request_id: JString,
+) -> jboolean {
+    let request_id = jstring_to_rust(&mut env, &request_id).unwrap_or_default().trim().to_string();
+    let fail = |message: String| {
+        emit("privacy.result", json!({"requestId": request_id, "ok": false, "message": message}));
+        JNI_FALSE
+    };
+    if request_id.is_empty() { return fail("缺少请求标识".to_string()); }
+    let client = match BOT.lock().ok().and_then(|g| g.as_ref().map(|h| h.client())) {
+        Some(c) => c,
+        None => return fail("尚未连接 WhatsApp，隐私设置未读取".to_string()),
+    };
+    match runtime().block_on(async { client.fetch_privacy_settings().await }) {
+        Ok(response) => {
+            use whatsapp_rust::wacore::iq::privacy::PrivacyCategory as Cat;
+            let text = |cat: Cat| response.get_value(&cat).map(privacy_value_text).unwrap_or_default();
+            emit("privacy.result", json!({
+                "requestId": request_id, "ok": true, "message": "",
+                "readReceipts": text(Cat::ReadReceipts), "online": text(Cat::Online),
+                "lastSeen": text(Cat::Last), "profile": text(Cat::Profile),
+                "status": text(Cat::Status), "groupAdd": text(Cat::GroupAdd),
+            }));
+            JNI_TRUE
+        }
+        Err(e) => { fail(format!("WhatsApp 未返回隐私设置：{e}")); JNI_TRUE }
+    }
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_ctomall_chatdesk_bridge_ChatDeskNativeBridge_nativeSetPrivacy(
+    mut env: JNIEnv,
+    _this: JObject,
+    request_id: JString,
+    category: JString,
+    value: JString,
+) -> jboolean {
+    use whatsapp_rust::wacore::iq::privacy::{PrivacyCategory as Cat, PrivacyValue as Val};
+    let request_id = jstring_to_rust(&mut env, &request_id).unwrap_or_default().trim().to_string();
+    let category = jstring_to_rust(&mut env, &category).unwrap_or_default().trim().to_ascii_lowercase();
+    let value = jstring_to_rust(&mut env, &value).unwrap_or_default().trim().to_ascii_lowercase();
+    let fail = |message: String| {
+        emit("privacy.set_result", json!({"requestId": request_id, "category": category, "value": value, "ok": false, "message": message}));
+        JNI_FALSE
+    };
+    if request_id.is_empty() { return fail("缺少请求标识".to_string()); }
+    let cat = match category.as_str() {
+        "readreceipts" => Cat::ReadReceipts,
+        "online" => Cat::Online,
+        "last" => Cat::Last,
+        "profile" => Cat::Profile,
+        "status" => Cat::Status,
+        "groupadd" => Cat::GroupAdd,
+        _ => return fail("不支持的 WhatsApp 隐私类别".to_string()),
+    };
+    let val = match value.as_str() {
+        "all" => Val::All,
+        "contacts" => Val::Contacts,
+        "none" => Val::None,
+        "contact_blacklist" => Val::ContactBlacklist,
+        "match_last_seen" => Val::MatchLastSeen,
+        "known" => Val::Known,
+        _ => return fail("不支持的 WhatsApp 隐私取值".to_string()),
+    };
+    let client = match BOT.lock().ok().and_then(|g| g.as_ref().map(|h| h.client())) {
+        Some(c) => c,
+        None => return fail("尚未连接 WhatsApp，隐私设置未提交".to_string()),
+    };
+    match runtime().block_on(async { client.set_privacy_setting(cat, val).await }) {
+        Ok(_) => {
+            let label = match category.as_str() {
+                "readreceipts" => if value == "all" { "已开启 WhatsApp 已读回执" } else { "已关闭 WhatsApp 已读回执" },
+                "online" => if value == "all" { "已开启 WhatsApp 在线状态" } else { "已隐藏 WhatsApp 在线状态" },
+                _ => "WhatsApp 已确认隐私设置",
+            };
+            emit("privacy.set_result", json!({"requestId": request_id, "category": category, "value": value, "ok": true, "message": label}));
+            JNI_TRUE
+        }
+        Err(e) => { fail(format!("WhatsApp 未确认隐私设置：{e}")); JNI_TRUE }
+    }
+}
+
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_com_ctomall_chatdesk_bridge_ChatDeskNativeBridge_nativeLabelsView(
     mut env: JNIEnv,

@@ -241,4 +241,11 @@
 
   **v4.51.0 发布后核对（2026-12-19）**：GitHub Actions run `50483129601` attempt 1 成功；GitHub Release `v4.51.0` 非草稿、非预发布，资产 `chatdesk-v4.51.0.apk` 60,213,742 bytes、SHA-256 `5038dd0430e81e5cac0252803b395572ff7c0ff5af11b791d6e9253751df214e`（与 update.json 一致），V3 签名证书与旧版一致。模拟器 4.50.0 正式版工具页实际发现「发现新版本 v4.51.0」；随后用线上 4.51.0 APK 覆盖安装成功（versionCode 4051000）。证据：`docs/evidence/v4.51.0-release/01-update-found.png|xml`。
 
+### v4.52.0 进展（2026-12-19）
+
+- **真实 WhatsApp 隐私设置读写已接通**：`nativeFetchPrivacy` → `fetch_privacy_settings()` → `privacy.result`（ReadReceipts、Online、Last、Profile、Status、GroupAdd）；`nativeSetPrivacy` → `set_privacy_setting()` → `privacy.set_result`。
+- 设置页「隐私」新增「WhatsApp 隐私（真实账号设置）」：已读回执开关（all/none）、显示在线状态开关（all/match_last_seen）、其余只读展示的可见范围、刷新；原「本机偏好」保留并标明不写 WhatsApp。
+- JNI 导出 **51 个**；单元回归 **98 项通过**；双 ABI 桥库随 **v4.52.0 / 4052000** 发布。
+- 未做：Last/Profile/Status/GroupAdd 编辑 UI、链接预览开关、消失消息（默认/群组）、状态/动态、真实头像下载等。
+
 注：以上“已接通”指前端入口 → Manager → 新增 JNI → `whatsapp-rust` 调用 → 事件回执路径已实现并通过可控桥测试；**没有真实已登录账号做网络验收**，真实服务器是否接受由真机校准。

@@ -39,6 +39,8 @@ internal interface ChatBridgePort {
     fun labelAction(requestId: String, action: String, labelId: String, chatJid: String, name: String): Boolean = false
     fun starMessage(requestId: String, chatJid: String, messageId: String, fromMe: Boolean, senderJid: String, star: Boolean): Boolean = false
     fun sendTextQuoted(chatJid: String, text: String, quotedId: String): String? = null
+    fun fetchPrivacy(requestId: String): Boolean = false
+    fun setPrivacy(requestId: String, category: String, value: String): Boolean = false
 }
 
 internal object NativeChatBridgePort : ChatBridgePort {
@@ -70,6 +72,9 @@ internal object NativeChatBridgePort : ChatBridgePort {
         ChatDeskNativeBridge.starMessage(requestId, chatJid, messageId, fromMe, senderJid, star)
     override fun sendTextQuoted(chatJid: String, text: String, quotedId: String) =
         ChatDeskNativeBridge.sendTextQuoted(chatJid, text, quotedId)
+    override fun fetchPrivacy(requestId: String) = ChatDeskNativeBridge.fetchPrivacy(requestId)
+    override fun setPrivacy(requestId: String, category: String, value: String) =
+        ChatDeskNativeBridge.setPrivacy(requestId, category, value)
     override fun download(chatJid: String, id: String, kind: String, destination: String): Boolean = when (kind) {
         "IMAGE" -> ChatDeskNativeBridge.downloadImage(chatJid, id, destination)
         "VIDEO" -> ChatDeskNativeBridge.downloadVideo(chatJid, id, destination)

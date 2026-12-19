@@ -18,6 +18,7 @@ import com.ctomall.chatdesk.bridge.ChatDeskPeerInfo
 import com.ctomall.chatdesk.bridge.ChatDeskPeerPresence
 import com.ctomall.chatdesk.bridge.ChatDeskChatPresence
 import com.ctomall.chatdesk.bridge.ChatDeskLabel
+import com.ctomall.chatdesk.bridge.ChatDeskWhatsAppPrivacy
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -74,6 +75,10 @@ var labelMemberships by mutableStateOf<Set<String>>(emptySet())
 var pendingLabelActions by mutableStateOf<Set<String>>(emptySet())
     private set
 var pendingStars by mutableStateOf<Set<String>>(emptySet())
+    private set
+var whatsappPrivacy by mutableStateOf<ChatDeskWhatsAppPrivacy?>(null)
+    private set
+var pendingPrivacy by mutableStateOf<Set<String>>(emptySet())
     private set
 var profileUi by mutableStateOf(ChatDeskProfileUi())
     private set
@@ -439,6 +444,8 @@ messages = raw.messages.mapValues { (_, lines) -> lines.map { line -> if (line.t
                         labelMemberships = emptySet()
                         pendingLabelActions = emptySet()
                         pendingStars = emptySet()
+                        whatsappPrivacy = null
+                        pendingPrivacy = emptySet()
                         profileUi = ChatDeskProfileUi()
                     }
                     save()
@@ -674,6 +681,18 @@ messages = raw.messages.mapValues { (_, lines) -> lines.map { line -> if (line.t
             is ChatDeskBridgeEvent.StarUpdated -> {
                 val next = ChatDeskBridgeCacheOps.applyStarred(cache, event.chatJid, event.messageId, event.starred)
                 if (next != cache) { cache = next; save() }
+            }
+            is ChatDeskBridgeEvent.PrivacyResult -> {
+                if (event.ok && event.privacy != null) {
+                    whatsappPrivacy = event.privacy
+                } else if (!event.ok) {
+                    toast(event.message.ifBlank { "无法读取 WhatsApp 隐私设置" })
+                }
+            }
+            is ChatDeskBridgeEvent.PrivacySetResult -> {
+                pendingPrivacy = pendingPrivacy - event.category
+                toast(event.message.ifBlank { if (event.ok) "WhatsApp 已确认隐私设置" else "WhatsApp 未确认隐私设置" })
+                if (event.ok) refreshPrivacy()
             }
             is ChatDeskBridgeEvent.Failure -> toast(event.message)
             else -> Unit
@@ -913,6 +932,45 @@ messages = raw.messages.mapValues { (_, lines) -> lines.map { line -> if (line.t
                 if (pendingKey in pendingStars) {
                     pendingStars = pendingStars - pendingKey
                     toast("等待 WhatsApp 确认标星超时，请稍后重试")
+                }
+            }
+        }
+    }
+
+    /** Reads the real WhatsApp account privacy settings (read receipts, online, last seen, profile, status, groups). */
+    fun refreshPrivacy() {
+        if (state.phase != "connected" || !initialized) return
+        val requestId = "privacy-fetch-${System.currentTimeMillis()}-${System.nanoTime()}"
+        scope.launch {
+            val dispatched = chatPort.fetchPrivacy(requestId)
+            if (!dispatched) main.post { toast("无法读取 WhatsApp 隐私设置，请确认已连接") }
+        }
+    }
+
+    /** Writes a real WhatsApp privacy setting; state changes only after the matching server result. */
+    fun setPrivacy(category: String, value: String) {
+        if (state.phase != "connected" || !initialized) { toast("尚未连接 WhatsApp，隐私设置未提交"); return }
+        val cleanCat = category.trim().lowercase()
+        val cleanVal = value.trim().lowercase()
+        if (cleanCat.isBlank() || cleanVal.isBlank()) return
+        if (cleanCat in pendingPrivacy) return
+        pendingPrivacy = pendingPrivacy + cleanCat
+        val requestId = "privacy-set-${System.currentTimeMillis()}-${System.nanoTime()}"
+        scope.launch {
+            val dispatched = chatPort.setPrivacy(requestId, cleanCat, cleanVal)
+            if (!dispatched) main.post {
+                if (cleanCat in pendingPrivacy) {
+                    pendingPrivacy = pendingPrivacy - cleanCat
+                    toast("无法提交 WhatsApp 隐私设置，请确认已连接")
+                }
+            }
+        }
+        scope.launch {
+            delay(20_000L)
+            main.post {
+                if (cleanCat in pendingPrivacy) {
+                    pendingPrivacy = pendingPrivacy - cleanCat
+                    toast("等待 WhatsApp 确认隐私设置超时，请稍后重试")
                 }
             }
         }

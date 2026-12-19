@@ -41,6 +41,10 @@ data class ChatDeskPeerPresence(val jid: String, val status: String = "", val la
 data class ChatDeskChatPresence(val chatJid: String, val senderJid: String = "", val state: String = "")
 data class ChatDeskLabel(val id: String, val name: String, val color: Int = 0, val active: Boolean = true)
 data class ChatDeskLabelMembership(val labelId: String, val chatJid: String)
+data class ChatDeskWhatsAppPrivacy(
+    val readReceipts: String = "", val online: String = "", val lastSeen: String = "",
+    val profile: String = "", val status: String = "", val groupAdd: String = ""
+)
 
 data class ChatDeskIncomingMessage(
     val id: String,
@@ -116,6 +120,8 @@ data class LabelActionResult(val requestId: String, val action: String, val labe
 data class LabelsChanged(val kind: String) : ChatDeskBridgeEvent
 data class StarResult(val requestId: String, val chatJid: String, val messageId: String, val starred: Boolean, val ok: Boolean, val message: String) : ChatDeskBridgeEvent
 data class StarUpdated(val chatJid: String, val messageId: String, val starred: Boolean, val fromMe: Boolean) : ChatDeskBridgeEvent
+data class PrivacyResult(val requestId: String, val ok: Boolean, val message: String, val privacy: ChatDeskWhatsAppPrivacy?) : ChatDeskBridgeEvent
+data class PrivacySetResult(val requestId: String, val category: String, val value: String, val ok: Boolean, val message: String) : ChatDeskBridgeEvent
 data class Failure(val message: String) : ChatDeskBridgeEvent
 }
 
@@ -343,6 +349,17 @@ p.optString("requestId"), p.optBoolean("ok", false), p.optBoolean("cleared", fal
             "message.starred" -> ChatDeskBridgeEvent.StarUpdated(
                 p.optString("chatJid"), p.optString("messageId"), p.optBoolean("starred", false), p.optBoolean("fromMe", false)
             )
+            "privacy.result" -> ChatDeskBridgeEvent.PrivacyResult(
+                p.optString("requestId"), p.optBoolean("ok", false), p.optString("message"),
+                if (p.optBoolean("ok", false)) ChatDeskWhatsAppPrivacy(
+                    p.optString("readReceipts"), p.optString("online"), p.optString("lastSeen"),
+                    p.optString("profile"), p.optString("status"), p.optString("groupAdd")
+                ) else null
+            )
+            "privacy.set_result" -> ChatDeskBridgeEvent.PrivacySetResult(
+                p.optString("requestId"), p.optString("category"), p.optString("value"),
+                p.optBoolean("ok", false), p.optString("message")
+            )
             "bridge.error" -> ChatDeskBridgeEvent.Failure(p.optString("message", "协议桥错误"))
             else -> ChatDeskBridgeEvent.Failure("未知事件：$type")
         }
@@ -399,6 +416,8 @@ is ChatDeskBridgeEvent.LabelActionResult -> current.copy(lastEventType = "label.
 is ChatDeskBridgeEvent.LabelsChanged -> current.copy(lastEventType = "labels.changed")
 is ChatDeskBridgeEvent.StarResult -> current.copy(lastEventType = "star.result")
 is ChatDeskBridgeEvent.StarUpdated -> current.copy(lastEventType = "message.starred")
+is ChatDeskBridgeEvent.PrivacyResult -> current.copy(lastEventType = "privacy.result")
+is ChatDeskBridgeEvent.PrivacySetResult -> current.copy(lastEventType = "privacy.set_result")
 // `bridge.error` is also emitted by ordinary actions (send/edit/download/block/profile failures).
 // It must not masquerade as a transport disconnect; only an explicit `bridge.state` event may change
 // phase/connected/loggedIn. The message is still surfaced for diagnostics and Toast feedback.

@@ -71,6 +71,8 @@ object ChatDeskNativeBridge {
     private external fun nativeLabelAction(requestId: String, action: String, labelId: String, chatJid: String, name: String): Boolean
     private external fun nativeStarMessage(requestId: String, chatJid: String, messageId: String, fromMe: Boolean, senderJid: String, star: Boolean): Boolean
     private external fun nativeSendTextQuoted(chatJid: String, text: String, quotedId: String): String?
+    private external fun nativeFetchPrivacy(requestId: String): Boolean
+    private external fun nativeSetPrivacy(requestId: String, category: String, value: String): Boolean
 
     fun version(): String = if (isLoaded) runCatching { nativeVersion() }.getOrDefault("") else ""
     fun init(filesDir: String, listener: BridgeEventListener): Boolean =
@@ -169,4 +171,9 @@ object ChatDeskNativeBridge {
             runCatching { nativeStarMessage(requestId, chatJid, messageId, fromMe, senderJid, star) }.getOrDefault(false)
     fun sendTextQuoted(chatJid: String, text: String, quotedId: String): String? =
         if (isLoaded) runCatching { nativeSendTextQuoted(chatJid, text, quotedId) }.getOrNull() else null
+    fun fetchPrivacy(requestId: String): Boolean =
+        isLoaded && requestId.isNotBlank() && runCatching { nativeFetchPrivacy(requestId) }.getOrDefault(false)
+    fun setPrivacy(requestId: String, category: String, value: String): Boolean =
+        isLoaded && requestId.isNotBlank() && category.isNotBlank() && value.isNotBlank() &&
+            runCatching { nativeSetPrivacy(requestId, category, value) }.getOrDefault(false)
 }
