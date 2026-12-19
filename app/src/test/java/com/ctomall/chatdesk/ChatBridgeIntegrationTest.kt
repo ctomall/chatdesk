@@ -28,6 +28,7 @@ class ChatBridgeIntegrationTest {
         val actions = java.util.concurrent.CopyOnWriteArrayList<Triple<String, String, String>>()
         val reports = java.util.concurrent.CopyOnWriteArrayList<String>()
         val savedContacts = java.util.concurrent.CopyOnWriteArrayList<String>()
+        val votes = java.util.concurrent.CopyOnWriteArrayList<String>()
         override fun chatAction(requestId: String, chatJid: String, action: String): Boolean { actions += Triple(requestId, chatJid, action); return true }
         override fun blockContact(requestId: String, chatJid: String, block: Boolean): Boolean { actions += Triple(requestId, chatJid, if (block) "block" else "unblock"); return true }
         override fun reportSpam(requestId: String, chatJid: String, messageId: String, senderJid: String, timestampMillis: Long, flow: String): Boolean {
@@ -36,6 +37,10 @@ class ChatBridgeIntegrationTest {
         }
         override fun saveContact(requestId: String, jid: String, fullName: String, firstName: String): Boolean {
             savedContacts += listOf(requestId, jid, fullName, firstName).joinToString("|")
+            return true
+        }
+        override fun votePoll(requestId: String, chatJid: String, messageId: String, optionsText: String): Boolean {
+            votes += listOf(requestId, chatJid, messageId, optionsText).joinToString("|")
             return true
         }
         override fun mediaAvailable(chatJid: String, id: String) = true
@@ -157,6 +162,47 @@ class ChatBridgeIntegrationTest {
         val lid = "123456789012345@lid"
         manager.saveContact(lid)
         assertEquals("LID-only chats must not be sent to save_contact", 1, port.savedContacts.size)
+    }
+
+    @Test fun pollVoteUsesStoredPollIdThenAppliesServerTalliesAndOwnSelection() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val port = Port()
+        val manager = ChatDeskBridgeManager.withPort(context, port)
+        manager.start()
+        port.emit("bridge.state", """{"state":"connected","ownJid":"poll-owner@s.whatsapp.net"}""")
+        await { manager.state.connected }
+        val jid = "poll-target@s.whatsapp.net"
+        port.emit("message.received", """{"id":"poll-1","chatJid":"$jid","senderJid":"$jid","senderName":"投票联系人","fromMe":false,"timestamp":1000,"text":"","msgType":"POLL","pollQuestion":"选哪项？","pollOptions":["A","B"],"pollSelectable":1,"ownJid":"poll-owner@s.whatsapp.net"}""")
+        await { manager.cache.messages[jid].orEmpty().any { it.id == "poll-1" } }
+        assertTrue(manager.cache.messages[jid]!!.single().pollVoteCounts.isEmpty())
+
+        manager.votePoll(jid, "poll-1", listOf("A"))
+        await { port.votes.size == 1 }
+        val parts = port.votes.single().split("|", limit = 4)
+        assertEquals(jid, parts[1])
+        assertEquals("poll-1", parts[2])
+        assertEquals("A", parts[3])
+        assertTrue("$jid|poll-1" in manager.pendingPollVotes)
+        // Repeated taps are ignored while this poll vote is pending.
+        manager.votePoll(jid, "poll-1", listOf("B"))
+        assertEquals(1, port.votes.size)
+
+        port.emit("poll.vote_result", """{"requestId":"${parts[0]}","chatJid":"$jid","messageId":"poll-1","ok":true,"myVotes":["A"],"message":"已提交投票"}""")
+        await { manager.pendingPollVotes.isEmpty() }
+        assertEquals(listOf("A"), manager.cache.messages[jid]!!.single().pollMyVotes)
+
+        port.emit("poll.updated", """{"chatJid":"$jid","messageId":"poll-1","options":[{"name":"A","votes":2},{"name":"B","votes":1}],"myVotes":["A"]}""")
+        await { manager.cache.messages[jid]!!.single().pollVoteCounts == listOf(2, 1) }
+        assertEquals(listOf("A"), manager.cache.messages[jid]!!.single().pollMyVotes)
+
+        // A failure result must not clear the already-confirmed selection.
+        manager.votePoll(jid, "poll-1", listOf("B"))
+        await { port.votes.size == 2 }
+        val failed = port.votes.last().substringBefore('|')
+        port.emit("poll.vote_result", """{"requestId":"$failed","chatJid":"$jid","messageId":"poll-1","ok":false,"myVotes":[],"message":"服务器拒绝"}""")
+        await { manager.pendingPollVotes.isEmpty() }
+        assertEquals(listOf("A"), manager.cache.messages[jid]!!.single().pollMyVotes)
+        assertEquals(listOf(2, 1), manager.cache.messages[jid]!!.single().pollVoteCounts)
     }
     @Test fun realManagerUsesInjectedPortAndAppliesServerReceiptWithoutWritingLocalWorkspace() {
         val context = ApplicationProvider.getApplicationContext<Context>()

@@ -47,6 +47,7 @@ object ChatDeskNativeBridge {
     private external fun nativeSendLocation(chatJid: String, latitude: Double, longitude: Double, name: String): String?
     private external fun nativeSendContact(chatJid: String, displayName: String, phone: String): String?
     private external fun nativeSendPoll(chatJid: String, question: String, optionsText: String, selectableCount: Int): String?
+    private external fun nativeVotePoll(requestId: String, chatJid: String, messageId: String, optionsText: String): Boolean
     private external fun nativeMarkRead(chatJid: String, idsText: String): Boolean
     private external fun nativeMarkGroupRead(chatJid: String, entriesText: String): Int
     private external fun nativeMarkPlayed(chatJid: String, messageId: String, senderJid: String): Boolean
@@ -102,6 +103,9 @@ object ChatDeskNativeBridge {
         if (isLoaded) runCatching { nativeSendContact(chatJid, displayName, phone) }.getOrNull() else null
     fun sendPoll(chatJid: String, question: String, optionsText: String, selectableCount: Int): String? =
         if (isLoaded) runCatching { nativeSendPoll(chatJid, question, optionsText, selectableCount) }.getOrNull() else null
+    fun votePoll(requestId: String, chatJid: String, messageId: String, optionsText: String): Boolean =
+        isLoaded && requestId.isNotBlank() && chatJid.isNotBlank() && messageId.isNotBlank() &&
+            runCatching { nativeVotePoll(requestId, chatJid, messageId, optionsText) }.getOrDefault(false)
     fun markRead(chatJid: String, ids: List<String>): Boolean =
         isLoaded && ids.isNotEmpty() && runCatching { nativeMarkRead(chatJid, ids.joinToString("\n")) }.getOrDefault(false)
     fun markGroupRead(chatJid: String, entries: List<Pair<String, String>>): Int =

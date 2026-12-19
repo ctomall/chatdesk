@@ -25,6 +25,8 @@ data class ChatDeskContactResolution(
     val message: String = ""
 )
 
+data class ChatDeskPollOption(val name: String, val votes: Int)
+
 data class ChatDeskIncomingMessage(
     val id: String,
     val chatJid: String,
@@ -81,6 +83,8 @@ data class AboutResult(val requestId: String, val ok: Boolean, val cleared: Bool
 data class ChatLocked(val chatJid: String, val locked: Boolean) : ChatDeskBridgeEvent
 data class ReportResult(val requestId: String, val chatJid: String, val ok: Boolean, val reportId: String, val message: String) : ChatDeskBridgeEvent
 data class ContactActionResult(val requestId: String, val jid: String, val action: String, val ok: Boolean, val message: String) : ChatDeskBridgeEvent
+data class PollUpdated(val chatJid: String, val messageId: String, val options: List<ChatDeskPollOption>, val myVotes: List<String>) : ChatDeskBridgeEvent
+data class PollVoteResult(val requestId: String, val chatJid: String, val messageId: String, val ok: Boolean, val myVotes: List<String>, val message: String) : ChatDeskBridgeEvent
 data class Failure(val message: String) : ChatDeskBridgeEvent
 }
 
@@ -219,6 +223,27 @@ p.optString("requestId"), p.optBoolean("ok", false), p.optBoolean("cleared", fal
                 p.optString("requestId"), p.optString("jid"), p.optString("action"),
                 p.optBoolean("ok", false), p.optString("message")
             )
+            "poll.updated" -> {
+                val arr = p.optJSONArray("options")
+                val options = (0 until (arr?.length() ?: 0)).mapNotNull { i ->
+                    val o = arr?.optJSONObject(i) ?: return@mapNotNull null
+                    ChatDeskPollOption(o.optString("name"), o.optInt("votes", 0))
+                }
+                val votes = p.optJSONArray("myVotes")
+                ChatDeskBridgeEvent.PollUpdated(
+                    p.optString("chatJid"), p.optString("messageId"), options,
+                    (0 until (votes?.length() ?: 0)).map { votes?.optString(it).orEmpty() }.filter { it.isNotBlank() }
+                )
+            }
+            "poll.vote_result" -> {
+                val votes = p.optJSONArray("myVotes")
+                ChatDeskBridgeEvent.PollVoteResult(
+                    p.optString("requestId"), p.optString("chatJid"), p.optString("messageId"),
+                    p.optBoolean("ok", false),
+                    (0 until (votes?.length() ?: 0)).map { votes?.optString(it).orEmpty() }.filter { it.isNotBlank() },
+                    p.optString("message")
+                )
+            }
             "bridge.error" -> ChatDeskBridgeEvent.Failure(p.optString("message", "协议桥错误"))
             else -> ChatDeskBridgeEvent.Failure("未知事件：$type")
         }
@@ -259,6 +284,8 @@ is ChatDeskBridgeEvent.AboutResult -> current.copy(lastEventType = "profile.abou
 is ChatDeskBridgeEvent.ChatLocked -> current.copy(lastEventType = "chat.lock_updated")
 is ChatDeskBridgeEvent.ReportResult -> current.copy(lastEventType = "report.result")
 is ChatDeskBridgeEvent.ContactActionResult -> current.copy(lastEventType = "contact.action_result")
+is ChatDeskBridgeEvent.PollUpdated -> current.copy(lastEventType = "poll.updated")
+is ChatDeskBridgeEvent.PollVoteResult -> current.copy(lastEventType = "poll.vote_result")
 // `bridge.error` is also emitted by ordinary actions (send/edit/download/block/profile failures).
 // It must not masquerade as a transport disconnect; only an explicit `bridge.state` event may change
 // phase/connected/loggedIn. The message is still surfaced for diagnostics and Toast feedback.

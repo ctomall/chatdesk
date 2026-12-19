@@ -47,6 +47,8 @@ var pendingChatActions by mutableStateOf<Map<String, String>>(emptyMap())
     private set
 var pendingBlockRequests by mutableStateOf<Map<String, PendingBlockRequest>>(emptyMap())
     private set
+var pendingPollVotes by mutableStateOf<Set<String>>(emptySet())
+    private set
 var profileUi by mutableStateOf(ChatDeskProfileUi())
     private set
 
@@ -528,6 +530,29 @@ messages = raw.messages.mapValues { (_, lines) -> lines.map { line -> if (line.t
                     toast(event.message.ifBlank { if (event.ok) "已保存到 WhatsApp 联系人" else "WhatsApp 未确认保存联系人" })
                 }
             }
+            is ChatDeskBridgeEvent.PollUpdated -> {
+                val key = ChatDeskBridgeCacheOps.canonical(cache, event.chatJid)
+                val line = cache.messages[key].orEmpty().firstOrNull { it.id == event.messageId }
+                if (line != null) {
+                    val counts = line.pollOptions.map { name -> event.options.firstOrNull { it.name == name }?.votes ?: 0 }
+                    val next = ChatDeskBridgeCacheOps.applyPollUpdated(cache, key, event.messageId, counts, event.myVotes)
+                    if (next != cache) { cache = next; save() }
+                }
+            }
+            is ChatDeskBridgeEvent.PollVoteResult -> {
+                val key = ChatDeskBridgeCacheOps.canonical(cache, event.chatJid)
+                pendingPollVotes = pendingPollVotes - "$key|${event.messageId}"
+                if (event.ok) {
+                    val line = cache.messages[key].orEmpty().firstOrNull { it.id == event.messageId }
+                    if (line != null) {
+                        val next = ChatDeskBridgeCacheOps.applyPollUpdated(cache, key, event.messageId, line.pollVoteCounts, event.myVotes)
+                        if (next != cache) { cache = next; save() }
+                    }
+                    toast(event.message.ifBlank { "已提交投票" })
+                } else {
+                    toast(event.message.ifBlank { "WhatsApp 未确认投票" })
+                }
+            }
             is ChatDeskBridgeEvent.Failure -> toast(event.message)
             else -> Unit
         }
@@ -564,6 +589,36 @@ messages = raw.messages.mapValues { (_, lines) -> lines.map { line -> if (line.t
         scope.launch {
             val dispatched = chatPort.saveContact(requestId, key, fullName, firstName)
             if (!dispatched) main.post { toast("无法保存联系人，请确认已连接") }
+        }
+    }
+
+    /** Casts a real vote for a stored WhatsApp poll. The selected options must match the poll definition. */
+    fun votePoll(chatJid: String, messageId: String, selected: List<String>) {
+        if (state.phase != "connected" || !initialized) { toast("尚未连接 WhatsApp，投票未提交"); return }
+        val key = ChatDeskBridgeCacheOps.canonical(cache, chatJid)
+        val clean = selected.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+        if (clean.isEmpty()) { toast("请选择至少一个投票选项"); return }
+        val voteKey = "$key|$messageId"
+        if (voteKey in pendingPollVotes) return
+        val requestId = "poll-${System.currentTimeMillis()}-${System.nanoTime()}"
+        pendingPollVotes = pendingPollVotes + voteKey
+        scope.launch {
+            val dispatched = chatPort.votePoll(requestId, key, messageId, clean.joinToString("\n"))
+            if (!dispatched) main.post {
+                if (voteKey in pendingPollVotes) {
+                    pendingPollVotes = pendingPollVotes - voteKey
+                    toast("无法提交投票，请确认已连接")
+                }
+            }
+        }
+        scope.launch {
+            delay(20_000L)
+            main.post {
+                if (voteKey in pendingPollVotes) {
+                    pendingPollVotes = pendingPollVotes - voteKey
+                    toast("等待 WhatsApp 确认投票超时，请稍后重试")
+                }
+            }
         }
     }
 

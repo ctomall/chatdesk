@@ -27,6 +27,7 @@ internal interface ChatBridgePort {
     fun blockingState(requestId: String, chatJid: String): Boolean = false
     fun reportSpam(requestId: String, chatJid: String, messageId: String, senderJid: String, timestampMillis: Long, flow: String): Boolean = false
     fun saveContact(requestId: String, jid: String, fullName: String, firstName: String): Boolean = false
+    fun votePoll(requestId: String, chatJid: String, messageId: String, optionsText: String): Boolean = false
 }
 
 internal object NativeChatBridgePort : ChatBridgePort {
@@ -42,6 +43,8 @@ internal object NativeChatBridgePort : ChatBridgePort {
         ChatDeskNativeBridge.reportSpam(requestId, chatJid, messageId, senderJid, timestampMillis, flow)
     override fun saveContact(requestId: String, jid: String, fullName: String, firstName: String) =
         ChatDeskNativeBridge.saveContact(requestId, jid, fullName, firstName)
+    override fun votePoll(requestId: String, chatJid: String, messageId: String, optionsText: String) =
+        ChatDeskNativeBridge.votePoll(requestId, chatJid, messageId, optionsText)
     override fun download(chatJid: String, id: String, kind: String, destination: String): Boolean = when (kind) {
         "IMAGE" -> ChatDeskNativeBridge.downloadImage(chatJid, id, destination)
         "VIDEO" -> ChatDeskNativeBridge.downloadVideo(chatJid, id, destination)

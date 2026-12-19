@@ -48,6 +48,8 @@ data class ChatDeskLine(
     val pollQuestion: String = "",
     val pollOptions: List<String> = emptyList(),
     val pollSelectable: Int = 0,
+    val pollVoteCounts: List<Int> = emptyList(),
+    val pollMyVotes: List<String> = emptyList(),
     val playedSent: Boolean = false
 )
 
@@ -609,6 +611,22 @@ object ChatDeskBridgeCacheOps {
         val thread = cache.threads.firstOrNull { it.jid == key } ?: return cache
         if (thread.blocked == blocked) return cache
         return cache.copy(threads = cache.threads.map { if (it.jid == key) it.copy(blocked = blocked) else it })
+    }
+
+    /** Applies decrypted poll tallies to the existing POLL message line in the given chat. */
+    fun applyPollUpdated(cache: ChatDeskBridgeCache, chatJid: String, messageId: String, counts: List<Int>, myVotes: List<String>): ChatDeskBridgeCache {
+        val key = canonical(cache, chatJid)
+        val lines = cache.messages[key] ?: return cache
+        var changed = false
+        val next = lines.map { line ->
+            if (line.id == messageId && line.msgType.equals("POLL", ignoreCase = true)) {
+                val updated = line.copy(pollVoteCounts = counts, pollMyVotes = myVotes.ifEmpty { line.pollMyVotes })
+                if (updated != line) changed = true
+                updated
+            } else line
+        }
+        if (!changed) return cache
+        return cache.copy(messages = cache.messages + (key to next))
     }
 
     fun applyContactNames(cache: ChatDeskBridgeCache, names: List<ChatDeskBridgeEvent.ContactName>): ChatDeskBridgeCache {

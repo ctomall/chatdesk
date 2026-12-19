@@ -29,7 +29,7 @@ fun BridgeGuideFeature(store: ChatDeskStore) {
     Spacer(Modifier.height(10.dp))
     GuideBlock(
         "发送内容",
-        "进入已连接的 WhatsApp 聊天页，点输入栏回形针：“发送内容”面板提供图片、视频、文件、位置、联系人、投票。视频与文件分开选择，“文件”不会自动改成视频。图片/视频/文件/位置/联系人会先显示收件人与内容摘要，点“发送”才会发出；取消或拒绝权限不清空草稿。投票仍使用“创建投票”表单，ChatDesk 内暂不支持参与投票。"
+        "进入已连接的 WhatsApp 聊天页，点输入栏回形针：“发送内容”面板提供图片、视频、文件、位置、联系人、投票。视频与文件分开选择，“文件”不会自动改成视频。图片/视频/文件/位置/联系人会先显示收件人与内容摘要，点“发送”才会发出；取消或拒绝权限不清空草稿。投票使用“创建投票”表单创建；发出后可点按气泡里的选项投票，票数以 WhatsApp 回执为准。"
     )
     Spacer(Modifier.height(10.dp))
     GuideBlock(
@@ -49,7 +49,7 @@ fun BridgeGuideFeature(store: ChatDeskStore) {
     Spacer(Modifier.height(10.dp))
     GuideBlock(
         "本机记录与暂不支持",
-        "“仅记在本机”的新建记录只保存在这台设备，本机页的“添加内容”只通过其他应用分享，不会进入 WhatsApp 外发；本机“近况”和联系人拉黑标记也仅保存在本机。底部只保留“聊天”“工具”两个主入口；本机近况、本机通话记录收在“工具 → 本机工作台（非 WhatsApp）”，都不会接入 WhatsApp。当前暂不支持：新建/管理群组、WhatsApp 状态/动态、语音/视频通话、参加投票或查看票数、OGG/Opus 原生语音条、头像/资料图片与联系人资料详情页、视频内置播放器或转码，以及找回 WhatsApp 未下发的历史媒体。"
+        "“仅记在本机”的新建记录只保存在这台设备，本机页的“添加内容”只通过其他应用分享，不会进入 WhatsApp 外发；本机“近况”和联系人拉黑标记也仅保存在本机。底部只保留“聊天”“工具”两个主入口；本机近况、本机通话记录收在“工具 → 本机工作台（非 WhatsApp）”，都不会接入 WhatsApp。当前暂不支持：新建/管理群组、WhatsApp 状态/动态、语音/视频通话、OGG/Opus 原生语音条、头像/资料图片与联系人资料详情页、视频内置播放器或转码，以及找回 WhatsApp 未下发的历史媒体。"
     )
     Spacer(Modifier.height(14.dp))
     DsButton("去聊天列表", { store.navigate(Screen.Tab(TabId.Chats)) }, Modifier.fillMaxWidth(), kind = ButtonKind.Primary, icon = "chat")

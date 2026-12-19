@@ -155,12 +155,16 @@
 - **添加到联系人**：新增 `nativeSaveContact(requestId, jid, fullName, firstName)` → `contact.action_result`；调用 `chat_actions().save_contact(...)`（WhatsApp app-state）。聊天菜单与资料页入口接通；仅接受 `@s.whatsapp.net`，LID-only 明确提示需等待号码映射。
 - 桥接端口 `ChatBridgePort` / `ChatBridgeNativeBridge` / contract 解析 / Manager 事件处理同步更新；新增集成测试覆盖「锁定等待成功回执 → 成功 → 远端 unlock 事件」「举报发起参数」「保存 WhatsApp 联系人」「LID 不外发」。单元测试 **91 项通过（原 90 + 新增 1）**，debug 构建成功；x86_64 与 arm64-v8a 桥库重新编译并写入 jniLibs。
 
+### 后续版本新增（v4.43.0）
+
+- **投票与票数（M1/M2）已完成**：`nativeVotePoll`；Rust 内存保存 poll creation 元数据与 message secret（收到与自己创建都保存）；入站 `poll_update_message` 解密并 `aggregate_votes` → `poll.updated`；`poll.vote_result` 成功回执；`ChatDeskLine.pollVoteCounts/pollMyVotes`；气泡选项可点（单选直接投，多选弹选择框，显示票数/已选/自己的票）；发送中防重复。
+- 本批与前面的聊天锁定/举报/保存联系人一起作为 **v4.43.0** 发布（versionCode 4043000，92 项单元测试通过，含 1 次 run 的投票集成回放）；发布方式与 4.42.0 相同：GitHub Release + 在线更新。
+
 ### 下一步（按序）
 
-1. 投票互动与票数（M1/M2）：保留 poll creation message secret → `nativeVotePoll` → 聚合 `poll.updated` → 前端选项可点。
-2. 群组（G1–G6）与标签（P4）、头像/在线/签名（P8）、presence/chatstate（P10）。
-3. 其他协议能力（Q6）：引用回复、星标、清空/删除聊天、已读隐私/消失消息/链接预览等。
-4. 状态/动态（S1/S2，协议直连）；备注/媒体可见度本机功能（P6/P7）。
-5. 剩余测试、设备证据与验看版。
+1. 群组（G1–G6）与标签（P4）、头像/在线/签名（P8）、presence/chatstate（P10）。
+2. 其他协议能力（Q6）：引用回复、星标、清空/删除聊天、已读隐私/消失消息/链接预览等。
+3. 状态/动态（S1/S2，协议直连）；备注/媒体可见度本机功能（P6/P7）。
+4. 剩余测试、设备证据与验看版。
 
 注：以上“已接通”指前端入口 → Manager → 新增 JNI → `whatsapp-rust` 调用 → 事件回执路径已实现并通过可控桥测试；**没有真实已登录账号做网络验收**，真实服务器是否接受由真机校准。

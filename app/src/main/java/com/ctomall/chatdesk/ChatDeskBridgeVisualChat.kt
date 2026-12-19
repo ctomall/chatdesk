@@ -291,7 +291,8 @@ private fun VisualAudioContent(c: DsColors, line: ChatDeskLine, mine: Boolean, t
 private fun VisualBridgeBubble(
     c: DsColors, line: ChatDeskLine, onTap: () -> Unit, onOpenDocument: (ChatDeskLine) -> Unit,
     onOpenLocation: (ChatDeskLine) -> Unit, onOpenContact: (ChatDeskLine) -> Unit, onAudioPlayed: (ChatDeskLine) -> Unit,
-    mediaUi: BridgeMediaUi?, onDownloadMedia: (ChatDeskLine) -> Unit
+    mediaUi: BridgeMediaUi?, onDownloadMedia: (ChatDeskLine) -> Unit,
+    onPollOption: (ChatDeskLine, String) -> Unit = { _, _ -> }
 ) {
     val mine = line.fromMe
     val shape = RoundedCornerShape(17.dp, 17.dp, if (mine) 4.dp else 17.dp, if (mine) 17.dp else 4.dp)
@@ -375,16 +376,32 @@ private fun VisualBridgeBubble(
                         if (line.pollOptions.isNotEmpty()) {
                             Spacer(Modifier.height(5.dp))
                             line.pollOptions.forEachIndexed { index, option ->
-                                Row(Modifier.fillMaxWidth().padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                                val votes = line.pollVoteCounts.getOrNull(index)
+                                val chosen = option in line.pollMyVotes
+                                Row(
+                                    Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp))
+                                        .pressClickable(scaleDown = 0.985f, onClick = { onPollOption(line, option) })
+                                        .padding(vertical = 2.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
                                     Box(Modifier.size(19.dp).clip(CircleShape).background(if (mine) c.surface.copy(alpha = .8f) else c.surface), contentAlignment = Alignment.Center) {
-                                        Text("${index + 1}", color = c.accentInk, fontSize = 9.5.sp, fontWeight = FontWeight.Bold)
+                                        Text(if (chosen) "✓" else "${index + 1}", color = c.accentInk, fontSize = 9.5.sp, fontWeight = FontWeight.Bold)
                                     }
                                     Spacer(Modifier.width(6.dp))
-                                    Text(option, color = textColor, fontSize = 13.5.sp, lineHeight = 18.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                    Text(option, color = textColor, fontSize = 13.5.sp, lineHeight = 18.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                                    if (votes != null) Text("$votes", color = metaColor, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 6.dp))
                                 }
                             }
                         }
-                        Text("请到 WhatsApp 客户端参与投票", color = metaColor, fontSize = 10.sp, modifier = Modifier.padding(top = 4.dp))
+                        Text(
+                            when {
+                                line.pollSelectable > 1 && line.pollMyVotes.isNotEmpty() -> "已投票 · 点按选项可改票"
+                                line.pollSelectable > 1 -> "点按选项选择，最多 ${line.pollSelectable} 项"
+                                line.pollMyVotes.isNotEmpty() -> "已投票 · 点按选项可改票"
+                                else -> "点按选项投票"
+                            },
+                            color = metaColor, fontSize = 10.sp, modifier = Modifier.padding(top = 4.dp)
+                        )
                     }
                 } else if (line.msgType.uppercase() == "DOCUMENT") {
                     val docReady = line.mediaPath.isNotBlank() && File(line.mediaPath).isFile
@@ -507,6 +524,8 @@ fun ChatDeskBridgeStyledChatDetailScreen(store: ChatDeskStore, chatJid: String, 
     var pollQuestion by remember { mutableStateOf("") }
     var pollOptionsText by remember { mutableStateOf("") }
     var pollMultiple by remember { mutableStateOf(false) }
+    var pollVoteTargetId by remember { mutableStateOf<String?>(null) }
+    var pollVoteSelected by remember { mutableStateOf<Set<String>>(emptySet()) }
     LaunchedEffect(showMenu, chatKey, connected) {
         if (showMenu && connected) manager.refreshBlockState(chatKey)
     }
@@ -803,7 +822,15 @@ fun ChatDeskBridgeStyledChatDetailScreen(store: ChatDeskStore, chatJid: String, 
                         line, chatKey, line.mediaPath.isNotBlank() && File(line.mediaPath).isFile,
                         manager.mediaAvailability[mediaKey], manager.mediaTasks[mediaKey]
                     ),
-                    onDownloadMedia = { manager.downloadMedia(chatKey, it) }
+                    onDownloadMedia = { manager.downloadMedia(chatKey, it) },
+                    onPollOption = { target, option ->
+                        if (target.pollSelectable > 1) {
+                            pollVoteTargetId = target.id
+                            pollVoteSelected = target.pollMyVotes.toSet()
+                        } else if ("$chatKey|${target.id}" !in manager.pendingPollVotes) {
+                            manager.votePoll(chatKey, target.id, listOf(option))
+                        }
+                    }
                 )
             }
             if (lines.isEmpty()) item { DsEmptyState("chat", "还没有消息", "连接后输入文字发送第一条真实消息。") }
@@ -996,7 +1023,7 @@ fun ChatDeskBridgeStyledChatDetailScreen(store: ChatDeskStore, chatJid: String, 
                         Spacer(Modifier.width(8.dp))
                         Text(if (pollMultiple) "允许多选，最多两项" else "每人只能选一项", color = c.text3, fontSize = 11.sp)
                     }
-                    Text("投票仅展示问题与选项；本版本暂不支持在 ChatDesk 内投票，请到 WhatsApp 客户端参与。", color = c.text3, fontSize = 11.sp, lineHeight = 16.sp, modifier = Modifier.padding(top = 8.dp))
+                    Text("发送后会向 WhatsApp 创建真实投票；可在气泡内直接点选选项投票，票数以服务器回执为准。", color = c.text3, fontSize = 11.sp, lineHeight = 16.sp, modifier = Modifier.padding(top = 8.dp))
                 }
             },
             confirmButton = {
@@ -1012,6 +1039,48 @@ fun ChatDeskBridgeStyledChatDetailScreen(store: ChatDeskStore, chatJid: String, 
                 }, enabled = pollQuestion.trim().isNotEmpty() && optionCount >= 2) { Text("发送投票") }
             },
             dismissButton = { TextButton({ showPollDialog = false }) { Text("取消") } }
+        )
+    }
+    val pollVoteTarget = pollVoteTargetId?.let { id -> lines.firstOrNull { it.id == id } }
+    if (pollVoteTarget != null && pollVoteTarget.pollSelectable > 1) {
+        val limit = pollVoteTarget.pollSelectable
+        AlertDialog(
+            onDismissRequest = { pollVoteTargetId = null },
+            title = { Text("参与投票") },
+            text = {
+                Column {
+                    Text(pollVoteTarget.pollQuestion.ifBlank { "投票" }, color = c.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                    Spacer(Modifier.height(6.dp))
+                    Text("多选 · 最多 $limit 项", color = c.text3, fontSize = 11.5.sp)
+                    Spacer(Modifier.height(6.dp))
+                    pollVoteTarget.pollOptions.forEach { option ->
+                        val checked = option in pollVoteSelected
+                        Row(
+                            Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp))
+                                .pressClickable(scaleDown = 0.985f, onClick = {
+                                    pollVoteSelected = if (checked) pollVoteSelected - option
+                                    else if (pollVoteSelected.size < limit) pollVoteSelected + option
+                                    else pollVoteSelected
+                                }).padding(vertical = 9.dp, horizontal = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(if (checked) "✓" else "○", color = c.accentInk, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                            Spacer(Modifier.width(8.dp))
+                            Text(option, color = c.text, fontSize = 14.sp, modifier = Modifier.weight(1f))
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                val voteKey = "$chatKey|${pollVoteTarget.id}"
+                TextButton(onClick = {
+                    if (pollVoteSelected.isNotEmpty()) {
+                        manager.votePoll(chatKey, pollVoteTarget.id, pollVoteSelected.toList())
+                        pollVoteTargetId = null
+                    }
+                }, enabled = pollVoteSelected.isNotEmpty() && voteKey !in manager.pendingPollVotes) { Text("提交投票") }
+            },
+            dismissButton = { TextButton({ pollVoteTargetId = null }) { Text("取消") } }
         )
     }
     if (showAttachmentPanel && connected) {

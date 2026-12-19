@@ -36,6 +36,23 @@ static LOGGED_IN: AtomicBool = AtomicBool::new(false);
 static MEDIA_MESSAGES: Mutex<Option<HashMap<String, wa::Message>>> = Mutex::new(None);
 /// Explicit PN<->LID pairs learned from the current account's protocol mapping events (cleared with the media cache).
 static MEDIA_CHAT_ALIASES: Mutex<Option<HashMap<String, String>>> = Mutex::new(None);
+#[derive(Clone)]
+struct PollMeta {
+    chat: Jid,
+    id: String,
+    creator: Jid,
+    secret: Vec<u8>,
+    from_me: bool,
+    sender: Option<Jid>,
+    options: Vec<String>,
+    selectable: u32,
+}
+#[derive(Default)]
+struct PollVoteState {
+    voters: HashMap<String, (Jid, Vec<u8>, Vec<u8>)>,
+}
+/// In-memory poll creation metadata + encrypted votes for the current account/connection.
+static POLL_STATES: Mutex<Option<HashMap<String, (PollMeta, PollVoteState)>>> = Mutex::new(None);
 
 fn runtime() -> &'static Runtime {
     RUNTIME.get_or_init(|| {
@@ -150,10 +167,34 @@ fn emit_media_failure(chat: &str, message_id: &str, kind: &str, reason: &str, me
     emit("media.failed", json!({"chatJid": chat, "messageId": message_id, "kind": kind, "reason": reason, "message": message}));
 }
 
+fn remember_poll(chat: &str, message: &wa::Message, id: &str, from_me: bool, sender_jid: &str, creator_jid: &str, options: Vec<String>, selectable: u32) {
+    if id.is_empty() || options.len() < 2 { return; }
+    let Some(secret) = message.message_context_info.as_option().and_then(|c| c.message_secret.clone()) else { return };
+    if secret.len() != 32 { return; }
+    let Ok(chat_jid) = chat.parse::<Jid>() else { return };
+    let Ok(creator) = creator_jid.parse::<Jid>() else { return };
+    let sender = if from_me { None } else if chat.ends_with("@g.us") { sender_jid.parse::<Jid>().ok() } else { None };
+    let key = media_store_key(&canonical_media_chat(chat), id);
+    let meta = PollMeta { chat: chat_jid, id: id.to_string(), creator, secret, from_me, sender, options, selectable };
+    if let Ok(mut guard) = POLL_STATES.lock() {
+        let map = guard.get_or_insert_with(HashMap::new);
+        if map.len() >= 200 && !map.contains_key(&key) { map.clear(); }
+        map.insert(key, (meta, PollVoteState::default()));
+    }
+}
+
+fn find_poll_key(chat: &str, message_id: &str) -> Option<String> {
+    let keys = media_chat_keys(&canonical_media_chat(chat));
+    let guard = POLL_STATES.lock().ok()?;
+    let map = guard.as_ref()?;
+    keys.into_iter().map(|k| media_store_key(&k, message_id)).find(|k| map.contains_key(k))
+}
+
 async fn build_and_spawn(pair_phone: Option<String>) -> Result<(), String> {
     // A new client session must never expose raw media metadata or identity aliases from a previous account.
     if let Ok(mut guard) = MEDIA_MESSAGES.lock() { *guard = None; }
     if let Ok(mut guard) = MEDIA_CHAT_ALIASES.lock() { *guard = None; }
+    if let Ok(mut guard) = POLL_STATES.lock() { *guard = None; }
     let dir = DATA_DIR
         .lock()
         .map(|g| g.clone())
@@ -316,6 +357,10 @@ async fn build_and_spawn(pair_phone: Option<String>) -> Result<(), String> {
                         .filter(|s| !s.is_empty())
                         .or_else(|| web.participant.clone().filter(|s| !s.is_empty()))
                         .unwrap_or_else(|| if from_me { own.clone() } else { chat_jid.clone() });
+                    if poll.is_some() {
+                        let creator = if from_me { own.as_str() } else { sender.as_str() };
+                        remember_poll(&chat_jid, message, &id, from_me, &sender, creator, poll_options.clone(), poll_selectable);
+                    }
                     messages.push(json!({
                         "id": id, "chatJid": chat_jid, "senderJid": sender,
                         "senderName": web.push_name.clone().unwrap_or_default(),
@@ -357,6 +402,48 @@ async fn build_and_spawn(pair_phone: Option<String>) -> Result<(), String> {
             let own = ctx.client.pn().map(|j| j.to_string()).unwrap_or_default();
             let ts = info.timestamp.as_millis();
             let base = ctx.message.get_base_message();
+            if let Some(update) = base.poll_update_message.as_option() {
+                let poll_id = update.poll_creation_message_key.as_option().and_then(|k| k.id.clone()).unwrap_or_default();
+                let vote = update.vote.as_option();
+                let payload = vote.and_then(|v| v.enc_payload.clone()).unwrap_or_default();
+                let iv = vote.and_then(|v| v.enc_iv.clone()).unwrap_or_default();
+                let chat_hint = if chat_alt.ends_with("@s.whatsapp.net") { chat_alt.as_str() } else { chat.as_str() };
+                if !poll_id.is_empty() {
+                    let mut snapshot: Option<(Vec<String>, Vec<u8>, Jid, Vec<(Jid, Vec<u8>, Vec<u8>)>)> = None;
+                    if let Some(key) = find_poll_key(chat_hint, &poll_id) {
+                        if let Ok(mut guard) = POLL_STATES.lock() {
+                            if let Some(map) = guard.as_mut() {
+                                if let Some((meta, state)) = map.get_mut(&key) {
+                                    if !payload.is_empty() && !iv.is_empty() {
+                                        if let Ok(voter_jid) = sender.parse::<Jid>() {
+                                            state.voters.insert(sender.clone(), (voter_jid, payload.clone(), iv.clone()));
+                                        }
+                                    }
+                                    snapshot = Some((meta.options.clone(), meta.secret.clone(), meta.creator.clone(), state.voters.values().cloned().collect()));
+                                }
+                            }
+                        }
+                    }
+                    if let Some((options, secret, creator, votes)) = snapshot {
+                        let ciphertexts: Vec<(&Jid, whatsapp_rust::PollVoteCiphertext)> = votes.iter()
+                            .map(|(jid, payload, iv)| (jid, whatsapp_rust::PollVoteCiphertext { enc_payload: payload.as_slice(), enc_iv: iv.as_slice() }))
+                            .collect();
+                        match ctx.client.polls().aggregate_votes(&options, &ciphertexts, &secret, &poll_id, &creator).await {
+                            Ok(results) => {
+                                let own_jid = ctx.client.pn().map(|j| j.to_string()).unwrap_or_default();
+                                let own_lid = ctx.client.lid().map(|j| j.to_string()).unwrap_or_default();
+                                let options_json: Vec<Value> = results.iter().map(|r| json!({
+                                    "name": r.name, "votes": r.voters.len(), "voters": r.voters
+                                })).collect();
+                                let my_votes: Vec<String> = results.iter().filter(|r| r.voters.iter().any(|v| v == &own_jid || (!own_lid.is_empty() && v == &own_lid))).map(|r| r.name.clone()).collect();
+                                emit("poll.updated", json!({"chatJid": chat, "messageId": poll_id, "options": options_json, "myVotes": my_votes}));
+                            }
+                            Err(e) => emit("bridge.error", json!({"message": format!("无法解密投票结果：{e}")})),
+                        }
+                    }
+                }
+                return;
+            }
             if base.image_message.is_set() || base.audio_message.is_set() || base.document_message.is_set() || base.video_message.is_set() || base.sticker_message.is_set() {
                 if let Ok(mut guard) = MEDIA_MESSAGES.lock() {
                     let map = guard.get_or_insert_with(HashMap::new);
@@ -430,6 +517,11 @@ async fn build_and_spawn(pair_phone: Option<String>) -> Result<(), String> {
             let poll_question = poll.and_then(|p| p.name.clone()).unwrap_or_default();
             let poll_options: Vec<String> = poll.map(|p| p.options.iter().filter_map(|o| o.option_name.clone()).collect()).unwrap_or_default();
             let poll_selectable = poll.and_then(|p| p.selectable_options_count).unwrap_or(0);
+            if poll.is_some() {
+                let creator = if info.source.is_from_me { own.as_str() } else { sender.as_str() };
+                let chat_hint = if chat_alt.ends_with("@s.whatsapp.net") { chat_alt.as_str() } else { chat.as_str() };
+                remember_poll(chat_hint, ctx.message.as_ref(), &info.id.to_string(), info.source.is_from_me, &sender, creator, poll_options.clone(), poll_selectable);
+            }
             // v0.1 only projects text messages. Non-text events are still delivered as
             // message.received with their id and type so the frontend can queue support.
             emit(
@@ -1342,6 +1434,8 @@ pub extern "system" fn Java_com_ctomall_chatdesk_bridge_ChatDeskNativeBridge_nat
     match result {
         Ok(created) => {
             let sent_id = created.send_result().message_id.to_string();
+            let creator = created.creator().to_string();
+            remember_poll(&chat, created.send_result().message.as_ref(), &sent_id, true, "", &creator, options.clone(), selectable);
             emit("message.sent", json!({"id": sent_id, "chatJid": chat, "kind": "POLL"}));
             env.new_string(sent_id).map(|s| s.into_raw()).unwrap_or(std::ptr::null_mut())
         }
@@ -1789,6 +1883,72 @@ pub extern "system" fn Java_com_ctomall_chatdesk_bridge_ChatDeskNativeBridge_nat
         }
         Err(e) => {
             emit("profile.about_result", json!({"requestId": request_id, "ok": false, "cleared": false, "message": format!("WhatsApp 未确认个性签名更新：{e}")}));
+            JNI_TRUE
+        }
+    }
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_ctomall_chatdesk_bridge_ChatDeskNativeBridge_nativeVotePoll(
+    mut env: JNIEnv,
+    _this: JObject,
+    request_id: JString,
+    chat_jid: JString,
+    message_id: JString,
+    options_text: JString,
+) -> jboolean {
+    let request_id = jstring_to_rust(&mut env, &request_id).unwrap_or_default().trim().to_string();
+    let chat = jstring_to_rust(&mut env, &chat_jid).unwrap_or_default().trim().to_string();
+    let message_id = jstring_to_rust(&mut env, &message_id).unwrap_or_default().trim().to_string();
+    let options_text = jstring_to_rust(&mut env, &options_text).unwrap_or_default();
+    let selected: Vec<String> = options_text.lines().map(|l| l.trim().to_string()).filter(|l| !l.is_empty()).collect();
+    let fail = |message: String| {
+        emit("poll.vote_result", json!({"requestId": request_id, "chatJid": chat, "messageId": message_id, "ok": false, "myVotes": [], "message": message}));
+        JNI_FALSE
+    };
+    if request_id.is_empty() || chat.is_empty() || message_id.is_empty() || selected.is_empty() {
+        return fail("请选择至少一个投票选项".to_string());
+    }
+    let client = match BOT.lock().ok().and_then(|g| g.as_ref().map(|h| h.client())) {
+        Some(c) => c,
+        None => return fail("尚未连接 WhatsApp，投票未提交".to_string()),
+    };
+    let key = match find_poll_key(&chat, &message_id) {
+        Some(k) => k,
+        None => return fail("找不到投票的原始消息（可能未同步或连接已重启）；请重新打开会话或请对方重发".to_string()),
+    };
+    let meta = {
+        let Ok(guard) = POLL_STATES.lock() else { return fail("投票状态不可用".to_string()) };
+        let Some(map) = guard.as_ref() else { return fail("投票状态不可用".to_string()) };
+        let Some((meta, _)) = map.get(&key) else { return fail("找不到投票的原始消息".to_string()) };
+        meta.clone()
+    };
+    if selected.len() > meta.selectable.max(1) as usize {
+        return fail(format!("这是最多选择 {} 项的投票", meta.selectable.max(1)));
+    }
+    if selected.iter().any(|s| !meta.options.contains(s)) {
+        return fail("投票选项与原始投票不匹配".to_string());
+    }
+    let message_ref = match whatsapp_rust::MessageId::new(&meta.id).and_then(|id| whatsapp_rust::MessageRef::new(&meta.chat, id, meta.sender.as_ref(), meta.from_me)) {
+        Ok(m) => m,
+        Err(e) => return fail(format!("无法引用原始投票：{e}")),
+    };
+    let secret = match whatsapp_rust::MessageSecret::try_from(meta.secret.as_slice()) {
+        Ok(s) => s,
+        Err(e) => return fail(format!("投票密钥不可用：{e}")),
+    };
+    let poll_ref = match whatsapp_rust::PollRef::new(message_ref, &meta.creator, &secret) {
+        Ok(p) => p,
+        Err(e) => return fail(format!("无法构造投票引用：{e}")),
+    };
+    let result = runtime().block_on(async { client.polls().vote(&poll_ref, &selected).await });
+    match result {
+        Ok(_) => {
+            emit("poll.vote_result", json!({"requestId": request_id, "chatJid": chat, "messageId": message_id, "ok": true, "myVotes": selected, "message": "已提交投票"}));
+            JNI_TRUE
+        }
+        Err(e) => {
+            emit("poll.vote_result", json!({"requestId": request_id, "chatJid": chat, "messageId": message_id, "ok": false, "myVotes": [], "message": format!("WhatsApp 未确认投票：{e}")}));
             JNI_TRUE
         }
     }
