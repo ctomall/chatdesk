@@ -4,7 +4,7 @@
 
 [GitHub Releases](https://github.com/ctomall/chatdesk/releases/latest) · [v4.34.0 更新说明](release-notes/v4.34.0.md) · [自有桥改造说明](docs/OWN_BRIDGE_PIVOT.md) · [功能入口设计方案](docs/CHATDESK_FEATURE_ACCESS_PLAN.md)
 
-Android 8.0 及以上 · 包名 `com.ctomall.chatdesk` · versionCode `4034000`。**v4.34.0（功能入口改造第四步）：** 会话列表预览位显示“草稿：…”，不改变消息时间，清空恢复上一条；已归档行可进入真实 archived 视图并有数量/空态/返回；聊天头像不再以绿点暗示对方在线；菜单改为“本机记录全部标为已读”；隐私偏好标明仅本机、不改 WhatsApp 设置；删除新建群组/限时消息等假入口；工具页新增“功能与用法”指南，说明真实入口、状态与暂不支持项。Rust 未改（仍 30 JNI）；全套 60 项测试通过。
+Android 8.0 及以上 · 包名 `com.ctomall.chatdesk` · versionCode `4034000`。**v4.34.0 已发布（功能入口改造第四步）：** 官方 APK 55,772,146 bytes，SHA-256 `8dcaa3d335cc6507783f78bba84cbc5cf029d14a319f0e5bb1562009a4b90dac`；Actions run `50424805281` 成功；v4.33.0 免 API 更新器实测发现 v4.34.0。会话列表预览位显示“草稿：…”，不改变消息时间，清空恢复上一条；已归档行可进入真实 archived 视图并有数量/空态/返回；聊天头像不再以绿点暗示对方在线；菜单改为“本机记录全部标为已读”；隐私偏好标明仅本机、不改 WhatsApp 设置；删除新建群组/限时消息等假入口；工具页新增“功能与用法”指南，说明真实入口、状态与暂不支持项。Rust 未改（仍 30 JNI）；全套 60 项测试通过。模拟器验收截图见 `docs/evidence/v4.34.0/`。
 
 ## 4.34.0 · 草稿预览、真实归档与说明一致性（不改整体视觉）
 
