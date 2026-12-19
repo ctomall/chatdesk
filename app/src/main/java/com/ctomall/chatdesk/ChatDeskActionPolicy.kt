@@ -6,7 +6,7 @@ data class PendingBlockRequest(val chatJid: String, val action: String)
 
 /** Real WhatsApp chat-management actions exposed in the conversation options dialog. */
 object ChatDeskActionPolicy {
-    val ACTIONS = setOf("archive", "unarchive", "pin", "unpin", "mute", "unmute")
+    val ACTIONS = setOf("archive", "unarchive", "pin", "unpin", "mute", "unmute", "lock", "unlock")
 
     fun options(thread: ChatDeskThread?): List<ChatDeskChatActionOption> = listOf(
         if (thread?.archived == true) ChatDeskChatActionOption("unarchive", "取消归档", "archive")
@@ -24,6 +24,8 @@ object ChatDeskActionPolicy {
         "unpin" -> "已取消置顶"
         "mute" -> "已静音"
         "unmute" -> "已取消静音"
+        "lock" -> "已锁定聊天"
+        "unlock" -> "已取消聊天锁定"
         else -> "会话状态已更新"
     }
 

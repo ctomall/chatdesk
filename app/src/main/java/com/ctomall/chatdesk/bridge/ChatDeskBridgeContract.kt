@@ -78,6 +78,9 @@ data class BlockResult(val requestId: String, val chatJid: String, val action: S
 data class BlockState(val requestId: String, val chatJid: String, val blocked: Boolean, val ok: Boolean, val message: String) : ChatDeskBridgeEvent
 data class PushNameResult(val requestId: String, val name: String, val ok: Boolean, val syncPending: Boolean, val message: String) : ChatDeskBridgeEvent
 data class AboutResult(val requestId: String, val ok: Boolean, val cleared: Boolean, val message: String) : ChatDeskBridgeEvent
+data class ChatLocked(val chatJid: String, val locked: Boolean) : ChatDeskBridgeEvent
+data class ReportResult(val requestId: String, val chatJid: String, val ok: Boolean, val reportId: String, val message: String) : ChatDeskBridgeEvent
+data class ContactActionResult(val requestId: String, val jid: String, val action: String, val ok: Boolean, val message: String) : ChatDeskBridgeEvent
 data class Failure(val message: String) : ChatDeskBridgeEvent
 }
 
@@ -204,10 +207,19 @@ p.optString("requestId"), p.optString("chatJid"), p.optBoolean("blocked", false)
 "profile.push_name_result" -> ChatDeskBridgeEvent.PushNameResult(
 p.optString("requestId"), p.optString("name"), p.optBoolean("ok", false), p.optBoolean("syncPending", false), p.optString("message")
 )
-"profile.about_result" -> ChatDeskBridgeEvent.AboutResult(
+            "profile.about_result" -> ChatDeskBridgeEvent.AboutResult(
 p.optString("requestId"), p.optBoolean("ok", false), p.optBoolean("cleared", false), p.optString("message")
 )
-"bridge.error" -> ChatDeskBridgeEvent.Failure(p.optString("message", "协议桥错误"))
+            "chat.lock_updated" -> ChatDeskBridgeEvent.ChatLocked(p.optString("chatJid"), p.optBoolean("locked", false))
+            "report.result" -> ChatDeskBridgeEvent.ReportResult(
+                p.optString("requestId"), p.optString("chatJid"), p.optBoolean("ok", false),
+                p.optString("reportId"), p.optString("message")
+            )
+            "contact.action_result" -> ChatDeskBridgeEvent.ContactActionResult(
+                p.optString("requestId"), p.optString("jid"), p.optString("action"),
+                p.optBoolean("ok", false), p.optString("message")
+            )
+            "bridge.error" -> ChatDeskBridgeEvent.Failure(p.optString("message", "协议桥错误"))
             else -> ChatDeskBridgeEvent.Failure("未知事件：$type")
         }
     }
@@ -244,6 +256,9 @@ is ChatDeskBridgeEvent.BlockResult -> current.copy(lastEventType = "contact.bloc
 is ChatDeskBridgeEvent.BlockState -> current.copy(lastEventType = "contact.block_state")
 is ChatDeskBridgeEvent.PushNameResult -> current.copy(lastEventType = "profile.push_name_result")
 is ChatDeskBridgeEvent.AboutResult -> current.copy(lastEventType = "profile.about_result")
+is ChatDeskBridgeEvent.ChatLocked -> current.copy(lastEventType = "chat.lock_updated")
+is ChatDeskBridgeEvent.ReportResult -> current.copy(lastEventType = "report.result")
+is ChatDeskBridgeEvent.ContactActionResult -> current.copy(lastEventType = "contact.action_result")
 // `bridge.error` is also emitted by ordinary actions (send/edit/download/block/profile failures).
 // It must not masquerade as a transport disconnect; only an explicit `bridge.state` event may change
 // phase/connected/loggedIn. The message is still surfaced for diagnostics and Toast feedback.

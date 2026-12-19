@@ -14,6 +14,7 @@ data class ChatDeskThread(
     val pinned: Int = 0,
     val muted: Boolean = false,
     val blocked: Boolean = false,
+    val locked: Boolean = false,
     val unread: Int = 0,
     val unreadIds: List<String> = emptyList()
 )
@@ -592,6 +593,8 @@ object ChatDeskBridgeCacheOps {
             "unpin" -> thread.copy(pinned = 0)
             "mute" -> thread.copy(muted = true)
             "unmute" -> thread.copy(muted = false)
+            "lock" -> thread.copy(locked = true)
+            "unlock" -> thread.copy(locked = false)
             else -> return cache
         }
         if (updated == thread) return cache

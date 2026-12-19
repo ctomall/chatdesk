@@ -11,7 +11,7 @@ use std::sync::{Mutex, OnceLock};
 use std::collections::HashMap;
 
 use jni::objects::{GlobalRef, JObject, JString, JValue};
-use jni::sys::{JNI_FALSE, JNI_TRUE, jboolean, jdouble, jint, jstring};
+use jni::sys::{JNI_FALSE, JNI_TRUE, jboolean, jdouble, jint, jlong, jstring};
 use jni::{JNIEnv, JavaVM};
 use serde_json::{Value, json};
 use tokio::runtime::Runtime;
@@ -19,6 +19,7 @@ use whatsapp_rust::pair_code::PairCodeOptions;
 use whatsapp_rust::{PushNameOutcome, TextStatusExpiry};
 use whatsapp_rust::prelude::*;
 use whatsapp_rust::types::events::{Event, EventKind};
+use whatsapp_rust::spam_report::{SpamFlow, SpamReportRequest};
 
 const EVENT_SCHEMA: u32 = 1;
 const CALLBACK_CLASS: &str = "com/ctomall/chatdesk/bridge/BridgeEventListener";
@@ -219,6 +220,14 @@ async fn build_and_spawn(pair_phone: Option<String>) -> Result<(), String> {
                 }
                 _ => {}
             }
+        })
+        .on_event_for(&[EventKind::LockChatUpdate], |event, _client| async move {
+            let Event::LockChatUpdate(update) = &*event else { return };
+            emit("chat.lock_updated", json!({
+                "chatJid": update.jid.to_string(),
+                "locked": update.action.locked.unwrap_or(false),
+                "timestamp": update.timestamp.as_millis(),
+            }));
         })
         .on_event_for(&[EventKind::HistorySync], |event, client| async move {
             let Event::HistorySync(lazy) = &*event else { return };
@@ -1568,7 +1577,7 @@ pub extern "system" fn Java_com_ctomall_chatdesk_bridge_ChatDeskNativeBridge_nat
     let request_id = jstring_to_rust(&mut env, &request_id).unwrap_or_default().trim().to_string();
     let chat = jstring_to_rust(&mut env, &chat_jid).unwrap_or_default().trim().to_string();
     let action = jstring_to_rust(&mut env, &action).unwrap_or_default().trim().to_ascii_lowercase();
-    let known = matches!(action.as_str(), "archive" | "unarchive" | "pin" | "unpin" | "mute" | "unmute");
+    let known = matches!(action.as_str(), "archive" | "unarchive" | "pin" | "unpin" | "mute" | "unmute" | "lock" | "unlock");
     if request_id.is_empty() || chat.is_empty() || !known || chat == "status@broadcast" {
         emit("chat.action_result", json!({"requestId": request_id, "chatJid": chat, "action": action, "ok": false, "message": "不支持的会话操作或参数无效"}));
         return JNI_FALSE;
@@ -1596,6 +1605,8 @@ pub extern "system" fn Java_com_ctomall_chatdesk_bridge_ChatDeskNativeBridge_nat
             "unpin" => actions.unpin_chat(&jid).await,
             "mute" => actions.mute_chat(&jid).await,
             "unmute" => actions.unmute_chat(&jid).await,
+            "lock" => actions.lock_chat(&jid).await,
+            "unlock" => actions.unlock_chat(&jid).await,
             _ => unreachable!(),
         }
     });
@@ -1778,6 +1789,127 @@ pub extern "system" fn Java_com_ctomall_chatdesk_bridge_ChatDeskNativeBridge_nat
         }
         Err(e) => {
             emit("profile.about_result", json!({"requestId": request_id, "ok": false, "cleared": false, "message": format!("WhatsApp 未确认个性签名更新：{e}")}));
+            JNI_TRUE
+        }
+    }
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_ctomall_chatdesk_bridge_ChatDeskNativeBridge_nativeReportSpam(
+    mut env: JNIEnv,
+    _this: JObject,
+    request_id: JString,
+    chat_jid: JString,
+    message_id: JString,
+    sender_jid: JString,
+    timestamp_millis: jlong,
+    flow: JString,
+) -> jboolean {
+    let request_id = jstring_to_rust(&mut env, &request_id).unwrap_or_default().trim().to_string();
+    let chat = jstring_to_rust(&mut env, &chat_jid).unwrap_or_default().trim().to_string();
+    let message_id = jstring_to_rust(&mut env, &message_id).unwrap_or_default().trim().to_string();
+    let sender = jstring_to_rust(&mut env, &sender_jid).unwrap_or_default().trim().to_string();
+    let flow = jstring_to_rust(&mut env, &flow).unwrap_or_default().trim().to_ascii_lowercase();
+    if request_id.is_empty() || chat.is_empty() || message_id.is_empty() {
+        emit("report.result", json!({"requestId": request_id, "chatJid": chat, "ok": false, "message": "举报需要指定一条已收到的消息"}));
+        return JNI_FALSE;
+    }
+    let client = match BOT.lock().ok().and_then(|g| g.as_ref().map(|h| h.client())) {
+        Some(c) => c,
+        None => {
+            emit("report.result", json!({"requestId": request_id, "chatJid": chat, "ok": false, "message": "尚未连接 WhatsApp，举报未提交"}));
+            return JNI_FALSE;
+        }
+    };
+    let chat_parsed: Jid = match chat.parse() {
+        Ok(j) => j,
+        Err(e) => {
+            emit("report.result", json!({"requestId": request_id, "chatJid": chat, "ok": false, "message": format!("会话标识无效：{e}")}));
+            return JNI_FALSE;
+        }
+    };
+    let is_group = chat.ends_with("@g.us");
+    let from_jid = if sender.is_empty() {
+        if is_group { None } else { Some(chat_parsed.clone()) }
+    } else {
+        sender.parse::<Jid>().ok()
+    };
+    let participant_jid = if is_group { from_jid.clone() } else { None };
+    let group_jid = if is_group { Some(chat_parsed.clone()) } else { None };
+    let spam_flow = match flow.as_str() {
+        "contactinfo" => SpamFlow::ContactInfo,
+        "groupinfoscreen" => SpamFlow::GroupInfoReport,
+        "groupspambannerreport" => SpamFlow::GroupSpamBannerReport,
+        "statusreport" => SpamFlow::StatusReport,
+        _ => SpamFlow::MessageMenu,
+    };
+    let request = SpamReportRequest {
+        message_id,
+        message_timestamp: (timestamp_millis.max(0) / 1000) as u64,
+        from_jid,
+        participant_jid,
+        group_jid,
+        spam_flow,
+        ..Default::default()
+    };
+    let result = runtime().block_on(async { client.send_spam_report(request).await });
+    match result {
+        Ok(reported) => {
+            emit("report.result", json!({
+                "requestId": request_id, "chatJid": chat, "ok": true,
+                "reportId": reported.report_id.unwrap_or_default(),
+                "message": "已向 WhatsApp 提交举报"
+            }));
+            JNI_TRUE
+        }
+        Err(e) => {
+            emit("report.result", json!({"requestId": request_id, "chatJid": chat, "ok": false, "message": format!("WhatsApp 未确认举报：{e}")}));
+            JNI_TRUE
+        }
+    }
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_ctomall_chatdesk_bridge_ChatDeskNativeBridge_nativeSaveContact(
+    mut env: JNIEnv,
+    _this: JObject,
+    request_id: JString,
+    jid_text: JString,
+    full_name: JString,
+    first_name: JString,
+) -> jboolean {
+    let request_id = jstring_to_rust(&mut env, &request_id).unwrap_or_default().trim().to_string();
+    let jid_text = jstring_to_rust(&mut env, &jid_text).unwrap_or_default().trim().to_string();
+    let full_name = jstring_to_rust(&mut env, &full_name).unwrap_or_default().trim().to_string();
+    let first_name = jstring_to_rust(&mut env, &first_name).unwrap_or_default().trim().to_string();
+    let fail = |message: String| {
+        emit("contact.action_result", json!({"requestId": request_id, "jid": jid_text, "action": "save", "ok": false, "message": message}));
+        JNI_FALSE
+    };
+    if request_id.is_empty() || jid_text.is_empty() {
+        return fail("缺少请求标识或联系人标识".to_string());
+    }
+    if !jid_text.ends_with("@s.whatsapp.net") {
+        return fail("只能保存电话号码联系人；LID 需等待到电话号码映射后再保存".to_string());
+    }
+    let jid: Jid = match jid_text.parse() {
+        Ok(j) => j,
+        Err(e) => return fail(format!("联系人标识无效：{e}")),
+    };
+    let client = match BOT.lock().ok().and_then(|g| g.as_ref().map(|h| h.client())) {
+        Some(c) => c,
+        None => return fail("尚未连接 WhatsApp，联系人未保存".to_string()),
+    };
+    let full = if full_name.is_empty() { None } else { Some(full_name) };
+    let first = if first_name.is_empty() { None } else { Some(first_name) };
+    let result = runtime().block_on(async { client.chat_actions().save_contact(&jid, full, first, true).await });
+    match result {
+        Ok(()) => {
+            emit("contact.action_result", json!({"requestId": request_id, "jid": jid_text, "action": "save", "ok": true, "message": "已保存到 WhatsApp 联系人"}));
+            JNI_TRUE
+        }
+        Err(e) => {
+            emit("contact.action_result", json!({"requestId": request_id, "jid": jid_text, "action": "save", "ok": false, "message": format!("WhatsApp 未确认保存联系人：{e}")}));
             JNI_TRUE
         }
     }

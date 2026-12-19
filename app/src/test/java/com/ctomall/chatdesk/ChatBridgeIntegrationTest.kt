@@ -26,8 +26,18 @@ class ChatBridgeIntegrationTest {
         @Volatile var fail = false
         val downloads = java.util.concurrent.CopyOnWriteArrayList<String>()
         val actions = java.util.concurrent.CopyOnWriteArrayList<Triple<String, String, String>>()
+        val reports = java.util.concurrent.CopyOnWriteArrayList<String>()
+        val savedContacts = java.util.concurrent.CopyOnWriteArrayList<String>()
         override fun chatAction(requestId: String, chatJid: String, action: String): Boolean { actions += Triple(requestId, chatJid, action); return true }
         override fun blockContact(requestId: String, chatJid: String, block: Boolean): Boolean { actions += Triple(requestId, chatJid, if (block) "block" else "unblock"); return true }
+        override fun reportSpam(requestId: String, chatJid: String, messageId: String, senderJid: String, timestampMillis: Long, flow: String): Boolean {
+            reports += listOf(requestId, chatJid, messageId, senderJid, timestampMillis.toString(), flow).joinToString("|")
+            return true
+        }
+        override fun saveContact(requestId: String, jid: String, fullName: String, firstName: String): Boolean {
+            savedContacts += listOf(requestId, jid, fullName, firstName).joinToString("|")
+            return true
+        }
         override fun mediaAvailable(chatJid: String, id: String) = true
         override fun download(chatJid: String, id: String, kind: String, destination: String): Boolean {
             downloads += "$chatJid|$id|$kind"
@@ -107,6 +117,46 @@ class ChatBridgeIntegrationTest {
         assertTrue(File(downloaded.mediaPath).isFile)
         assertNull(manager.mediaTasks[ChatDeskMediaPolicy.key(jid, line.id)])
         File(downloaded.mediaPath).delete()
+    }
+
+    @Test fun managerLocksChatReportsIncomingMessageAndSavesWhatsAppContactThroughBridgePort() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val port = Port()
+        val manager = ChatDeskBridgeManager.withPort(context, port)
+        manager.start()
+        port.emit("bridge.state", """{"state":"connected","ownJid":"extras-owner@s.whatsapp.net"}""")
+        await { manager.state.connected }
+        val jid = "extras-target@s.whatsapp.net"
+        port.emit("message.received", """{"id":"report-row","chatJid":"$jid","senderJid":"$jid","senderName":"测试联系人","fromMe":false,"timestamp":1690000123000,"text":"需要举报的入站消息","msgType":"TEXT","ownJid":"extras-owner@s.whatsapp.net"}""")
+        await { manager.cache.messages[jid].orEmpty().any { it.id == "report-row" } }
+
+        manager.performChatAction(jid, "lock")
+        await { port.actions.size == 1 }
+        assertEquals("lock", port.actions.single().third)
+        assertFalse("Local lock must wait for WhatsApp's success result", manager.cache.threads.single().locked)
+        port.emit("chat.action_result", """{"requestId":"${port.actions.single().first}","chatJid":"$jid","action":"lock","ok":true}""")
+        await { manager.cache.threads.single().locked }
+        port.emit("chat.lock_updated", """{"chatJid":"$jid","locked":false,"timestamp":1}""")
+        await { !manager.cache.threads.single().locked }
+
+        manager.reportSpam(jid, "ContactInfo")
+        await { port.reports.size == 1 }
+        assertTrue(port.reports.single().contains("report-row|$jid|1690000123000|ContactInfo"))
+        val reportRequest = port.reports.single().substringBefore('|')
+        port.emit("report.result", """{"requestId":"$reportRequest","chatJid":"$jid","ok":true,"reportId":"r1","message":"已向 WhatsApp 提交举报"}""")
+        shadowOf(Looper.getMainLooper()).idle()
+
+        manager.saveContact(jid)
+        await { port.savedContacts.size == 1 }
+        val saved = port.savedContacts.single().split("|")
+        assertEquals(jid, saved[1])
+        assertTrue(saved[2].isNotBlank() && saved[3].isNotBlank())
+        port.emit("contact.action_result", """{"requestId":"${saved[0]}","jid":"$jid","action":"save","ok":true,"message":"已保存到 WhatsApp 联系人"}""")
+        shadowOf(Looper.getMainLooper()).idle()
+
+        val lid = "123456789012345@lid"
+        manager.saveContact(lid)
+        assertEquals("LID-only chats must not be sent to save_contact", 1, port.savedContacts.size)
     }
     @Test fun realManagerUsesInjectedPortAndAppliesServerReceiptWithoutWritingLocalWorkspace() {
         val context = ApplicationProvider.getApplicationContext<Context>()

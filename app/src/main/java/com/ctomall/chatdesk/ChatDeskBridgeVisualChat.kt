@@ -767,9 +767,9 @@ fun ChatDeskBridgeStyledChatDetailScreen(store: ChatDeskStore, chatJid: String, 
                 callDescription = "WhatsApp 通话尚未接入",
                 moreContent = {
                 ConversationPopupMenu(expanded = showOriginalMenu, onDismissRequest = { showOriginalMenu = false }) {
-                    DropdownMenuItem(text = { Text("添加到联系人") }, onClick = { showOriginalMenu = false; store.showToast("保存到系统通讯录尚未接入，未更改任何联系人") })
+                    DropdownMenuItem(text = { Text("添加到联系人") }, onClick = { showOriginalMenu = false; manager.saveContact(chatKey) })
                     DropdownMenuItem(text = { Text("搜索") }, onClick = { showOriginalMenu = false; showChatSearch = true })
-                    DropdownMenuItem(text = { Text("举报") }, onClick = { showOriginalMenu = false; store.showToast("举报尚未接入，请在官方 WhatsApp 中操作") })
+                    DropdownMenuItem(text = { Text("举报") }, onClick = { showOriginalMenu = false; manager.reportSpam(chatKey, "MessageMenu") })
                     DropdownMenuItem(text = { Text(if (cache.threads.firstOrNull { it.jid == chatKey }?.blocked == true) "解除拉黑" else "拉黑", color = c.danger) }, onClick = { showOriginalMenu = false; confirmPeerBlock = true }, enabled = !chatKey.endsWith("@g.us"))
                     DropdownMenuItem(text = { Text(if (cache.threads.firstOrNull { it.jid == chatKey }?.muted == true) "取消静音通知" else "静音通知") }, onClick = { showOriginalMenu = false; manager.performChatAction(chatKey, if (cache.threads.firstOrNull { it.jid == chatKey }?.muted == true) "unmute" else "mute") })
                     DropdownMenuItem(text = { Text("新建群组") }, onClick = { showOriginalMenu = false; store.showToast("新建群组尚未接入，未创建群组") })

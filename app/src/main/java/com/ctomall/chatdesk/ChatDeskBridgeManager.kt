@@ -516,8 +516,54 @@ messages = raw.messages.mapValues { (_, lines) -> lines.map { line -> if (line.t
                     toast(message)
                 }
             }
+            is ChatDeskBridgeEvent.ChatLocked -> {
+                val next = ChatDeskBridgeCacheOps.applyChatAction(cache, event.chatJid, if (event.locked) "lock" else "unlock")
+                if (next != cache) { cache = next; save() }
+            }
+            is ChatDeskBridgeEvent.ReportResult -> {
+                toast(event.message.ifBlank { if (event.ok) "已向 WhatsApp 提交举报" else "举报未确认" })
+            }
+            is ChatDeskBridgeEvent.ContactActionResult -> {
+                if (event.action == "save") {
+                    toast(event.message.ifBlank { if (event.ok) "已保存到 WhatsApp 联系人" else "WhatsApp 未确认保存联系人" })
+                }
+            }
             is ChatDeskBridgeEvent.Failure -> toast(event.message)
             else -> Unit
+        }
+    }
+
+    /** Submits a real WhatsApp spam report for the latest inbound message of this chat. */
+    fun reportSpam(chatJid: String, flow: String = "MessageMenu") {
+        if (state.phase != "connected" || !initialized) { toast("尚未连接 WhatsApp，举报未提交"); return }
+        val key = ChatDeskBridgeCacheOps.canonical(cache, chatJid)
+        val target = cache.messages[key].orEmpty().lastOrNull {
+            !it.fromMe && !it.deleted && !it.id.startsWith("local-")
+        }
+        if (target == null) { toast("没有可举报的对方消息"); return }
+        val requestId = "report-${System.currentTimeMillis()}-${System.nanoTime()}"
+        scope.launch {
+            val sender = target.senderJid.ifBlank { if (key.endsWith("@g.us")) "" else key }
+            val dispatched = chatPort.reportSpam(requestId, key, target.id, sender, target.timestamp, flow)
+            if (!dispatched) main.post { toast("无法提交举报，请确认已连接") }
+        }
+    }
+
+    /** Saves a phone-number chat as a WhatsApp app-state contact; LID-only targets need a PN mapping first. */
+    fun saveContact(chatJid: String) {
+        if (state.phase != "connected" || !initialized) { toast("尚未连接 WhatsApp，联系人未保存"); return }
+        val key = ChatDeskBridgeCacheOps.canonical(cache, chatJid)
+        if (!key.endsWith("@s.whatsapp.net")) {
+            toast("只能保存电话号码联系人；LID 需等待号码映射")
+            return
+        }
+        val fullName = threadName(key).ifBlank { key.substringBefore('@') }.trim()
+        if (fullName.isEmpty()) { toast("联系人名称为空，未保存"); return }
+        val firstName = fullName.substringBefore(' ').trim().ifBlank { fullName }
+        val requestId = "save-contact-${System.currentTimeMillis()}-${System.nanoTime()}"
+        scope.launch {
+            val dispatched = chatPort.saveContact(requestId, key, fullName, firstName)
+            if (!dispatched) main.post { toast("无法保存联系人，请确认已连接") }
         }
     }
 

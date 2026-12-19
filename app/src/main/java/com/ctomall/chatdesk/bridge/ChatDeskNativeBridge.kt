@@ -57,6 +57,8 @@ object ChatDeskNativeBridge {
     private external fun nativeBlockingState(requestId: String, chatJid: String): Boolean
     private external fun nativeSetPushName(requestId: String, name: String): Boolean
     private external fun nativeSetAboutText(requestId: String, text: String): Boolean
+    private external fun nativeReportSpam(requestId: String, chatJid: String, messageId: String, senderJid: String, timestampMillis: Long, flow: String): Boolean
+    private external fun nativeSaveContact(requestId: String, jid: String, fullName: String, firstName: String): Boolean
 
     fun version(): String = if (isLoaded) runCatching { nativeVersion() }.getOrDefault("") else ""
     fun init(filesDir: String, listener: BridgeEventListener): Boolean =
@@ -120,4 +122,10 @@ object ChatDeskNativeBridge {
         isLoaded && requestId.isNotBlank() && name.isNotBlank() && runCatching { nativeSetPushName(requestId, name) }.getOrDefault(false)
     fun setAboutText(requestId: String, text: String): Boolean =
         isLoaded && requestId.isNotBlank() && runCatching { nativeSetAboutText(requestId, text) }.getOrDefault(false)
+    fun reportSpam(requestId: String, chatJid: String, messageId: String, senderJid: String, timestampMillis: Long, flow: String): Boolean =
+        isLoaded && requestId.isNotBlank() && chatJid.isNotBlank() && messageId.isNotBlank() &&
+            runCatching { nativeReportSpam(requestId, chatJid, messageId, senderJid, timestampMillis, flow) }.getOrDefault(false)
+    fun saveContact(requestId: String, jid: String, fullName: String, firstName: String): Boolean =
+        isLoaded && requestId.isNotBlank() && jid.isNotBlank() &&
+            runCatching { nativeSaveContact(requestId, jid, fullName, firstName) }.getOrDefault(false)
 }

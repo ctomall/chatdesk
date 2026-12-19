@@ -98,7 +98,7 @@ fun WhatsAppPeerScreen(store: ChatDeskStore, target: ConversationTarget.WhatsApp
                     )
                     DropdownMenuItem(text = { Text("举报", color = c.danger) }, onClick = {
                         showContactMenu = false
-                        unavailable("举报")
+                        if (accountStillMatches()) manager.reportSpam(jid, "ContactInfo")
                     })
                 }
             }
@@ -128,11 +128,19 @@ fun WhatsAppPeerScreen(store: ChatDeskStore, target: ConversationTarget.WhatsApp
                 PeerDetailRow("list", "添加到列表", "尚未接入") { unavailable("列表管理") }
                 PeerDetailRow("pencil", "添加备注", "尚未接入") { unavailable("备注编辑") }
                 Spacer(Modifier.height(4.dp))
-                PeerDetailRow("user-plus", "添加到联系人", "系统通讯录写入尚未接入") { unavailable("联系人管理") }
+                PeerDetailRow("user-plus", "添加到联系人", null) {
+                    if (accountStillMatches()) manager.saveContact(jid)
+                }
                 Spacer(Modifier.height(4.dp))
                 PeerDetailRow("bell", "通知", "通知设置尚未接入") { unavailable("通知设置") }
                 PeerDetailRow("image", "影音内容可见度", "尚未接入") { unavailable("影音内容可见度设置") }
-                PeerDetailRow("lock", "聊天锁定", "本机聊天锁尚未接入") { unavailable("聊天锁定") }
+                PeerDetailRow(
+                    "lock", if (thread?.locked == true) "取消聊天锁定" else "聊天锁定",
+                    if (chatBusy) "等待 WhatsApp 响应" else if (thread?.locked == true) "已由 WhatsApp 锁定" else null,
+                    enabled = canAct && !chatBusy
+                ) {
+                    if (accountStillMatches()) manager.performChatAction(jid, if (thread?.locked == true) "unlock" else "lock")
+                }
                 Spacer(Modifier.height(4.dp))
                 ChatDeskActionPolicy.options(thread).forEach { option ->
                     PeerDetailRow(option.icon, option.label, if (chatBusy) "等待 WhatsApp 响应" else null, enabled = canAct && !chatBusy) {
@@ -152,7 +160,9 @@ fun WhatsAppPeerScreen(store: ChatDeskStore, target: ConversationTarget.WhatsApp
                     if (!privatePeer) "仅支持私聊，群组操作尚未接入" else if (blockBusy) "等待 WhatsApp 响应" else null,
                     danger = true, enabled = canAct && privatePeer && !blockBusy
                 ) { if (accountStillMatches()) confirmBlock = thread?.blocked != true }
-                PeerDetailRow("flag", "举报", "举报尚未接入", danger = true) { unavailable("举报") }
+                PeerDetailRow("flag", "举报", null, danger = true) {
+                    if (accountStillMatches()) manager.reportSpam(jid, "ContactInfo")
+                }
                 Text(
                     "名称与标识来自当前账号已同步数据；头像为占位。在线状态、个性签名及认证尚未读取。分享仅打开系统选择器，由你选择目标，不会自动发送。会话操作收到 WhatsApp 成功响应后才更新。" +
                         if (!manager.state.connected) " 当前未连接，远程操作不可用。" else "",
