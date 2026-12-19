@@ -109,5 +109,5 @@
 
 - 工作目录：`C:\Users\sdkmgj\Documents\deepseek-harness\default-workspace\chatdesk-native`。
 - 本次续作修正：资料页「分享/搜索」整块点击（设备测试暴露）、资料页右上角资料选项菜单、聊天页按账号重新 key 防止草稿/待发附件跨账号、设备测试截图稳定帧与唯一测试服务 ID、版本断言更新等。
-- 提交：见 `git log -1`（本轮提交标题：`Restore v1.0.2 conversation baseline on ChatDesk bridge...` 或实际提交）。
+- 实现提交：`d499707`（`Restore v1.0.2 conversation baseline and bridge wiring (v4.42.0 preview)`）。
 - 交付 APK 未入库（`deliverables/` 被 `.gitignore` 忽略），位于本机仓库旁。
