@@ -4,7 +4,7 @@
 
 [GitHub Releases](https://github.com/ctomall/chatdesk/releases/latest) · [v4.31.0 更新说明](release-notes/v4.31.0.md) · [自有桥改造说明](docs/OWN_BRIDGE_PIVOT.md) · [功能入口设计方案](docs/CHATDESK_FEATURE_ACCESS_PLAN.md)
 
-Android 8.0 及以上 · 包名 `com.ctomall.chatdesk` · versionCode `4031000`。v4.30.0 已发布（真实聊天草稿本地保留，官方 APK 55,547,470 bytes，SHA-256 `9c31c2d096b5d220e6bfc63e1c68e7a6f8390a0dadebadd913f346c959e3222a`，Actions run `50354352059`）。**v4.31.0 已发布（功能入口改造第一步）：** 首页“＋”/空态主按钮打开新的“新建会话”面板，区分“发 WhatsApp 消息”和“仅记在本机”；断开时引导连接，连接后可搜索已有会话/已同步联系人，或输入国际手机号→核验→确认→开始聊天（不自动发送）。Rust 新 JNI `nativeResolvePhone(requestId, rawPhone)` 单号码核验并回 `contact.resolved`；移除同名自动合并，仅显式 PN↔LID 映射；不同账号切换清空旧缓存。全套 45 项测试通过；纯自有库，无 Wupp 条目。
+Android 8.0 及以上 · 包名 `com.ctomall.chatdesk` · versionCode `4031000`。**v4.31.0 已发布（功能入口改造第一步）：** 官方 APK 56,053,710 bytes，SHA-256 `c9b70bd6af03eaaf274c9a0a29e12917b98b13b4e5e953dfb40e3078497cfbfe`；Actions run `50421085719` 成功；v4.30.0 免 API 更新器实测发现 v4.31.0。首页“＋”/空态主按钮打开新的“新建会话”面板，区分“发 WhatsApp 消息”和“仅记在本机”；断开时引导连接，连接后可搜索已有会话/已同步联系人，或输入国际手机号→核验→确认→开始聊天（不自动发送）。Rust 新 JNI `nativeResolvePhone(requestId, rawPhone)` 单号码核验并回 `contact.resolved`；移除同名自动合并，仅显式 PN↔LID 映射；不同账号切换清空旧缓存。全套 45 项测试通过；纯自有库，无 Wupp 条目。模拟器验收截图见 `docs/evidence/v4.31.0/`。
 
 ## 4.31.0 · 首页“＋”找对会话（不改整体视觉）
 
