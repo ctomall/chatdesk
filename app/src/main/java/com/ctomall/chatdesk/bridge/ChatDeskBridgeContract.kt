@@ -39,6 +39,8 @@ data class ChatDeskPeerInfo(
 )
 data class ChatDeskPeerPresence(val jid: String, val status: String = "", val lastSeen: Long = 0L)
 data class ChatDeskChatPresence(val chatJid: String, val senderJid: String = "", val state: String = "")
+data class ChatDeskLabel(val id: String, val name: String, val color: Int = 0, val active: Boolean = true)
+data class ChatDeskLabelMembership(val labelId: String, val chatJid: String)
 
 data class ChatDeskIncomingMessage(
     val id: String,
@@ -107,6 +109,9 @@ data class PeerPresence(val jid: String, val status: String, val lastSeen: Long)
 data class ChatPresence(val chatJid: String, val senderJid: String, val state: String) : ChatDeskBridgeEvent
 data class PeerAboutUpdated(val jid: String, val about: String) : ChatDeskBridgeEvent
 data class PeerPictureChanged(val jid: String, val removed: Boolean, val pictureId: String) : ChatDeskBridgeEvent
+data class LabelsResult(val requestId: String, val ok: Boolean, val message: String, val labels: List<ChatDeskLabel>, val memberships: List<ChatDeskLabelMembership>, val synced: Boolean = false) : ChatDeskBridgeEvent
+data class LabelActionResult(val requestId: String, val action: String, val labelId: String, val chatJid: String, val ok: Boolean, val message: String) : ChatDeskBridgeEvent
+data class LabelsChanged(val kind: String) : ChatDeskBridgeEvent
 data class Failure(val message: String) : ChatDeskBridgeEvent
 }
 
@@ -304,6 +309,27 @@ p.optString("requestId"), p.optBoolean("ok", false), p.optBoolean("cleared", fal
             "chat.presence" -> ChatDeskBridgeEvent.ChatPresence(p.optString("chatJid"), p.optString("senderJid"), p.optString("state"))
             "contact.about_updated" -> ChatDeskBridgeEvent.PeerAboutUpdated(p.optString("jid"), p.optString("about"))
             "contact.picture_changed" -> ChatDeskBridgeEvent.PeerPictureChanged(p.optString("jid"), p.optBoolean("removed", false), p.optString("pictureId"))
+            "labels.result" -> {
+                val labelsArr = p.optJSONArray("labels")
+                val labels = (0 until (labelsArr?.length() ?: 0)).mapNotNull { i ->
+                    val o = labelsArr?.optJSONObject(i) ?: return@mapNotNull null
+                    ChatDeskLabel(o.optString("id"), o.optString("name"), o.optInt("color", 0), o.optBoolean("active", true))
+                }
+                val memArr = p.optJSONArray("memberships")
+                val memberships = (0 until (memArr?.length() ?: 0)).mapNotNull { i ->
+                    val o = memArr?.optJSONObject(i) ?: return@mapNotNull null
+                    ChatDeskLabelMembership(o.optString("labelId"), o.optString("chatJid"))
+                }
+                ChatDeskBridgeEvent.LabelsResult(
+                    p.optString("requestId"), p.optBoolean("ok", false), p.optString("message"),
+                    labels, memberships, p.optBoolean("synced", false)
+                )
+            }
+            "label.action_result" -> ChatDeskBridgeEvent.LabelActionResult(
+                p.optString("requestId"), p.optString("action"), p.optString("labelId"),
+                p.optString("chatJid"), p.optBoolean("ok", false), p.optString("message")
+            )
+            "labels.changed" -> ChatDeskBridgeEvent.LabelsChanged(p.optString("kind"))
             "bridge.error" -> ChatDeskBridgeEvent.Failure(p.optString("message", "协议桥错误"))
             else -> ChatDeskBridgeEvent.Failure("未知事件：$type")
         }
@@ -355,6 +381,9 @@ is ChatDeskBridgeEvent.PeerPresence -> current.copy(lastEventType = "contact.pre
 is ChatDeskBridgeEvent.ChatPresence -> current.copy(lastEventType = "chat.presence")
 is ChatDeskBridgeEvent.PeerAboutUpdated -> current.copy(lastEventType = "contact.about_updated")
 is ChatDeskBridgeEvent.PeerPictureChanged -> current.copy(lastEventType = "contact.picture_changed")
+is ChatDeskBridgeEvent.LabelsResult -> current.copy(lastEventType = "labels.result")
+is ChatDeskBridgeEvent.LabelActionResult -> current.copy(lastEventType = "label.action_result")
+is ChatDeskBridgeEvent.LabelsChanged -> current.copy(lastEventType = "labels.changed")
 // `bridge.error` is also emitted by ordinary actions (send/edit/download/block/profile failures).
 // It must not masquerade as a transport disconnect; only an explicit `bridge.state` event may change
 // phase/connected/loggedIn. The message is still surfaced for diagnostics and Toast feedback.

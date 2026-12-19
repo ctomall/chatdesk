@@ -36,6 +36,8 @@ class ChatBridgeIntegrationTest {
         val peerInfoRequests = java.util.concurrent.CopyOnWriteArrayList<String>()
         val presenceSubscriptions = java.util.concurrent.CopyOnWriteArrayList<String>()
         val chatStatesSent = java.util.concurrent.CopyOnWriteArrayList<String>()
+        val labelsViews = java.util.concurrent.CopyOnWriteArrayList<String>()
+        val labelActions = java.util.concurrent.CopyOnWriteArrayList<String>()
         override fun chatAction(requestId: String, chatJid: String, action: String): Boolean { actions += Triple(requestId, chatJid, action); return true }
         override fun blockContact(requestId: String, chatJid: String, block: Boolean): Boolean { actions += Triple(requestId, chatJid, if (block) "block" else "unblock"); return true }
         override fun reportSpam(requestId: String, chatJid: String, messageId: String, senderJid: String, timestampMillis: Long, flow: String): Boolean {
@@ -63,6 +65,11 @@ class ChatBridgeIntegrationTest {
         override fun fetchPeerInfo(requestId: String, jid: String): Boolean { peerInfoRequests += "$requestId|$jid"; return true }
         override fun subscribePresence(jid: String): Boolean { presenceSubscriptions += jid; return true }
         override fun sendChatState(chatJid: String, state: String): Boolean { chatStatesSent += "$chatJid|$state"; return true }
+        override fun labelsView(requestId: String): Boolean { labelsViews += requestId; return true }
+        override fun labelAction(requestId: String, action: String, labelId: String, chatJid: String, name: String): Boolean {
+            labelActions += listOf(requestId, action, labelId, chatJid, name).joinToString("|")
+            return true
+        }
         override fun mediaAvailable(chatJid: String, id: String) = true
         override fun download(chatJid: String, id: String, kind: String, destination: String): Boolean {
             downloads += "$chatJid|$id|$kind"
@@ -304,6 +311,48 @@ class ChatBridgeIntegrationTest {
         assertEquals("$jid|composing", port.chatStatesSent.single())
         port.emit("chat.presence", """{"chatJid":"$jid","senderJid":"$jid","state":"composing"}""")
         await { manager.chatPresence["$jid|$jid"]?.state == "composing" }
+    }
+
+    @Test fun labelsNotesAndLocalMediaVisibilityAreRealLocalOrBridgeBackedState() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val port = Port()
+        val manager = ChatDeskBridgeManager.withPort(context, port)
+        manager.start()
+        port.emit("bridge.state", """{"state":"connected","ownJid":"label-owner@s.whatsapp.net"}""")
+        await { manager.state.connected }
+        val jid = "label-target@s.whatsapp.net"
+
+        manager.refreshLabels()
+        await { port.labelsViews.size == 1 }
+        assertTrue(manager.labels.isEmpty())
+        port.emit("labels.result", """{"requestId":"x","ok":true,"synced":true,"labels":[{"id":"l1","name":"客户","color":1},{"id":"l2","name":"VIP","color":2}],"memberships":[{"labelId":"l1","chatJid":"$jid"}]}""")
+        await { manager.labels.size == 2 }
+        assertTrue("l1|$jid" in manager.labelMemberships)
+        assertTrue("l2|$jid" !in manager.labelMemberships)
+
+        manager.labelAction("add", "l2", jid)
+        await { port.labelActions.size == 1 }
+        val labelParts = port.labelActions.single().split("|")
+        assertEquals("add", labelParts[1])
+        assertEquals("l2", labelParts[2])
+        assertEquals(jid, labelParts[3])
+        val actionId = port.labelActions.single().substringBefore('|')
+        port.emit("label.action_result", """{"requestId":"$actionId","action":"add","labelId":"l2","chatJid":"$jid","ok":true,"message":"已添加到列表"}""")
+        await { port.labelsViews.size >= 2 }
+        port.emit("labels.result", """{"requestId":"y","ok":true,"labels":[{"id":"l1","name":"客户"},{"id":"l2","name":"VIP"}],"memberships":[{"labelId":"l1","chatJid":"$jid"},{"labelId":"l2","chatJid":"$jid"}]}""")
+        await { "l2|$jid" in manager.labelMemberships }
+        port.emit("labels.changed", """{"kind":"association"}""")
+        await { port.labelsViews.size >= 3 }
+
+        manager.setLocalNote(jid, "来自展会的客户，只记在本机")
+        assertEquals("来自展会的客户，只记在本机", manager.cache.localNotes[jid])
+        manager.setLocalNote(jid, "  ")
+        assertNull(manager.cache.localNotes[jid])
+
+        manager.setMediaHidden(jid, true)
+        assertEquals(true, manager.cache.mediaVisibility[jid])
+        manager.setMediaHidden(jid, false)
+        assertNull(manager.cache.mediaVisibility[jid])
     }
     @Test fun realManagerUsesInjectedPortAndAppliesServerReceiptWithoutWritingLocalWorkspace() {
         val context = ApplicationProvider.getApplicationContext<Context>()

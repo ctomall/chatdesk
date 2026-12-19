@@ -17,6 +17,7 @@ import com.ctomall.chatdesk.bridge.ChatDeskGroupSummary
 import com.ctomall.chatdesk.bridge.ChatDeskPeerInfo
 import com.ctomall.chatdesk.bridge.ChatDeskPeerPresence
 import com.ctomall.chatdesk.bridge.ChatDeskChatPresence
+import com.ctomall.chatdesk.bridge.ChatDeskLabel
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -65,6 +66,12 @@ var peerInfo by mutableStateOf<Map<String, ChatDeskPeerInfo>>(emptyMap())
 var peerPresence by mutableStateOf<Map<String, ChatDeskPeerPresence>>(emptyMap())
     private set
 var chatPresence by mutableStateOf<Map<String, ChatDeskChatPresence>>(emptyMap())
+    private set
+var labels by mutableStateOf<List<ChatDeskLabel>>(emptyList())
+    private set
+var labelMemberships by mutableStateOf<Set<String>>(emptySet())
+    private set
+var pendingLabelActions by mutableStateOf<Set<String>>(emptySet())
     private set
 var profileUi by mutableStateOf(ChatDeskProfileUi())
     private set
@@ -426,6 +433,9 @@ messages = raw.messages.mapValues { (_, lines) -> lines.map { line -> if (line.t
                         peerInfo = emptyMap()
                         peerPresence = emptyMap()
                         chatPresence = emptyMap()
+                        labels = emptyList()
+                        labelMemberships = emptySet()
+                        pendingLabelActions = emptySet()
                         profileUi = ChatDeskProfileUi()
                     }
                     save()
@@ -630,6 +640,20 @@ messages = raw.messages.mapValues { (_, lines) -> lines.map { line -> if (line.t
                 val old = peerInfo[key] ?: ChatDeskPeerInfo(key)
                 peerInfo = peerInfo + (key to old.copy(pictureId = if (event.removed) "" else event.pictureId))
             }
+            is ChatDeskBridgeEvent.LabelsResult -> {
+                if (event.ok) {
+                    labels = event.labels
+                    labelMemberships = event.memberships.map { "${it.labelId}|${ChatDeskBridgeCacheOps.canonical(cache, it.chatJid)}" }.toSet()
+                } else {
+                    toast(event.message.ifBlank { "无法读取 WhatsApp 列表" })
+                }
+            }
+            is ChatDeskBridgeEvent.LabelActionResult -> {
+                pendingLabelActions = pendingLabelActions - "${event.action}|${event.labelId}|${event.chatJid}"
+                toast(event.message.ifBlank { if (event.ok) "列表已更新" else "WhatsApp 未确认列表操作" })
+                if (event.ok) refreshLabels()
+            }
+            is ChatDeskBridgeEvent.LabelsChanged -> refreshLabels()
             is ChatDeskBridgeEvent.Failure -> toast(event.message)
             else -> Unit
         }
@@ -794,6 +818,54 @@ messages = raw.messages.mapValues { (_, lines) -> lines.map { line -> if (line.t
         if (state.phase != "connected" || !initialized) return
         val key = ChatDeskBridgeCacheOps.canonical(cache, chatJid)
         scope.launch { chatPort.sendChatState(key, activity) }
+    }
+
+    fun refreshLabels() {
+        if (state.phase != "connected" || !initialized) return
+        val requestId = "labels-view-${System.currentTimeMillis()}-${System.nanoTime()}"
+        scope.launch {
+            val dispatched = chatPort.labelsView(requestId)
+            if (!dispatched) main.post { toast("无法读取 WhatsApp 列表，请确认已连接") }
+        }
+    }
+
+    fun labelAction(action: String, labelId: String, chatJid: String = "", name: String = "") {
+        if (state.phase != "connected" || !initialized) { toast("尚未连接 WhatsApp，列表未更新"); return }
+        val clean = action.trim().lowercase()
+        val key = "$clean|$labelId|$chatJid"
+        if (key in pendingLabelActions) return
+        pendingLabelActions = pendingLabelActions + key
+        val requestId = "label-action-${System.currentTimeMillis()}-${System.nanoTime()}"
+        scope.launch {
+            val dispatched = chatPort.labelAction(requestId, clean, labelId, chatJid, name)
+            if (!dispatched) main.post {
+                if (key in pendingLabelActions) {
+                    pendingLabelActions = pendingLabelActions - key
+                    toast("无法执行列表操作，请确认已连接")
+                }
+            }
+        }
+        scope.launch {
+            delay(20_000L)
+            main.post {
+                if (key in pendingLabelActions) {
+                    pendingLabelActions = pendingLabelActions - key
+                    toast("等待 WhatsApp 列表操作超时，请稍后重试")
+                }
+            }
+        }
+    }
+
+    /** Real local note (not a WhatsApp data write); saved in the bridge local cache on this device. */
+    fun setLocalNote(chatJid: String, text: String) {
+        val next = ChatDeskBridgeCacheOps.setLocalNote(cache, chatJid, text)
+        if (next != cache) { cache = next; save() }
+    }
+
+    /** Real local per-chat media visibility preference; hides only previews on this device. */
+    fun setMediaHidden(chatJid: String, hidden: Boolean) {
+        val next = ChatDeskBridgeCacheOps.setMediaHidden(cache, chatJid, hidden)
+        if (next != cache) { cache = next; save() }
     }
 
     fun sendText(chatJid: String, raw: String): Boolean {

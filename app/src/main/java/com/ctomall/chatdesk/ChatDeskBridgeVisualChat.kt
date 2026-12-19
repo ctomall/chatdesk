@@ -292,7 +292,8 @@ private fun VisualBridgeBubble(
     c: DsColors, line: ChatDeskLine, onTap: () -> Unit, onOpenDocument: (ChatDeskLine) -> Unit,
     onOpenLocation: (ChatDeskLine) -> Unit, onOpenContact: (ChatDeskLine) -> Unit, onAudioPlayed: (ChatDeskLine) -> Unit,
     mediaUi: BridgeMediaUi?, onDownloadMedia: (ChatDeskLine) -> Unit,
-    onPollOption: (ChatDeskLine, String) -> Unit = { _, _ -> }
+    onPollOption: (ChatDeskLine, String) -> Unit = { _, _ -> },
+    hideMedia: Boolean = false
 ) {
     val mine = line.fromMe
     val shape = RoundedCornerShape(17.dp, 17.dp, if (mine) 4.dp else 17.dp, if (mine) 17.dp else 4.dp)
@@ -308,6 +309,8 @@ private fun VisualBridgeBubble(
                 if (!mine && line.senderName.isNotBlank()) Text(line.senderName, color = c.accentInk, fontSize = 11.5.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(bottom = 2.dp))
                 if (line.deleted) {
                     Text("此消息已撤回", color = textColor.copy(alpha = .62f), fontSize = 14.sp, lineHeight = 21.sp)
+                } else if (hideMedia && line.msgType.uppercase() in setOf("IMAGE", "STICKER", "VIDEO", "AUDIO")) {
+                    Text("媒体已隐藏（本机影音可见度设置）", color = textColor, fontSize = 14.sp, lineHeight = 21.sp)
                 } else if (line.msgType.uppercase() == "IMAGE" && line.mediaPath.isNotBlank() && File(line.mediaPath).isFile) {
                     val file = File(line.mediaPath)
                     val bitmap = remember(line.mediaPath, file.length()) {
@@ -832,7 +835,8 @@ fun ChatDeskBridgeStyledChatDetailScreen(store: ChatDeskStore, chatJid: String, 
                         } else if ("$chatKey|${target.id}" !in manager.pendingPollVotes) {
                             manager.votePoll(chatKey, target.id, listOf(option))
                         }
-                    }
+                    },
+                    hideMedia = manager.cache.mediaVisibility[chatKey] == true
                 )
             }
             if (lines.isEmpty()) item { DsEmptyState("chat", "还没有消息", "连接后输入文字发送第一条真实消息。") }

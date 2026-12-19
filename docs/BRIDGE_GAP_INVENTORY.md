@@ -186,4 +186,13 @@
 
   **v4.45.0 发布后核对（2026-12-19）**：GitHub Actions run `50476801277` attempt 1 成功；GitHub Release `v4.45.0` 非草稿、非预发布，资产 `chatdesk-v4.45.0.apk` 60,023,410 bytes、SHA-256 `babc004a0058ccae0056dea51e19471edd0c13cf7b9b2bcc692a8d8fe72239f1`（与 update.json 一致），V3 签名证书与旧版一致。模拟器 4.44.0 正式版工具页实际发现「发现新版本 v4.45.0」；随后用线上 4.45.0 APK 覆盖安装成功（versionCode 4045000）。证据：`docs/evidence/v4.45.0-release/01-update-found.png|xml`。
 
+### v4.46.0 进展（2026-12-19）
+
+- **标签/列表 P4 已接通**：`nativeLabelsView` + `nativeLabelAction`（add/remove/create/delete）→ `labels.result` / `label.action_result` / `labels.changed`。资料页「添加到列表」打开真实 WhatsApp 列表对话框，可勾选/取消/新建；`LabelEditUpdate`/`LabelAssociationUpdate` 自动刷新。
+- **本机备注 P7**：按用户确认做成本机真功能，`ChatDeskBridgeCache.localNotes` 持久化；资料页「添加备注」编辑保存并标明不写入 WhatsApp。
+- **本机影音可见度 P6**：按用户确认做成本机 per-chat 偏好 `mediaVisibility`；关闭后图片/贴纸/视频/语音气泡显示隐藏提示，不删除文件。
+- **通知行**：接入真实 `mute` / `unmute` 聊天动作，不再是未接入提示。
+- 单元测试 **95 项通过**；双 ABI 桥库随 **v4.46.0 / 4046000** 发布。
+- 仍待做：真实头像下载显示、设置页 labels 列表管理页、状态/动态、引用回复/星标/清空删除、群成员管理独立 UI、输入中状态展示；VoIP 单独立项；目录、语音输入本轮不做。
+
 注：以上“已接通”指前端入口 → Manager → 新增 JNI → `whatsapp-rust` 调用 → 事件回执路径已实现并通过可控桥测试；**没有真实已登录账号做网络验收**，真实服务器是否接受由真机校准。

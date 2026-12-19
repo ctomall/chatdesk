@@ -337,6 +337,14 @@ async fn build_and_spawn(pair_phone: Option<String>) -> Result<(), String> {
                 }));
             }
         })
+        .on_event_for(&[EventKind::LabelEditUpdate, EventKind::LabelAssociationUpdate], |event, _client| async move {
+            let kind = match &*event {
+                Event::LabelEditUpdate(_) => "edit",
+                Event::LabelAssociationUpdate(_) => "association",
+                _ => return,
+            };
+            emit("labels.changed", json!({"kind": kind}));
+        })
         .on_event_for(&[EventKind::HistorySync], |event, client| async move {
             let Event::HistorySync(lazy) = &*event else { return };
             let Some(sync) = lazy.get() else { return };
@@ -2018,6 +2026,92 @@ pub extern "system" fn Java_com_ctomall_chatdesk_bridge_ChatDeskNativeBridge_nat
             emit("poll.vote_result", json!({"requestId": request_id, "chatJid": chat, "messageId": message_id, "ok": false, "myVotes": [], "message": format!("WhatsApp 未确认投票：{e}")}));
             JNI_TRUE
         }
+    }
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_ctomall_chatdesk_bridge_ChatDeskNativeBridge_nativeLabelsView(
+    mut env: JNIEnv,
+    _this: JObject,
+    request_id: JString,
+) -> jboolean {
+    let request_id = jstring_to_rust(&mut env, &request_id).unwrap_or_default().trim().to_string();
+    let fail = |message: String| {
+        emit("labels.result", json!({"requestId": request_id, "ok": false, "labels": [], "memberships": [], "message": message}));
+        JNI_FALSE
+    };
+    if request_id.is_empty() { return fail("缺少请求标识".to_string()); }
+    let client = match BOT.lock().ok().and_then(|g| g.as_ref().map(|h| h.client())) {
+        Some(c) => c,
+        None => return fail("尚未连接 WhatsApp，列表未读取".to_string()),
+    };
+    match runtime().block_on(async { client.labels().view().await }) {
+        Ok(view) => {
+            let labels: Vec<Value> = view.labels.iter().map(|l| json!({
+                "id": l.id.clone(), "name": l.name.clone(), "color": l.color.unwrap_or(0), "active": l.is_active.unwrap_or(true),
+            })).collect();
+            let memberships: Vec<Value> = view.memberships.iter().map(|m| json!({
+                "labelId": m.label_id.clone(), "chatJid": m.chat_jid.to_string(),
+            })).collect();
+            emit("labels.result", json!({
+                "requestId": request_id, "ok": true, "labels": labels, "memberships": memberships,
+                "synced": view.is_synced(), "message": "",
+            }));
+            JNI_TRUE
+        }
+        Err(e) => { fail(format!("WhatsApp 未返回列表：{e}")); JNI_TRUE }
+    }
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_ctomall_chatdesk_bridge_ChatDeskNativeBridge_nativeLabelAction(
+    mut env: JNIEnv,
+    _this: JObject,
+    request_id: JString,
+    action: JString,
+    label_id: JString,
+    chat_jid: JString,
+    name: JString,
+) -> jboolean {
+    let request_id = jstring_to_rust(&mut env, &request_id).unwrap_or_default().trim().to_string();
+    let action = jstring_to_rust(&mut env, &action).unwrap_or_default().trim().to_ascii_lowercase();
+    let chat = jstring_to_rust(&mut env, &chat_jid).unwrap_or_default().trim().to_string();
+    let name = jstring_to_rust(&mut env, &name).unwrap_or_default().trim().to_string();
+    let raw_label_id = jstring_to_rust(&mut env, &label_id).unwrap_or_default().trim().to_string();
+    let label_id = if action == "create" && raw_label_id.is_empty() {
+        let stamp = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis()).unwrap_or(0);
+        format!("chatdesk-{stamp}")
+    } else { raw_label_id };
+    let fail = |message: String| {
+        emit("label.action_result", json!({"requestId": request_id, "action": action, "labelId": label_id, "chatJid": chat, "ok": false, "message": message}));
+        JNI_FALSE
+    };
+    let known = matches!(action.as_str(), "add" | "remove" | "create" | "delete");
+    if request_id.is_empty() || !known { return fail("不支持的列表操作".to_string()); }
+    if action == "create" && name.is_empty() { return fail("请填写列表名称".to_string()); }
+    if action != "create" && label_id.is_empty() { return fail("缺少列表标识".to_string()); }
+    if (action == "add" || action == "remove") && chat.is_empty() { return fail("缺少会话标识".to_string()); }
+    let client = match BOT.lock().ok().and_then(|g| g.as_ref().map(|h| h.client())) {
+        Some(c) => c,
+        None => return fail("尚未连接 WhatsApp，列表未更新".to_string()),
+    };
+    let chat_jid = match chat.parse::<Jid>() { Ok(j) => j, Err(e) => return fail(format!("会话标识无效：{e}")) };
+    let result = runtime().block_on(async {
+        let labels = client.labels();
+        match action.as_str() {
+            "add" => labels.add_chat_label(&label_id, &chat_jid).await,
+            "remove" => labels.remove_chat_label(&label_id, &chat_jid).await,
+            "create" => labels.create_label(&label_id, &name, 1).await,
+            "delete" => labels.delete_label(&label_id).await,
+            _ => unreachable!(),
+        }
+    });
+    match result {
+        Ok(()) => {
+            emit("label.action_result", json!({"requestId": request_id, "action": action, "labelId": label_id, "chatJid": chat, "ok": true, "message": if action == "create" { "已创建 WhatsApp 列表" } else if action == "delete" { "已删除 WhatsApp 列表" } else if action == "add" { "已添加到列表" } else { "已从列表移除" }}));
+            JNI_TRUE
+        }
+        Err(e) => { fail(format!("WhatsApp 未确认列表操作：{e}")); JNI_TRUE }
     }
 }
 

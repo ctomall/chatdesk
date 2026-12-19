@@ -35,6 +35,8 @@ internal interface ChatBridgePort {
     fun fetchPeerInfo(requestId: String, jid: String): Boolean = false
     fun subscribePresence(jid: String): Boolean = false
     fun sendChatState(chatJid: String, state: String): Boolean = false
+    fun labelsView(requestId: String): Boolean = false
+    fun labelAction(requestId: String, action: String, labelId: String, chatJid: String, name: String): Boolean = false
 }
 
 internal object NativeChatBridgePort : ChatBridgePort {
@@ -59,6 +61,9 @@ internal object NativeChatBridgePort : ChatBridgePort {
     override fun fetchPeerInfo(requestId: String, jid: String) = ChatDeskNativeBridge.fetchPeerInfo(requestId, jid)
     override fun subscribePresence(jid: String) = ChatDeskNativeBridge.subscribePresence(jid)
     override fun sendChatState(chatJid: String, state: String) = ChatDeskNativeBridge.sendChatState(chatJid, state)
+    override fun labelsView(requestId: String) = ChatDeskNativeBridge.labelsView(requestId)
+    override fun labelAction(requestId: String, action: String, labelId: String, chatJid: String, name: String) =
+        ChatDeskNativeBridge.labelAction(requestId, action, labelId, chatJid, name)
     override fun download(chatJid: String, id: String, kind: String, destination: String): Boolean = when (kind) {
         "IMAGE" -> ChatDeskNativeBridge.downloadImage(chatJid, id, destination)
         "VIDEO" -> ChatDeskNativeBridge.downloadVideo(chatJid, id, destination)

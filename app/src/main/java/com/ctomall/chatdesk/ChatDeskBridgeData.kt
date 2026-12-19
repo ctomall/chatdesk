@@ -60,7 +60,9 @@ data class ChatDeskBridgeCache(
     val messages: Map<String, List<ChatDeskLine>> = emptyMap(),
     val contactNames: Map<String, String> = emptyMap(),
     val jidAliases: Map<String, String> = emptyMap(),
-    val drafts: Map<String, String> = emptyMap()
+    val drafts: Map<String, String> = emptyMap(),
+    val localNotes: Map<String, String> = emptyMap(),
+    val mediaVisibility: Map<String, Boolean> = emptyMap()
 )
 
 /** Pure transformations for the ChatDesk-owned bridge UI cache. */
@@ -627,6 +629,21 @@ object ChatDeskBridgeCacheOps {
         }
         if (!changed) return cache
         return cache.copy(messages = cache.messages + (key to next))
+    }
+
+    /** Local-only contact note. It never leaves this device and never claims to be a WhatsApp note. */
+    fun setLocalNote(cache: ChatDeskBridgeCache, chatJid: String, text: String): ChatDeskBridgeCache {
+        val key = canonical(cache, chatJid)
+        val clean = text.trim().take(500)
+        val next = if (clean.isEmpty()) cache.localNotes - key else cache.localNotes + (key to clean)
+        return if (next == cache.localNotes) cache else cache.copy(localNotes = next)
+    }
+
+    /** Local-only per-chat preference: true hides media previews in the chat. */
+    fun setMediaHidden(cache: ChatDeskBridgeCache, chatJid: String, hidden: Boolean): ChatDeskBridgeCache {
+        val key = canonical(cache, chatJid)
+        val next = if (hidden) cache.mediaVisibility + (key to true) else cache.mediaVisibility - key
+        return if (next == cache.mediaVisibility) cache else cache.copy(mediaVisibility = next)
     }
 
     fun applyContactNames(cache: ChatDeskBridgeCache, names: List<ChatDeskBridgeEvent.ContactName>): ChatDeskBridgeCache {

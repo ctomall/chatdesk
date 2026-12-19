@@ -52,6 +52,10 @@ fun WhatsAppPeerScreen(store: ChatDeskStore, target: ConversationTarget.WhatsApp
     var showCreateGroupDialog by remember(target.jid) { mutableStateOf(false) }
     var showAddToGroupDialog by remember(target.jid) { mutableStateOf(false) }
     var confirmLeaveGroup by remember(target.jid) { mutableStateOf(false) }
+    var showLabelsDialog by remember(target.jid) { mutableStateOf(false) }
+    var newLabelName by remember(target.jid) { mutableStateOf("") }
+    var showNoteDialog by remember(target.jid) { mutableStateOf(false) }
+    var noteDraft by remember(target.jid) { mutableStateOf("") }
     val chatBusy = manager.pendingChatActions.values.any { it == jid }
     val blockBusy = manager.pendingBlockRequests.values.any { it.chatJid == jid }
     val canAct = sameAccount && account.isNotBlank() && manager.state.connected
@@ -160,15 +164,38 @@ fun WhatsAppPeerScreen(store: ChatDeskStore, target: ConversationTarget.WhatsApp
                         }
                     }
                 }
-                PeerDetailRow("list", "添加到列表", "尚未接入") { unavailable("列表管理") }
-                PeerDetailRow("pencil", "添加备注", "尚未接入") { unavailable("备注编辑") }
+                PeerDetailRow(
+                    "list", "添加到列表",
+                    manager.labels.filter { "${it.id}|$jid" in manager.labelMemberships }.joinToString("、") { it.name }.ifBlank { null }
+                ) {
+                    manager.refreshLabels()
+                    showLabelsDialog = true
+                }
+                PeerDetailRow(
+                    "pencil", "添加备注",
+                    manager.cache.localNotes[jid].orEmpty().takeIf { it.isNotBlank() }?.let { "本机备注：${it.take(24)}" } ?: "仅保存在本机 · 不写入 WhatsApp"
+                ) {
+                    noteDraft = manager.cache.localNotes[jid].orEmpty()
+                    showNoteDialog = true
+                }
                 Spacer(Modifier.height(4.dp))
                 PeerDetailRow("user-plus", "添加到联系人", null) {
                     if (accountStillMatches()) manager.saveContact(jid)
                 }
                 Spacer(Modifier.height(4.dp))
-                PeerDetailRow("bell", "通知", "通知设置尚未接入") { unavailable("通知设置") }
-                PeerDetailRow("image", "影音内容可见度", "尚未接入") { unavailable("影音内容可见度设置") }
+                PeerDetailRow(
+                    "bell", "通知",
+                    if (thread?.muted == true) "已静音 · 点按取消静音" else if (chatBusy) "等待 WhatsApp 响应" else "点按静音此会话",
+                    enabled = canAct && !chatBusy
+                ) {
+                    if (accountStillMatches()) manager.performChatAction(jid, if (thread?.muted == true) "unmute" else "mute")
+                }
+                PeerDetailRow(
+                    "image", "影音内容可见度",
+                    if (manager.cache.mediaVisibility[jid] == true) "本机设置：已隐藏媒体预览" else "本机设置：显示媒体预览"
+                ) {
+                    manager.setMediaHidden(jid, manager.cache.mediaVisibility[jid] != true)
+                }
                 PeerDetailRow(
                     "lock", if (thread?.locked == true) "取消聊天锁定" else "聊天锁定",
                     if (chatBusy) "等待 WhatsApp 响应" else if (thread?.locked == true) "已由 WhatsApp 锁定" else null,
@@ -331,6 +358,54 @@ fun WhatsAppPeerScreen(store: ChatDeskStore, target: ConversationTarget.WhatsApp
         text = { Text("将向 WhatsApp 提交退出群组：$name\n退出后不会再收到该群消息。") },
         confirmButton = { TextButton({ confirmLeaveGroup = false; manager.performGroupAction(jid, "leave", "") }) { Text("退出", color = c.danger) } },
         dismissButton = { TextButton({ confirmLeaveGroup = false }) { Text("取消") } }
+    )
+    if (showNoteDialog && sameAccount) AlertDialog(
+        onDismissRequest = { showNoteDialog = false },
+        title = { Text("本机备注") },
+        text = {
+            Column {
+                OutlinedTextField(noteDraft, { noteDraft = it }, modifier = Modifier.fillMaxWidth(), placeholder = { Text("只保存在这台设备") }, maxLines = 4)
+                Spacer(Modifier.height(6.dp))
+                Text("仅保存在本机 ChatDesk，不会提交到 WhatsApp；清空后保存即删除本机备注。", color = c.text3, fontSize = 11.sp, lineHeight = 16.sp)
+            }
+        },
+        confirmButton = { TextButton({ manager.setLocalNote(jid, noteDraft); showNoteDialog = false }) { Text("保存") } },
+        dismissButton = { TextButton({ showNoteDialog = false }) { Text("取消") } }
+    )
+    if (showLabelsDialog && sameAccount) AlertDialog(
+        onDismissRequest = { showLabelsDialog = false },
+        title = { Text("添加到列表") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                if (manager.labels.isEmpty()) Text("尚无 WhatsApp 列表，可在下方新建。", color = c.text3, fontSize = 13.sp)
+                manager.labels.forEach { label ->
+                    val member = "${label.id}|$jid" in manager.labelMemberships
+                    val pending = "${if (member) "remove" else "add"}|${label.id}|$jid" in manager.pendingLabelActions
+                    Row(
+                        Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp))
+                            .pressClickable(enabled = !pending, scaleDown = 0.985f, onClick = {
+                                manager.labelAction(if (member) "remove" else "add", label.id, jid)
+                            }).padding(vertical = 9.dp, horizontal = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(if (member) "✓" else "○", color = c.accentInk, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                        Spacer(Modifier.width(8.dp))
+                        Text(label.name, color = c.text, fontSize = 14.sp, modifier = Modifier.weight(1f))
+                    }
+                }
+                Spacer(Modifier.height(8.dp))
+                OutlinedTextField(newLabelName, { newLabelName = it }, modifier = Modifier.fillMaxWidth(), placeholder = { Text("新列表名称") }, singleLine = true, maxLines = 1)
+                TextButton(onClick = {
+                    val name = newLabelName.trim()
+                    if (name.isNotEmpty()) {
+                        manager.labelAction("create", "", "", name)
+                        newLabelName = ""
+                    }
+                }, enabled = newLabelName.trim().isNotEmpty() && "create||" !in manager.pendingLabelActions) { Text("新建列表") }
+                Text("列表保存到 WhatsApp 账号（app-state 同步）。", color = c.text3, fontSize = 11.sp, lineHeight = 16.sp)
+            }
+        },
+        confirmButton = { TextButton({ showLabelsDialog = false }) { Text("完成") } }
     )
 }
 

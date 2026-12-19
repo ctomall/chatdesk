@@ -67,6 +67,8 @@ object ChatDeskNativeBridge {
     private external fun nativeFetchPeerInfo(requestId: String, jid: String): Boolean
     private external fun nativeSubscribePresence(jid: String): Boolean
     private external fun nativeSendChatState(chatJid: String, state: String): Boolean
+    private external fun nativeLabelsView(requestId: String): Boolean
+    private external fun nativeLabelAction(requestId: String, action: String, labelId: String, chatJid: String, name: String): Boolean
 
     fun version(): String = if (isLoaded) runCatching { nativeVersion() }.getOrDefault("") else ""
     fun init(filesDir: String, listener: BridgeEventListener): Boolean =
@@ -155,4 +157,9 @@ object ChatDeskNativeBridge {
         isLoaded && jid.isNotBlank() && runCatching { nativeSubscribePresence(jid) }.getOrDefault(false)
     fun sendChatState(chatJid: String, state: String): Boolean =
         isLoaded && chatJid.isNotBlank() && state.isNotBlank() && runCatching { nativeSendChatState(chatJid, state) }.getOrDefault(false)
+    fun labelsView(requestId: String): Boolean =
+        isLoaded && requestId.isNotBlank() && runCatching { nativeLabelsView(requestId) }.getOrDefault(false)
+    fun labelAction(requestId: String, action: String, labelId: String, chatJid: String, name: String): Boolean =
+        isLoaded && requestId.isNotBlank() && action.isNotBlank() &&
+            runCatching { nativeLabelAction(requestId, action, labelId, chatJid, name) }.getOrDefault(false)
 }
