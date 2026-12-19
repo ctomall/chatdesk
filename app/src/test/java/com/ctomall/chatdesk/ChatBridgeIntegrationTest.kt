@@ -33,6 +33,9 @@ class ChatBridgeIntegrationTest {
         val groupLists = java.util.concurrent.CopyOnWriteArrayList<String>()
         val groupActions = java.util.concurrent.CopyOnWriteArrayList<String>()
         val createdGroups = java.util.concurrent.CopyOnWriteArrayList<String>()
+        val peerInfoRequests = java.util.concurrent.CopyOnWriteArrayList<String>()
+        val presenceSubscriptions = java.util.concurrent.CopyOnWriteArrayList<String>()
+        val chatStatesSent = java.util.concurrent.CopyOnWriteArrayList<String>()
         override fun chatAction(requestId: String, chatJid: String, action: String): Boolean { actions += Triple(requestId, chatJid, action); return true }
         override fun blockContact(requestId: String, chatJid: String, block: Boolean): Boolean { actions += Triple(requestId, chatJid, if (block) "block" else "unblock"); return true }
         override fun reportSpam(requestId: String, chatJid: String, messageId: String, senderJid: String, timestampMillis: Long, flow: String): Boolean {
@@ -57,6 +60,9 @@ class ChatBridgeIntegrationTest {
             groupActions += listOf(requestId, groupJid, action, payload).joinToString("|")
             return true
         }
+        override fun fetchPeerInfo(requestId: String, jid: String): Boolean { peerInfoRequests += "$requestId|$jid"; return true }
+        override fun subscribePresence(jid: String): Boolean { presenceSubscriptions += jid; return true }
+        override fun sendChatState(chatJid: String, state: String): Boolean { chatStatesSent += "$chatJid|$state"; return true }
         override fun mediaAvailable(chatJid: String, id: String) = true
         override fun download(chatJid: String, id: String, kind: String, destination: String): Boolean {
             downloads += "$chatJid|$id|$kind"
@@ -262,6 +268,42 @@ class ChatBridgeIntegrationTest {
 
         port.emit("group.changed", """{"groupJid":"$groupJid"}""")
         await { port.groupInfos.size >= 4 }
+    }
+
+    @Test fun peerInfoPresenceAboutAndChatStateFlowThroughBridgeEvents() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val port = Port()
+        val manager = ChatDeskBridgeManager.withPort(context, port)
+        manager.start()
+        port.emit("bridge.state", """{"state":"connected","ownJid":"peer-owner@s.whatsapp.net"}""")
+        await { manager.state.connected }
+        val jid = "peer-target@s.whatsapp.net"
+        manager.fetchPeerInfo(jid)
+        await { port.peerInfoRequests.size == 1 }
+        assertEquals(jid, port.peerInfoRequests.single().substringAfter('|'))
+        port.emit("contact.info_result", """{"requestId":"x","jid":"$jid","ok":true,"about":"工作时间为 9-5","isBusiness":true,"verifiedName":"测试企业","username":"test","pictureId":"pic-1"}""")
+        await { manager.peerInfo[jid] != null }
+        assertEquals("工作时间为 9-5", manager.peerInfo[jid]!!.about)
+        assertEquals("测试企业", manager.peerInfo[jid]!!.verifiedName)
+        assertTrue(manager.peerInfo[jid]!!.isBusiness)
+
+        port.emit("contact.about_updated", """{"jid":"$jid","about":"新签名"}""")
+        await { manager.peerInfo[jid]!!.about == "新签名" }
+        port.emit("contact.picture_changed", """{"jid":"$jid","removed":false,"pictureId":"pic-2"}""")
+        await { manager.peerInfo[jid]!!.pictureId == "pic-2" }
+
+        manager.subscribePresence(jid)
+        await { port.presenceSubscriptions.size == 1 }
+        assertTrue(manager.peerPresence.isEmpty())
+        port.emit("contact.presence", """{"jid":"$jid","status":"available","lastSeen":12345}""")
+        await { manager.peerPresence[jid]?.status == "available" }
+        assertEquals(12345L, manager.peerPresence[jid]!!.lastSeen)
+
+        manager.sendChatState(jid, "composing")
+        await { port.chatStatesSent.size == 1 }
+        assertEquals("$jid|composing", port.chatStatesSent.single())
+        port.emit("chat.presence", """{"chatJid":"$jid","senderJid":"$jid","state":"composing"}""")
+        await { manager.chatPresence["$jid|$jid"]?.state == "composing" }
     }
     @Test fun realManagerUsesInjectedPortAndAppliesServerReceiptWithoutWritingLocalWorkspace() {
         val context = ApplicationProvider.getApplicationContext<Context>()

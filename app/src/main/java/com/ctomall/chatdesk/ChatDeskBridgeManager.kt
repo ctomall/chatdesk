@@ -14,6 +14,9 @@ import com.ctomall.chatdesk.bridge.ChatDeskEventEnvelope
 import com.ctomall.chatdesk.bridge.ChatDeskNativeBridge
 import com.ctomall.chatdesk.bridge.ChatDeskGroupInfo
 import com.ctomall.chatdesk.bridge.ChatDeskGroupSummary
+import com.ctomall.chatdesk.bridge.ChatDeskPeerInfo
+import com.ctomall.chatdesk.bridge.ChatDeskPeerPresence
+import com.ctomall.chatdesk.bridge.ChatDeskChatPresence
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -56,6 +59,12 @@ var groupInfo by mutableStateOf<Map<String, ChatDeskGroupInfo>>(emptyMap())
 var groupList by mutableStateOf<List<ChatDeskGroupSummary>>(emptyList())
     private set
 var pendingGroupActions by mutableStateOf<Set<String>>(emptySet())
+    private set
+var peerInfo by mutableStateOf<Map<String, ChatDeskPeerInfo>>(emptyMap())
+    private set
+var peerPresence by mutableStateOf<Map<String, ChatDeskPeerPresence>>(emptyMap())
+    private set
+var chatPresence by mutableStateOf<Map<String, ChatDeskChatPresence>>(emptyMap())
     private set
 var profileUi by mutableStateOf(ChatDeskProfileUi())
     private set
@@ -414,6 +423,9 @@ messages = raw.messages.mapValues { (_, lines) -> lines.map { line -> if (line.t
                         pendingGroupActions = emptySet()
                         groupInfo = emptyMap()
                         groupList = emptyList()
+                        peerInfo = emptyMap()
+                        peerPresence = emptyMap()
+                        chatPresence = emptyMap()
                         profileUi = ChatDeskProfileUi()
                     }
                     save()
@@ -591,6 +603,33 @@ messages = raw.messages.mapValues { (_, lines) -> lines.map { line -> if (line.t
             is ChatDeskBridgeEvent.GroupChanged -> {
                 if (event.groupJid.isNotBlank()) refreshGroupInfo(event.groupJid)
             }
+            is ChatDeskBridgeEvent.PeerInfoResult -> {
+                if (event.ok && event.info != null) {
+                    val key = ChatDeskBridgeCacheOps.canonical(cache, event.jid)
+                    peerInfo = peerInfo + (key to event.info)
+                } else if (!event.ok) {
+                    toast(event.message.ifBlank { "无法读取联系人资料" })
+                }
+            }
+            is ChatDeskBridgeEvent.PeerPresence -> {
+                val key = ChatDeskBridgeCacheOps.canonical(cache, event.jid)
+                peerPresence = peerPresence + (key to ChatDeskPeerPresence(key, event.status, event.lastSeen))
+            }
+            is ChatDeskBridgeEvent.ChatPresence -> {
+                val key = ChatDeskBridgeCacheOps.canonical(cache, event.chatJid)
+                val sender = ChatDeskBridgeCacheOps.canonical(cache, event.senderJid)
+                chatPresence = chatPresence + ("$key|$sender" to ChatDeskChatPresence(key, sender, event.state))
+            }
+            is ChatDeskBridgeEvent.PeerAboutUpdated -> {
+                val key = ChatDeskBridgeCacheOps.canonical(cache, event.jid)
+                val old = peerInfo[key]
+                peerInfo = peerInfo + (key to (old?.copy(about = event.about) ?: ChatDeskPeerInfo(key, about = event.about)))
+            }
+            is ChatDeskBridgeEvent.PeerPictureChanged -> {
+                val key = ChatDeskBridgeCacheOps.canonical(cache, event.jid)
+                val old = peerInfo[key] ?: ChatDeskPeerInfo(key)
+                peerInfo = peerInfo + (key to old.copy(pictureId = if (event.removed) "" else event.pictureId))
+            }
             is ChatDeskBridgeEvent.Failure -> toast(event.message)
             else -> Unit
         }
@@ -733,6 +772,28 @@ messages = raw.messages.mapValues { (_, lines) -> lines.map { line -> if (line.t
                 }
             }
         }
+    }
+
+    fun fetchPeerInfo(jid: String) {
+        if (state.phase != "connected" || !initialized) return
+        val key = ChatDeskBridgeCacheOps.canonical(cache, jid)
+        val requestId = "peer-info-${System.currentTimeMillis()}-${System.nanoTime()}"
+        scope.launch {
+            val dispatched = chatPort.fetchPeerInfo(requestId, key)
+            if (!dispatched) main.post { toast("无法读取联系人资料，请确认已连接") }
+        }
+    }
+
+    fun subscribePresence(jid: String) {
+        if (state.phase != "connected" || !initialized) return
+        val key = ChatDeskBridgeCacheOps.canonical(cache, jid)
+        scope.launch { chatPort.subscribePresence(key) }
+    }
+
+    fun sendChatState(chatJid: String, activity: String) {
+        if (state.phase != "connected" || !initialized) return
+        val key = ChatDeskBridgeCacheOps.canonical(cache, chatJid)
+        scope.launch { chatPort.sendChatState(key, activity) }
     }
 
     fun sendText(chatJid: String, raw: String): Boolean {

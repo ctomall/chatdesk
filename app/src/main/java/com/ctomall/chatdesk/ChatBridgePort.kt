@@ -32,6 +32,9 @@ internal interface ChatBridgePort {
     fun groupList(requestId: String): Boolean = false
     fun createGroup(requestId: String, subject: String, participantsText: String): Boolean = false
     fun groupAction(requestId: String, groupJid: String, action: String, payload: String): Boolean = false
+    fun fetchPeerInfo(requestId: String, jid: String): Boolean = false
+    fun subscribePresence(jid: String): Boolean = false
+    fun sendChatState(chatJid: String, state: String): Boolean = false
 }
 
 internal object NativeChatBridgePort : ChatBridgePort {
@@ -53,6 +56,9 @@ internal object NativeChatBridgePort : ChatBridgePort {
     override fun groupList(requestId: String) = ChatDeskNativeBridge.groupList(requestId)
     override fun createGroup(requestId: String, subject: String, participantsText: String) = ChatDeskNativeBridge.createGroup(requestId, subject, participantsText)
     override fun groupAction(requestId: String, groupJid: String, action: String, payload: String) = ChatDeskNativeBridge.groupAction(requestId, groupJid, action, payload)
+    override fun fetchPeerInfo(requestId: String, jid: String) = ChatDeskNativeBridge.fetchPeerInfo(requestId, jid)
+    override fun subscribePresence(jid: String) = ChatDeskNativeBridge.subscribePresence(jid)
+    override fun sendChatState(chatJid: String, state: String) = ChatDeskNativeBridge.sendChatState(chatJid, state)
     override fun download(chatJid: String, id: String, kind: String, destination: String): Boolean = when (kind) {
         "IMAGE" -> ChatDeskNativeBridge.downloadImage(chatJid, id, destination)
         "VIDEO" -> ChatDeskNativeBridge.downloadVideo(chatJid, id, destination)

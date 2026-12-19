@@ -42,6 +42,8 @@ fun WhatsAppPeerScreen(store: ChatDeskStore, target: ConversationTarget.WhatsApp
     val name = if (sameAccount) manager.threadName(jid) else "账号已变化"
     val identifier = if (jid.endsWith("@s.whatsapp.net")) "+" + jid.substringBefore('@') else jid
     val groupDetails = if (sameAccount) manager.groupInfo[jid] else null
+    val peerDetails = if (sameAccount) manager.peerInfo[jid] else null
+    val presenceDetails = if (sameAccount) manager.peerPresence[jid] else null
     var confirmBlock by remember(target.jid) { mutableStateOf<Boolean?>(null) }
     var searchOpen by remember(target.jid) { mutableStateOf(false) }
     var query by remember(target.jid) { mutableStateOf("") }
@@ -78,6 +80,10 @@ fun WhatsAppPeerScreen(store: ChatDeskStore, target: ConversationTarget.WhatsApp
     LaunchedEffect(jid, sameAccount, manager.state.connected) {
         if (sameAccount && account.isNotBlank() && privatePeer) manager.refreshBlockState(jid)
         if (sameAccount && account.isNotBlank() && group && manager.state.connected) manager.refreshGroupInfo(jid)
+        if (sameAccount && account.isNotBlank() && privatePeer && manager.state.connected) {
+            manager.fetchPeerInfo(jid)
+            manager.subscribePresence(jid)
+        }
     }
 
     Column(Modifier.fillMaxSize().background(c.bg)) {
@@ -124,6 +130,29 @@ fun WhatsAppPeerScreen(store: ChatDeskStore, target: ConversationTarget.WhatsApp
                     Text(identifier, color = c.text2, fontSize = 15.sp, textAlign = TextAlign.Center)
                     Spacer(Modifier.height(8.dp))
                     DsChip(if (group) "WhatsApp 群组" else if (privatePeer) "WhatsApp 联系人" else "WhatsApp 标识")
+                    if (privatePeer) {
+                        if (peerDetails?.about?.isNotBlank() == true) {
+                            Spacer(Modifier.height(6.dp))
+                            Text("个性签名：${peerDetails.about}", color = c.text2, fontSize = 13.sp, textAlign = TextAlign.Center)
+                        }
+                        if (peerDetails?.verifiedName?.isNotBlank() == true) {
+                            Spacer(Modifier.height(4.dp))
+                            Text("企业认证：${peerDetails.verifiedName}", color = c.text2, fontSize = 13.sp, textAlign = TextAlign.Center)
+                        }
+                        presenceDetails?.let { p ->
+                            val label = when {
+                                p.status == "available" -> "在线"
+                                p.status == "unavailable" && p.lastSeen > 0 -> "最后上线 " + java.text.SimpleDateFormat("MM-dd HH:mm", java.util.Locale.getDefault()).format(java.util.Date(p.lastSeen))
+                                p.status == "unavailable" -> "离线"
+                                p.status.isBlank() -> ""
+                                else -> p.status
+                            }
+                            if (label.isNotBlank()) {
+                                Spacer(Modifier.height(4.dp))
+                                Text(label, color = c.text3, fontSize = 12.sp)
+                            }
+                        }
+                    }
                     Row(Modifier.padding(top = 17.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                         PeerRoundAction("share", "分享") { shareContact() }
                         PeerRoundAction("search", "搜索") {
@@ -213,7 +242,7 @@ fun WhatsAppPeerScreen(store: ChatDeskStore, target: ConversationTarget.WhatsApp
                     if (accountStillMatches()) manager.reportSpam(jid, "ContactInfo")
                 }
                 Text(
-                    "名称与标识来自当前账号已同步数据；头像为占位。在线状态、个性签名及认证尚未读取。分享仅打开系统选择器，由你选择目标，不会自动发送。会话操作收到 WhatsApp 成功响应后才更新。" +
+                    "名称与标识来自当前账号已同步数据；联系资料与在线状态来自 WhatsApp，未返回的资料留空（不代表不存在）。头像仍为占位。分享仅打开系统选择器，由你选择目标，不会自动发送。会话操作收到 WhatsApp 成功响应后才更新。" +
                         if (!manager.state.connected) " 当前未连接，远程操作不可用。" else "",
                     color = c.text3, fontSize = 12.sp, lineHeight = 18.sp,
                     modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp)

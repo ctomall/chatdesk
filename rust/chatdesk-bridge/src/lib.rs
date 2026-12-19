@@ -305,6 +305,38 @@ async fn build_and_spawn(pair_phone: Option<String>) -> Result<(), String> {
                 emit("group.changed", json!({"groupJid": update.group_jid.to_string()}));
             }
         })
+        .on_event_for(&[EventKind::Presence], |event, _client| async move {
+            if let Event::Presence(update) = &*event {
+                emit("contact.presence", json!({
+                    "jid": update.from.to_string(),
+                    "status": format!("{:?}", update.status).to_ascii_lowercase(),
+                    "lastSeen": update.last_seen.map(|t| t.as_millis()).unwrap_or(0),
+                }));
+            }
+        })
+        .on_event_for(&[EventKind::ChatPresence], |event, _client| async move {
+            if let Event::ChatPresence(update) = &*event {
+                emit("chat.presence", json!({
+                    "chatJid": update.source.chat.to_string(),
+                    "senderJid": update.source.sender.to_string(),
+                    "state": format!("{:?}", update.state).to_ascii_lowercase(),
+                }));
+            }
+        })
+        .on_event_for(&[EventKind::UserAboutUpdate], |event, _client| async move {
+            if let Event::UserAboutUpdate(update) = &*event {
+                emit("contact.about_updated", json!({"jid": update.jid.to_string(), "about": update.status.clone()}));
+            }
+        })
+        .on_event_for(&[EventKind::PictureUpdate], |event, _client| async move {
+            if let Event::PictureUpdate(update) = &*event {
+                emit("contact.picture_changed", json!({
+                    "jid": update.jid.to_string(),
+                    "removed": update.removed,
+                    "pictureId": update.picture_id.clone().unwrap_or_default(),
+                }));
+            }
+        })
         .on_event_for(&[EventKind::HistorySync], |event, client| async move {
             let Event::HistorySync(lazy) = &*event else { return };
             let Some(sync) = lazy.get() else { return };
@@ -1987,6 +2019,87 @@ pub extern "system" fn Java_com_ctomall_chatdesk_bridge_ChatDeskNativeBridge_nat
             JNI_TRUE
         }
     }
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_ctomall_chatdesk_bridge_ChatDeskNativeBridge_nativeFetchPeerInfo(
+    mut env: JNIEnv,
+    _this: JObject,
+    request_id: JString,
+    jid_text: JString,
+) -> jboolean {
+    let request_id = jstring_to_rust(&mut env, &request_id).unwrap_or_default().trim().to_string();
+    let jid_text = jstring_to_rust(&mut env, &jid_text).unwrap_or_default().trim().to_string();
+    let fail = |message: String| {
+        emit("contact.info_result", json!({"requestId": request_id, "jid": jid_text, "ok": false, "message": message}));
+        JNI_FALSE
+    };
+    if request_id.is_empty() || jid_text.is_empty() { return fail("缺少联系人标识".to_string()); }
+    let jid: Jid = match jid_text.parse() { Ok(j) => j, Err(e) => return fail(format!("联系人标识无效：{e}")) };
+    let client = match BOT.lock().ok().and_then(|g| g.as_ref().map(|h| h.client())) {
+        Some(c) => c,
+        None => return fail("尚未连接 WhatsApp，联系人资料未读取".to_string()),
+    };
+    match runtime().block_on(async { client.contacts().get_user_info(std::slice::from_ref(&jid)).await }) {
+        Ok(map) => {
+            let info = map.values().next();
+            emit("contact.info_result", json!({
+                "requestId": request_id, "jid": jid_text, "ok": true, "message": "",
+                "about": info.and_then(|i| i.status.clone()).unwrap_or_default(),
+                "isBusiness": info.map(|i| i.is_business).unwrap_or(false),
+                "verifiedName": info.and_then(|i| i.verified_name.as_ref()).and_then(|v| v.name.clone()).unwrap_or_default(),
+                "username": info.and_then(|i| i.username.as_ref()).map(|s| s.to_string()).unwrap_or_default(),
+                "pictureId": info.and_then(|i| i.picture_id.clone()).unwrap_or_default(),
+            }));
+            JNI_TRUE
+        }
+        Err(e) => { fail(format!("WhatsApp 未返回联系人资料：{e}")); JNI_TRUE }
+    }
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_ctomall_chatdesk_bridge_ChatDeskNativeBridge_nativeSubscribePresence(
+    mut env: JNIEnv,
+    _this: JObject,
+    jid_text: JString,
+) -> jboolean {
+    let jid_text = jstring_to_rust(&mut env, &jid_text).unwrap_or_default().trim().to_string();
+    if jid_text.is_empty() { return JNI_FALSE; }
+    let jid: Jid = match jid_text.parse() { Ok(j) => j, Err(_) => return JNI_FALSE };
+    let client = match BOT.lock().ok().and_then(|g| g.as_ref().map(|h| h.client())) {
+        Some(c) => c,
+        None => { emit("bridge.error", json!({"message": "尚未连接 WhatsApp，无法请求在线状态"})); return JNI_FALSE; }
+    };
+    match runtime().block_on(async { client.presence().subscribe(&jid).await }) {
+        Ok(()) => JNI_TRUE,
+        Err(e) => { emit("bridge.error", json!({"message": format!("无法读取在线状态：{e}")})); JNI_FALSE }
+    }
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_ctomall_chatdesk_bridge_ChatDeskNativeBridge_nativeSendChatState(
+    mut env: JNIEnv,
+    _this: JObject,
+    chat_jid: JString,
+    state: JString,
+) -> jboolean {
+    let chat = jstring_to_rust(&mut env, &chat_jid).unwrap_or_default().trim().to_string();
+    let state = jstring_to_rust(&mut env, &state).unwrap_or_default().trim().to_ascii_lowercase();
+    let jid: Jid = match chat.parse() { Ok(j) => j, Err(_) => return JNI_FALSE };
+    let client = match BOT.lock().ok().and_then(|g| g.as_ref().map(|h| h.client())) {
+        Some(c) => c,
+        None => return JNI_FALSE,
+    };
+    let ok = runtime().block_on(async {
+        let chatstate = client.chatstate();
+        match state.as_str() {
+            "recording" => chatstate.send_recording(&jid).await.is_ok(),
+            "paused" => chatstate.send_paused(&jid).await.is_ok(),
+            "composing" => chatstate.send_composing(&jid).await.is_ok(),
+            _ => false,
+        }
+    });
+    if ok { JNI_TRUE } else { JNI_FALSE }
 }
 
 #[unsafe(no_mangle)]

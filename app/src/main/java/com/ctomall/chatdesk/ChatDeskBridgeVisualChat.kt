@@ -507,6 +507,7 @@ fun ChatDeskBridgeStyledChatDetailScreen(store: ChatDeskStore, chatJid: String, 
     var draft by rememberSaveable(chatJid) {
         mutableStateOf(manager.cache.drafts[ChatDeskBridgeCacheOps.canonical(manager.cache, chatJid)].orEmpty())
     }
+    var lastTypingAt by remember { mutableStateOf(0L) }
     var actionTargetId by remember { mutableStateOf<String?>(null) }
     var editTargetId by remember { mutableStateOf<String?>(null) }
     var editText by remember { mutableStateOf("") }
@@ -839,7 +840,16 @@ fun ChatDeskBridgeStyledChatDetailScreen(store: ChatDeskStore, chatJid: String, 
         },
         composer = {
             ChatComposer(
-                draft = draft, onDraftChange = { draft = it }, onSubmit = { submit() },
+                draft = draft, onDraftChange = {
+                    draft = it
+                    if (it.isNotBlank() && connected) {
+                        val now = System.currentTimeMillis()
+                        if (now - lastTypingAt > 2500) {
+                            lastTypingAt = now
+                            manager.sendChatState(chatJid, "composing")
+                        }
+                    }
+                }, onSubmit = { submit() },
                 onEmoji = { showComposerEmoji = true },
                 onAttach = { if (connected) showAttachmentPanel = true else store.showToast("请先连接 WhatsApp，草稿已保留") },
                 onCamera = launchCamera,

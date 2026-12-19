@@ -33,6 +33,12 @@ data class ChatDeskGroupInfo(
     val locked: Boolean = false, val announcement: Boolean = false, val membershipApproval: Boolean = false
 )
 data class ChatDeskGroupSummary(val groupJid: String, val subject: String = "", val participantCount: Int = 0)
+data class ChatDeskPeerInfo(
+    val jid: String, val about: String = "", val isBusiness: Boolean = false,
+    val verifiedName: String = "", val username: String = "", val pictureId: String = ""
+)
+data class ChatDeskPeerPresence(val jid: String, val status: String = "", val lastSeen: Long = 0L)
+data class ChatDeskChatPresence(val chatJid: String, val senderJid: String = "", val state: String = "")
 
 data class ChatDeskIncomingMessage(
     val id: String,
@@ -96,6 +102,11 @@ data class GroupInfoResult(val requestId: String, val groupJid: String, val ok: 
 data class GroupListResult(val requestId: String, val ok: Boolean, val message: String, val groups: List<ChatDeskGroupSummary>) : ChatDeskBridgeEvent
 data class GroupActionResult(val requestId: String, val groupJid: String, val action: String, val ok: Boolean, val message: String) : ChatDeskBridgeEvent
 data class GroupChanged(val groupJid: String) : ChatDeskBridgeEvent
+data class PeerInfoResult(val requestId: String, val jid: String, val ok: Boolean, val message: String, val info: ChatDeskPeerInfo?) : ChatDeskBridgeEvent
+data class PeerPresence(val jid: String, val status: String, val lastSeen: Long) : ChatDeskBridgeEvent
+data class ChatPresence(val chatJid: String, val senderJid: String, val state: String) : ChatDeskBridgeEvent
+data class PeerAboutUpdated(val jid: String, val about: String) : ChatDeskBridgeEvent
+data class PeerPictureChanged(val jid: String, val removed: Boolean, val pictureId: String) : ChatDeskBridgeEvent
 data class Failure(val message: String) : ChatDeskBridgeEvent
 }
 
@@ -282,6 +293,17 @@ p.optString("requestId"), p.optBoolean("ok", false), p.optBoolean("cleared", fal
                 p.optBoolean("ok", false), p.optString("message")
             )
             "group.changed" -> ChatDeskBridgeEvent.GroupChanged(p.optString("groupJid"))
+            "contact.info_result" -> ChatDeskBridgeEvent.PeerInfoResult(
+                p.optString("requestId"), p.optString("jid"), p.optBoolean("ok", false), p.optString("message"),
+                if (p.optBoolean("ok", false)) ChatDeskPeerInfo(
+                    p.optString("jid"), p.optString("about"), p.optBoolean("isBusiness", false),
+                    p.optString("verifiedName"), p.optString("username"), p.optString("pictureId")
+                ) else null
+            )
+            "contact.presence" -> ChatDeskBridgeEvent.PeerPresence(p.optString("jid"), p.optString("status"), p.optLong("lastSeen", 0L))
+            "chat.presence" -> ChatDeskBridgeEvent.ChatPresence(p.optString("chatJid"), p.optString("senderJid"), p.optString("state"))
+            "contact.about_updated" -> ChatDeskBridgeEvent.PeerAboutUpdated(p.optString("jid"), p.optString("about"))
+            "contact.picture_changed" -> ChatDeskBridgeEvent.PeerPictureChanged(p.optString("jid"), p.optBoolean("removed", false), p.optString("pictureId"))
             "bridge.error" -> ChatDeskBridgeEvent.Failure(p.optString("message", "协议桥错误"))
             else -> ChatDeskBridgeEvent.Failure("未知事件：$type")
         }
@@ -328,6 +350,11 @@ is ChatDeskBridgeEvent.GroupInfoResult -> current.copy(lastEventType = "group.in
 is ChatDeskBridgeEvent.GroupListResult -> current.copy(lastEventType = "group.list_result")
 is ChatDeskBridgeEvent.GroupActionResult -> current.copy(lastEventType = "group.action_result")
 is ChatDeskBridgeEvent.GroupChanged -> current.copy(lastEventType = "group.changed")
+is ChatDeskBridgeEvent.PeerInfoResult -> current.copy(lastEventType = "contact.info_result")
+is ChatDeskBridgeEvent.PeerPresence -> current.copy(lastEventType = "contact.presence")
+is ChatDeskBridgeEvent.ChatPresence -> current.copy(lastEventType = "chat.presence")
+is ChatDeskBridgeEvent.PeerAboutUpdated -> current.copy(lastEventType = "contact.about_updated")
+is ChatDeskBridgeEvent.PeerPictureChanged -> current.copy(lastEventType = "contact.picture_changed")
 // `bridge.error` is also emitted by ordinary actions (send/edit/download/block/profile failures).
 // It must not masquerade as a transport disconnect; only an explicit `bridge.state` event may change
 // phase/connected/loggedIn. The message is still surfaced for diagnostics and Toast feedback.

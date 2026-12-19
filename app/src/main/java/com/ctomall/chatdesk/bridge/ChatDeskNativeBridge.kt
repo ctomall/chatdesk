@@ -64,6 +64,9 @@ object ChatDeskNativeBridge {
     private external fun nativeGroupList(requestId: String): Boolean
     private external fun nativeCreateGroup(requestId: String, subject: String, participantsText: String): Boolean
     private external fun nativeGroupAction(requestId: String, groupJid: String, action: String, payload: String): Boolean
+    private external fun nativeFetchPeerInfo(requestId: String, jid: String): Boolean
+    private external fun nativeSubscribePresence(jid: String): Boolean
+    private external fun nativeSendChatState(chatJid: String, state: String): Boolean
 
     fun version(): String = if (isLoaded) runCatching { nativeVersion() }.getOrDefault("") else ""
     fun init(filesDir: String, listener: BridgeEventListener): Boolean =
@@ -146,4 +149,10 @@ object ChatDeskNativeBridge {
     fun groupAction(requestId: String, groupJid: String, action: String, payload: String): Boolean =
         isLoaded && requestId.isNotBlank() && groupJid.isNotBlank() && action.isNotBlank() &&
             runCatching { nativeGroupAction(requestId, groupJid, action, payload) }.getOrDefault(false)
+    fun fetchPeerInfo(requestId: String, jid: String): Boolean =
+        isLoaded && requestId.isNotBlank() && jid.isNotBlank() && runCatching { nativeFetchPeerInfo(requestId, jid) }.getOrDefault(false)
+    fun subscribePresence(jid: String): Boolean =
+        isLoaded && jid.isNotBlank() && runCatching { nativeSubscribePresence(jid) }.getOrDefault(false)
+    fun sendChatState(chatJid: String, state: String): Boolean =
+        isLoaded && chatJid.isNotBlank() && state.isNotBlank() && runCatching { nativeSendChatState(chatJid, state) }.getOrDefault(false)
 }

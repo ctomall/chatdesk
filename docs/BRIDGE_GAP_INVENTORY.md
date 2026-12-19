@@ -178,4 +178,10 @@
 
   **v4.44.0 发布后核对（2026-12-19）**：GitHub Actions run `50475745808` attempt 1 成功；GitHub Release `v4.44.0` 非草稿、非预发布，资产 `chatdesk-v4.44.0.apk` 59,762,670 bytes、SHA-256 `4f4a41b69688ebc464a30aa5f7a225300633d979c0814368e2af546f3f8bb47c`（与 update.json 一致），V3 签名证书与旧版一致。模拟器 4.43.0 正式版工具页实际发现「发现新版本 v4.44.0」；随后用线上 4.44.0 APK 覆盖安装成功（versionCode 4044000）。证据：`docs/evidence/v4.44.0-release/01-update-found.png|xml`。
 
+### v4.45.0 进展（2026-12-19）
+
+- **联系资料/在线/输入状态已接通**：`nativeFetchPeerInfo` → `contact.info_result`（About、Business、认证商家名、用户名、pictureId）；`nativeSubscribePresence` → `contact.presence`（在线/离线/最后上线）；入站 `contact.about_updated`、`contact.picture_changed`、`chat.presence`；`nativeSendChatState`（composing/recording/paused），聊天输入框按 2.5 秒节流发送 composing。
+- 资料页私聊会读取并显示真实签名、企业认证与在线状态；底部「在线状态、个性签名及认证尚未读取」文案已移除。单元测试 **94 项通过**；双 ABI 桥库随 **v4.45.0 / 4045000** 发布（GitHub Release + 在线更新）。
+- **仍为占位**：头像图片未下载显示（仅 pictureId/更新信号）。labels、聊天状态 UI 的正在输入展示、备注/可见度本机功能、状态/动态、引用/星标/清空删除、群成员管理独立 UI 等仍待后续版本。
+
 注：以上“已接通”指前端入口 → Manager → 新增 JNI → `whatsapp-rust` 调用 → 事件回执路径已实现并通过可控桥测试；**没有真实已登录账号做网络验收**，真实服务器是否接受由真机校准。
