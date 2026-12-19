@@ -1,21 +1,25 @@
 # ChatDesk v4.42.0 · v1.0.2 基准接入验看版交付
 
-状态：本地预发布验看包（未推 GitHub Release、未替换正式更新通道）。
+状态：已按用户要求推送并发布到 GitHub Release（非草稿、非预发布，已进入正式更新通道）：<https://github.com/ctomall/chatdesk/releases/tag/v4.42.0>。
 日期：2026-12-19。基准：已发布 `chatdesk-prototype` v1.0.2。
 
 ## 1. 交付物
 
 | 项 | 值 |
 |---|---|
-| APK | `deliverables/v4.42.0/chatdesk-v4.42.0-preview.apk` |
+| 线上 APK | GitHub Release 资产 `chatdesk-v4.42.0.apk`（本地副本 `deliverables/v4.42.0/chatdesk-v4.42.0.apk`） |
 | 大小 | 57,883,374 bytes |
-| SHA-256 | `558BFEB4214C9CCE1F4572F0B5999471638A473612FE58784EE996CFA9596E9E` |
+| SHA-256 | `3116f4e1dd1f011adf28faa52b3759394957dcf631e23edb2c2dca7bdcb2de06`（与 GitHub Release 的 `update.json` 一致） |
 | 包名 / 版本 | `com.ctomall.chatdesk` · 4.42.0 · versionCode 4042000 |
 | 签名 | 与正式版相同：证书 SHA-256 `3244bed00f94b2a772e79e12c6d7042bb33bffb3b80c96fbce9bd053a9ace34e`（V3） |
 | 原生库 | `arm64-v8a` 与 `x86_64` 自有 `libchatdesk_bridge.so`；无 Wupp / whatsbridge 命名条目 |
-| 覆盖安装 | 已在模拟器用 `adb install -r` 覆盖安装既有 v4.41.0，成功；`versionName=4.42.0`、`versionCode=4042000` |
+| 发布 | GitHub Release `v4.42.0`，2026-12-19T09:47:47Z，非草稿、非预发布；资产 `chatdesk-v4.42.0.apk` + `update.json` |
+| Actions | run [50470617759](https://github.com/ctomall/chatdesk/actions/runs/50470617759) attempt 2 成功（attempt 1 因 Maven Central HTTP 429 失败，`--failed` 重跑成功） |
+| 覆盖安装 | 模拟器实际用线上 `chatdesk-v4.42.0.apk` `adb install -r` 覆盖 v4.41.0 成功；`versionName=4.42.0`、`versionCode=4042000` |
 
-安装：`adb install -r deliverables/v4.42.0/chatdesk-v4.42.0-preview.apk`，或把 APK 发到手机手动安装/覆盖。因为 versionCode 高于当前正式版，装了这个验看版后，正式 OTA 不会把它降级回 4.41；正式版继续发版时应使用更高的 versionCode。
+安装：应用内 **工具 → 在线更新 → 检查更新 → 一键升级**，或 `adb install -r deliverables/v4.42.0/chatdesk-v4.42.0.apk`。后续版本应继续使用更高的 versionCode。
+
+说明：本地最先构建并交付查看的 `deliverables/v4.42.0/chatdesk-v4.42.0-preview.apk`（SHA-256 `558BFEB4…96E9E`）与 CI 重新构建的线上资产大小相同但哈希不同；**以 GitHub Release 的 `chatdesk-v4.42.0.apk` 和上表 SHA-256 为准**。
 
 ## 2. 基准核对
 
@@ -98,6 +102,17 @@
 
 差异说明与逐页观察见 `docs/evidence/v102-compare/README.md`。
 
+### 4.5 发布后验证
+
+- 推送：`git push origin main`（`d499707`、`62ec148`、`a457984`）并推送 tag `v4.42.0`（`a457984`）。
+- GitHub Actions：run `50470617759` 第一次在「Build, test and sign APK」因 Maven Central 429 失败；`gh run rerun --failed` 后 attempt 2 成功，job `155735361561`（UTC 09:42:36–09:47:50）。
+- GitHub Release：`v4.42.0` 已发布（`isDraft=false`, `isPrerelease=false`），资产：
+  - `chatdesk-v4.42.0.apk` — 57,883,374 bytes，SHA-256 `3116f4e1dd1f011adf28faa52b3759394957dcf631e23edb2c2dca7bdcb2de06`
+  - `update.json` — versionCode `4042000`、versionName `4.42.0`、上述 apk 名与哈希
+- 重新从 GitHub Release 下载线上 APK 并独立核对：`aapt2` → 4.42.0 / 4042000；`apksigner` → V3 证书 SHA-256 `3244bed0…ce34e`；SHA-256 与 `update.json` 一致。
+- **旧版实测发现更新**：模拟器用 `adb install -r -d` 装回 4.41.0 正式版后启动，工具页自动出现「发现新版本 v4.42.0 / 点击查看更新说明并一键升级」，进入详情页显示「当前 v4.41.0 · 55.20 MB · 2026-12-19」与检查/下载/校验/安装四步。截图与层级：`docs/evidence/v4.42.0-release/01-update-found.png|xml`、`02-update-detail.png|xml`。
+- 随后用线上 4.42.0 资产在模拟器覆盖安装 4.41.0 成功，包信息 versionName 4.42.0 / versionCode 4042000。
+
 ## 5. 没有验证的
 
 1. **没有真实已登录 WhatsApp 账号。** 配对/登录、真实网络收发送达、真实已读、真实相册/文件/联系人、真实定位与真实媒体下载/播放都未在本环境验证；本报告中的发送/回执来自可控测试桥回放，不能等同于 WhatsApp 网络验收。
@@ -109,5 +124,5 @@
 
 - 工作目录：`C:\Users\sdkmgj\Documents\deepseek-harness\default-workspace\chatdesk-native`。
 - 本次续作修正：资料页「分享/搜索」整块点击（设备测试暴露）、资料页右上角资料选项菜单、聊天页按账号重新 key 防止草稿/待发附件跨账号、设备测试截图稳定帧与唯一测试服务 ID、版本断言更新等。
-- 实现提交：`d499707`（`Restore v1.0.2 conversation baseline and bridge wiring (v4.42.0 preview)`）。
+- 实现提交：`d499707`（`Restore v1.0.2 conversation baseline and bridge wiring (v4.42.0 preview)`）；文档提交 `62ec148`；发布说明提交 `a457984`（tag `v4.42.0` 所指）。
 - 交付 APK 未入库（`deliverables/` 被 `.gitignore` 忽略），位于本机仓库旁。
