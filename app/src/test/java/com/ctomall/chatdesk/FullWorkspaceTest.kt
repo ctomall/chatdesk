@@ -32,9 +32,9 @@ class FullWorkspaceTest {
         assertTrue(store.data.messages.isEmpty())
         assertTrue(store.data.settings.quickReplies.isEmpty())
         assertTrue(store.data.settings.greetingText.isEmpty() && store.data.settings.awayText.isEmpty())
-        assertEquals("4.40.0", BuildConfig.VERSION_NAME)
-        assertEquals(4040000, BuildConfig.VERSION_CODE)
-        assertTrue(BuildConfig.VERSION_CODE > 4039000)
+        assertEquals("4.41.0", BuildConfig.VERSION_NAME)
+        assertEquals(4041000, BuildConfig.VERSION_CODE)
+        assertTrue(BuildConfig.VERSION_CODE > 4040000)
     }
 
     @Test fun localContactRecordFavoriteAndDialerAreRealLocalActions() {
@@ -107,10 +107,10 @@ class FullWorkspaceTest {
         controller.hasChecked = true
         compose.setContent { ChatDeskApp(store,controller) {} }
         compose.onNodeWithText("还没有 WhatsApp 会话").assertExists()
-        // Main navigation is focused on the WhatsApp chat flow and the tools hub; local calls/status are secondary.
+        // Keep original navigation slots, without pretending local pages are WhatsApp features.
         compose.onNodeWithText("工具").assertExists()
-        compose.onNodeWithText("通话").assertDoesNotExist()
-        compose.onNodeWithText("更新").assertDoesNotExist()
+        compose.onNodeWithText("本机通话").assertExists()
+        compose.onNodeWithText("本机近况").assertExists()
         compose.onNodeWithText("已归档").performClick()
         compose.waitForIdle()
         compose.onNodeWithText("没有已归档会话").assertExists()
@@ -178,6 +178,20 @@ class FullWorkspaceTest {
         compose.waitForIdle()
         compose.onNodeWithText("这是一条本机记录").assertExists()
         compose.onAllNodesWithText("本机").onFirst().assertExists()
+    }
+
+    @Test fun originalDetailEntryRecognizesWhatsAppTargetWithoutCreatingLocalRecord() {
+        val store = ChatDeskStore(context)
+        compose.setContent { ChatDetailScreen(store, "123@s.whatsapp.net") }
+        compose.onNodeWithText("会话不存在").assertDoesNotExist()
+        compose.onNodeWithText("未连接 WhatsApp，暂时不能发送").assertExists()
+        compose.onNodeWithContentDescription("WhatsApp 消息输入框").performTextInput("离线草稿保留")
+        compose.onNodeWithContentDescription("发送 WhatsApp 消息").performClick()
+        compose.onNodeWithContentDescription("WhatsApp 消息输入框").assertTextEquals("离线草稿保留")
+        compose.runOnIdle {
+            assertTrue(store.data.chats.isEmpty())
+            assertTrue(store.data.messages.isEmpty())
+        }
     }
 
     @Test fun v203DemoIsDiscardedButUserWrittenMessagesSurvive() {

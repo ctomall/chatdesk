@@ -521,10 +521,10 @@ messages = raw.messages.mapValues { (_, lines) -> lines.map { line -> if (line.t
         }
     }
 
-    fun sendText(chatJid: String, raw: String) {
+    fun sendText(chatJid: String, raw: String): Boolean {
         val text = raw.trim()
-        if (text.isEmpty()) return
-        if (state.phase != "connected" || !initialized) { toast("尚未连接 WhatsApp，消息未发送"); return }
+        if (text.isEmpty()) return false
+        if (state.phase != "connected" || !initialized) { toast("尚未连接 WhatsApp，消息未发送"); return false }
         val now = System.currentTimeMillis()
         val localId = "local-$now"
         cache = ChatDeskBridgeCacheOps.appendPending(cache, chatJid, text, localId, now)
@@ -537,6 +537,7 @@ messages = raw.messages.mapValues { (_, lines) -> lines.map { line -> if (line.t
                 save()
             }
         }
+        return true
     }
 
     fun sendImage(chatJid: String, filePath: String, caption: String, mimeType: String) {

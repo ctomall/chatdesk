@@ -60,6 +60,10 @@ internal fun Modifier.chatDots(c: DsColors): Modifier = this.drawBehind {
 
 @Composable
 fun ChatDetailScreen(store: ChatDeskStore, chatId: String) {
+    if (chatId.endsWith("@s.whatsapp.net") || chatId.endsWith("@lid") || chatId.endsWith("@g.us")) {
+        ChatDeskBridgeStyledChatDetailScreen(store, chatId)
+        return
+    }
     val chat = store.chat(chatId)
     val c = dsColors
     if (chat == null) {
@@ -314,45 +318,12 @@ private fun Composer(store: ChatDeskStore, chat: Chat) {
             store.showToast("语音输入尚未接入，可直接输入文字")
         }
     }
-    Row(
-        Modifier.fillMaxWidth().background(c.bg).padding(horizontal = 8.dp, vertical = 6.dp).padding(bottom = 2.dp),
-        verticalAlignment = Alignment.Bottom
-    ) {
-        Row(
-            Modifier.weight(1f).heightIn(min = 46.dp).clip(RoundedCornerShape(24.dp))
-                .background(c.surface).border(1.dp, c.line, RoundedCornerShape(24.dp))
-                .padding(start = 3.dp, end = 3.dp, top = 3.dp, bottom = 3.dp),
-            verticalAlignment = Alignment.Bottom
-        ) {
-            DsIconButton("smile", "表情", { store.openSheet(SheetKind.Emoji, chat.id) }, size = 38.dp, iconSize = 23.dp, tint = c.text2)
-            Box(Modifier.weight(1f).heightIn(min = 36.dp, max = 112.dp).padding(vertical = 5.dp)) {
-                if (draft.isEmpty()) {
-                    Text("记一条本机文字…", color = c.text3, fontSize = 15.5.sp, modifier = Modifier.padding(top = 2.dp))
-                }
-                BasicTextField(
-                    value = draft,
-                    onValueChange = { store.setDraft(chat.id, it) },
-                    textStyle = TextStyle(color = c.text, fontSize = 15.5.sp, lineHeight = 21.sp),
-                    cursorBrush = SolidColor(c.accentInk),
-                    maxLines = 4,
-                    keyboardOptions = KeyboardOptions(imeAction = if (draft.contains('\n')) ImeAction.Default else ImeAction.Send),
-                    keyboardActions = KeyboardActions(onSend = { send() }),
-                    modifier = Modifier.fillMaxWidth()
-                )
-            }
-            DsIconButton("paperclip", "添加附件", { store.openSheet(SheetKind.Attach, chat.id) }, size = 38.dp, iconSize = 23.dp, tint = c.text2)
-            DsIconButton("bolt", "插入常用语", { store.openSheet(SheetKind.QuickReplies, chat.id) }, size = 38.dp, iconSize = 23.dp, tint = c.text2)
-        }
-        Spacer(Modifier.width(5.dp))
-        Box(
-            Modifier.size(46.dp).clip(CircleShape).background(c.fab)
-                .pressClickable(scaleDown = 0.9f, onClick = send)
-                .semantics { contentDescription = if (draft.isNotBlank()) "保存本机记录" else "语音输入" },
-            contentAlignment = Alignment.Center
-        ) {
-            AppIcon(if (draft.isNotBlank()) "send" else "mic", size = 23.dp, tint = c.fabInk)
-        }
-    }
+    ChatComposer(
+        draft = draft, onDraftChange = { store.setDraft(chat.id, it) }, onSubmit = send,
+        onEmoji = { store.openSheet(SheetKind.Emoji, chat.id) },
+        onAttach = { store.openSheet(SheetKind.Attach, chat.id) },
+        onQuickReply = { store.openSheet(SheetKind.QuickReplies, chat.id) }, localOnly = true
+    )
 }
 
 @Composable

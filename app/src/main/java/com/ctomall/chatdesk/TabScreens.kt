@@ -68,10 +68,9 @@ private fun BottomNav(store: ChatDeskStore, current: TabId, updateController: Up
             Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
             verticalAlignment = Alignment.Top
         ) {
-            // Daily-use layout: only the actual WhatsApp chat flow and the tools hub stay in the bottom bar.
-            // Local-only calls/status pages are opened from Tools as secondary pages instead of competing as top tabs.
-            listOf(TabId.Chats, TabId.Tools).forEach { tab ->
-                val active = tab == current || (tab == TabId.Tools && current in setOf(TabId.Calls, TabId.Updates))
+            // Preserve the original four-slot navigation; label local-only pages honestly rather than deleting them.
+            TabId.entries.forEach { tab ->
+                val active = tab == current
                 Column(
                     modifier = Modifier
                         .weight(1f)
@@ -121,7 +120,7 @@ private fun BottomNav(store: ChatDeskStore, current: TabId, updateController: Up
                     }
                     Spacer(Modifier.height(2.dp))
                     Text(
-                        tab.label, color = if (active) c.text else c.text2,
+                        when (tab) { TabId.Calls -> "本机通话"; TabId.Updates -> "本机近况"; else -> tab.label }, color = if (active) c.text else c.text2,
                         fontSize = 11.5.sp, fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
                         maxLines = 1
                     )
@@ -212,7 +211,7 @@ private fun ChatsTab(store: ChatDeskStore) {
                             DsButton("返回全部会话", { archivedOnly = false }, kind = ButtonKind.Soft, icon = "back")
                         }
                     }
-                } else if (shown.isEmpty() && query.isNotEmpty()) {
+                } else if (shown.isEmpty() && bridgeThreads.isEmpty() && query.isNotEmpty()) {
                     if (bridgeThreads.isEmpty()) item { DsEmptyState("search", "没有找到相关会话", if (archivedOnly) "已归档中没有匹配项，清空搜索或返回全部会话。" else "试试联系人姓名、号码或消息中的关键词。") }
                 } else {
                     if (bridgeThreads.isNotEmpty()) {

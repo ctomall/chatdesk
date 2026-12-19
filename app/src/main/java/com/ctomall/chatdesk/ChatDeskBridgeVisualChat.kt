@@ -493,6 +493,8 @@ fun ChatDeskBridgeStyledChatDetailScreen(store: ChatDeskStore, chatJid: String) 
     var editText by remember { mutableStateOf("") }
     var revokeTargetId by remember { mutableStateOf<String?>(null) }
     var showMenu by remember { mutableStateOf(false) }
+    var showComposerEmoji by remember { mutableStateOf(false) }
+    var showComposerReplies by remember { mutableStateOf(false) }
     var showAttachmentPanel by remember { mutableStateOf(false) }
     var pendingAttachment by remember { mutableStateOf<ChatDeskPendingAttachment?>(null) }
     var showPollDialog by remember { mutableStateOf(false) }
@@ -656,6 +658,10 @@ fun ChatDeskBridgeStyledChatDetailScreen(store: ChatDeskStore, chatJid: String) 
         if (!connected) { showAttachmentPanel = false; pendingAttachment = null }
     }
     fun submit() {
+        if (manager.state.phase != "connected") {
+            store.showToast("尚未连接 WhatsApp，草稿已保留")
+            return
+        }
         val active = recording
         if (active != null) {
             recording = null
@@ -669,7 +675,7 @@ fun ChatDeskBridgeStyledChatDetailScreen(store: ChatDeskStore, chatJid: String) 
             return
         }
         val text = draft.trim()
-        if (text.isNotEmpty()) { manager.sendText(chatJid, text); draft = "" }
+        if (text.isNotEmpty()) { if (manager.sendText(chatJid, text)) draft = "" }
         else if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) beginRecording()
         else audioPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
     }
@@ -724,36 +730,16 @@ fun ChatDeskBridgeStyledChatDetailScreen(store: ChatDeskStore, chatJid: String) 
             }
             if (lines.isEmpty()) item { DsEmptyState("chat", "还没有消息", "连接后输入文字发送第一条真实消息。") }
         }
-        if (connected) {
-            Row(
-                Modifier.fillMaxWidth().background(c.bg).padding(horizontal = 8.dp, vertical = 6.dp).padding(bottom = 2.dp),
-                verticalAlignment = Alignment.Bottom
-            ) {
-                Row(
-                    Modifier.weight(1f).heightIn(min = 46.dp).clip(RoundedCornerShape(24.dp)).background(c.surface)
-                        .border(1.dp, c.line, RoundedCornerShape(24.dp)).padding(start = 3.dp, end = 3.dp, top = 3.dp, bottom = 3.dp),
-                    verticalAlignment = Alignment.Bottom
-                ) {
-                    DsIconButton("image", "发送图片", { runCatching { imagePicker.launch(arrayOf("image/*")) }.onFailure { store.showToast("无法打开图片选择器") } }, size = 38.dp, iconSize = 23.dp, tint = c.text2)
-                    Box(Modifier.weight(1f).heightIn(min = 36.dp, max = 112.dp).padding(vertical = 5.dp)) {
-                        if (draft.isEmpty()) Text("输入真实消息…", color = c.text3, fontSize = 15.5.sp, modifier = Modifier.padding(top = 2.dp))
-                        BasicTextField(
-                            value = draft, onValueChange = { draft = it },
-                            textStyle = TextStyle(color = c.text, fontSize = 15.5.sp, lineHeight = 21.sp),
-                            cursorBrush = SolidColor(c.accentInk), maxLines = 4,
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Text, imeAction = if (draft.contains('\n')) ImeAction.Default else ImeAction.Send),
-                            keyboardActions = KeyboardActions(onSend = { submit() }), modifier = Modifier.fillMaxWidth()
-                        )
-                    }
-                    DsIconButton("paperclip", "发送附件：图片、视频、文件、位置、联系人、投票", { showAttachmentPanel = true }, size = 38.dp, iconSize = 23.dp, tint = c.text2)
-                }
-                Spacer(Modifier.width(5.dp))
-                Box(
-                    Modifier.size(46.dp).clip(CircleShape).background(c.fab).pressClickable(scaleDown = 0.9f, onClick = { submit() }),
-                    contentAlignment = Alignment.Center
-                ) { AppIcon(if (draft.isNotBlank() || recording != null) "send" else "mic", size = 23.dp, tint = c.fabInk) }
-            }
-        } else {
+        run {
+            ChatComposer(
+                draft = draft, onDraftChange = { draft = it }, onSubmit = { submit() },
+                onEmoji = { showComposerEmoji = true },
+                onAttach = { if (connected) showAttachmentPanel = true else store.showToast("请先连接 WhatsApp，草稿已保留") },
+                onQuickReply = { showComposerReplies = true },
+                localOnly = false, recording = recording != null
+            )
+        }
+        if (!connected) {
             Column(Modifier.fillMaxWidth().background(c.bg)) {
                 Box(Modifier.fillMaxWidth().height(1.dp).background(c.line))
                 Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
@@ -838,6 +824,27 @@ fun ChatDeskBridgeStyledChatDetailScreen(store: ChatDeskStore, chatJid: String) 
             text = { Text("这会向对方撤回你发送的这条真实消息；撤回后本机显示“此消息已撤回”。") },
             confirmButton = { TextButton({ manager.revokeMessage(chatJid, target); revokeTargetId = null }) { Text("撤回", color = c.danger) } },
             dismissButton = { TextButton({ revokeTargetId = null }) { Text("取消") } }
+        )
+    }
+    if (showComposerEmoji) {
+        AlertDialog(
+            onDismissRequest = { showComposerEmoji = false }, title = { Text("插入表情") },
+            text = { Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                for (emoji in listOf("😀", "👍", "❤️", "😂", "🙏")) {
+                    TextButton({ draft += emoji; showComposerEmoji = false }) { Text(emoji, fontSize = 24.sp) }
+                }
+            } }, confirmButton = { TextButton({ showComposerEmoji = false }) { Text("取消") } }
+        )
+    }
+    if (showComposerReplies) {
+        AlertDialog(
+            onDismissRequest = { showComposerReplies = false }, title = { Text("插入常用语") },
+            text = { Column(Modifier.verticalScroll(rememberScrollState())) {
+                if (store.data.settings.quickReplies.isEmpty()) Text("还没有常用语，可到工具页保存。选择后只填入输入框，不会直接发送。")
+                for (reply in store.data.settings.quickReplies) {
+                    TextButton({ draft += reply; showComposerReplies = false }) { Text(reply) }
+                }
+            } }, confirmButton = { TextButton({ showComposerReplies = false }) { Text("关闭") } }
         )
     }
     if (showMenu) {
