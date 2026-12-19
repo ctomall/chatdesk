@@ -175,7 +175,7 @@ fun ChatDeskLinkScreen(store: ChatDeskStore) {
                         DsButton("真实会话 (${cache.threads.size})", { store.navigate(Screen.BridgeChats) }, kind = ButtonKind.Soft, icon = "chat", small = true)
                     }
                     Spacer(Modifier.height(8.dp))
-                    Text("桥版本 ${manager.nativeVersion.ifBlank { "未加载" }} · 仅文本消息核心已接入自有桥", color = c.text3, fontSize = 11.5.sp)
+                    Text("桥版本 ${manager.nativeVersion.ifBlank { "未加载" }} · ChatDesk 自有 Rust 协议桥", color = c.text3, fontSize = 11.5.sp)
                 }
             }
             Spacer(Modifier.height(12.dp))
@@ -214,7 +214,7 @@ fun ChatDeskLinkScreen(store: ChatDeskStore) {
                 }
             }
             Spacer(Modifier.height(12.dp))
-            Text("风险与范围：这是非官方客户端，可能违反 WhatsApp 服务条款并导致账号限流或受限；仅绑定本人账号，不用于批量或骚扰。v4.0.0 自有桥先交付连接、配对和文本收发；历史同步、媒体、投票、联系人、群组、状态与通话将在后续版本逐项迁移。真实配对与收发需要本人手机确认，自动化环境未验证真实账号。", color = c.text3, fontSize = 11.5.sp, lineHeight = 17.sp, modifier = Modifier.padding(horizontal = 4.dp))
+                Text("风险与范围：这是非官方客户端，可能违反 WhatsApp 服务条款并导致账号限流或受限；仅绑定本人账号，不用于批量或骚扰。自有桥已支持连接/配对、文本、媒体、位置、联系人名片、投票与已读/播放回执；群组管理、状态与通话暂不支持。真实配对与收发需要本人手机确认，自动化环境未验证真实账号。", color = c.text3, fontSize = 11.5.sp, lineHeight = 17.sp, modifier = Modifier.padding(horizontal = 4.dp))
             Spacer(Modifier.height(10.dp))
         }
     }

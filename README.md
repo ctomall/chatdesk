@@ -1,10 +1,18 @@
-# ChatDesk 4.33.0 · 功能入口改造③：媒体气泡直接下载、失败重试与不可用说明
+# ChatDesk 4.34.0 · 功能入口改造④：草稿预览、真实归档与说明一致性（任务收尾）
 
 > v4.0.0 是方向纠正后的第一个 ChatDesk 自有协议桥版本：使用 ChatDesk 自己的 Rust crate（基于 MIT `whatsapp-rust`）、自有 JNI 与自有事件信封，移除 Wupp 预编译库、JNI 包、Wupp 前端文件与资产。当前自有桥范围：连接、二维码/配对码与文本收发；更多能力在后续版本逐项迁移。详见 [自有 Rust 桥改造说明](docs/OWN_BRIDGE_PIVOT.md)。
 
-[GitHub Releases](https://github.com/ctomall/chatdesk/releases/latest) · [v4.33.0 更新说明](release-notes/v4.33.0.md) · [自有桥改造说明](docs/OWN_BRIDGE_PIVOT.md) · [功能入口设计方案](docs/CHATDESK_FEATURE_ACCESS_PLAN.md)
+[GitHub Releases](https://github.com/ctomall/chatdesk/releases/latest) · [v4.34.0 更新说明](release-notes/v4.34.0.md) · [自有桥改造说明](docs/OWN_BRIDGE_PIVOT.md) · [功能入口设计方案](docs/CHATDESK_FEATURE_ACCESS_PLAN.md)
 
-Android 8.0 及以上 · 包名 `com.ctomall.chatdesk` · versionCode `4033000`。**v4.33.0 已发布（功能入口改造第三步）：** 官方 APK 55,772,146 bytes，SHA-256 `d82aff5907a29d26a2ef6b9597273d211144cea9eb768ccb069398f8e253840f`；Actions run `50423554448` 成功；v4.32.0 免 API 更新器实测发现 v4.33.0。收到的图片/语音/视频/文件/贴纸在气泡内直接显示“下载”+大小；下载中不重复请求；完成原位预览/播放/打开；瞬时失败显示原因+“重试”；本地文件缺失“重新下载”；无原始资料诚实显示不可用并可请对方重发。Rust 媒体缓存改为按 (chat,消息) + 显式 PN/LID 别名隔离、重连清空，新增 `nativeMediaAvailable`（30 JNI）与结构化 `media.failed`（不再误置桥断开）；FileProvider 增加专用只读 `chatdesk_out` 子目录。全套 57 项测试通过；真实已登录媒体下载/播放/打开仍待本人手机验证。
+Android 8.0 及以上 · 包名 `com.ctomall.chatdesk` · versionCode `4034000`。**v4.34.0（功能入口改造第四步）：** 会话列表预览位显示“草稿：…”，不改变消息时间，清空恢复上一条；已归档行可进入真实 archived 视图并有数量/空态/返回；聊天头像不再以绿点暗示对方在线；菜单改为“本机记录全部标为已读”；隐私偏好标明仅本机、不改 WhatsApp 设置；删除新建群组/限时消息等假入口；工具页新增“功能与用法”指南，说明真实入口、状态与暂不支持项。Rust 未改（仍 30 JNI）；全套 60 项测试通过。
+
+## 4.34.0 · 草稿预览、真实归档与说明一致性（不改整体视觉）
+
+- 列表：`ChatDeskThreadListPolicy` 草稿预览/归档计数/可见线程过滤；`BridgeThreadRow` 原预览位显示“草稿：…”（accentInk，不改变 lastTimestamp/lastText）；搜索匹配草稿；清空草稿恢复上一条消息预览。
+- 归档：`ChatsTab` `archivedOnly` 状态；默认隐藏 archived，点击“已归档”进入真实归档视图并显示数量/空态/“全部会话”返回；本机记录不进归档；旧占位不显示不计数；归档仅来自 HistorySync，无本地假归档操作。
+- 状态说明：聊天头像 `online=false`，副标题“自有协议桥已连接”；菜单“本机记录全部标为已读”；隐私开关改“本机偏好”并说明不改 WhatsApp 真实回执/在线状态；移除群组/限时消息/账户安全等无执行链路占位入口。
+- 指南：工具→了解 ChatDesk→功能与用法（`BridgeGuideFeature`），说明发消息/发送内容/接收媒体/草稿归档与状态/本机与暂不支持；仅“去聊天列表”“查看连接状态”两个真实按钮。更新连接卡片、连接页、设置设备关联过时文案。
+- 测试：60 项通过（新增 ThreadListPolicy3；FullWorkspace 加归档空态往返与指南关键内容）。Rust 未改。
 
 ## 4.33.0 · 媒体气泡直接下载与重试（不改整体视觉）
 

@@ -679,11 +679,11 @@ fun ChatDeskBridgeStyledChatDetailScreen(store: ChatDeskStore, chatJid: String) 
                     Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).pressClickable(scaleDown = 0.992f, onClick = { store.navigate(Screen.Link) }).padding(horizontal = 4.dp, vertical = 2.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    DsAvatar(avatar, initials = name.take(2).uppercase(), name = name, icon = if (chatJid.endsWith("@g.us")) "users" else null, size = 38.dp, online = connected)
+                    DsAvatar(avatar, initials = name.take(2).uppercase(), name = name, icon = if (chatJid.endsWith("@g.us")) "users" else null, size = 38.dp, online = false)
                     Spacer(Modifier.width(8.dp))
                     Column(Modifier.weight(1f)) {
                         Text(name, color = c.text, fontSize = 15.5.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text(if (connected) "已连接 · ChatDesk 自有协议桥" else "未连接 · 点击查看连接状态", color = c.text2, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(if (connected) "自有协议桥已连接" else "未连接 · 点击查看连接状态", color = c.text2, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
                 DsIconButton("more", "会话选项", { showMenu = true }, size = 40.dp, iconSize = 24.dp)

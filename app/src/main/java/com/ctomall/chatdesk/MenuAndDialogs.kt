@@ -41,8 +41,7 @@ fun MenuLayer(store: ChatDeskStore) {
 
     val rows: List<MenuRow> = when (m.kind) {
         MenuKind.ChatList -> listOf(
-            MenuRow("doublecheck", "全部标为已读") { store.markAllRead() },
-            MenuRow("users", "新建群组") { store.showToast("群组需连接消息服务") },
+            MenuRow("doublecheck", "本机记录全部标为已读") { store.markAllRead() },
             MenuRow("megaphone", "新建推广") { store.navigate(Screen.Feature("promo")) },
             MenuRow("list", "新建列表") { store.navigate(Screen.SettingsDetail("lists")) },
             MenuRow("settings", "设置") { store.navigate(Screen.Settings) },

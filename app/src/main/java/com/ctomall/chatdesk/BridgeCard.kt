@@ -30,7 +30,7 @@ internal fun BridgeCard(onOpenLink: () -> Unit) {
             DsChip("ChatDesk Bridge · whatsapp-rust", background = dsColors.accentSoft, foreground = dsColors.accentInk)
             Text("连接 WhatsApp", fontSize = 20.sp, color = dsColors.text)
             Text(
-                "使用 ChatDesk 自有 Rust 协议桥（基于公开 whatsapp-rust）：二维码或手机号配对码连接，状态来自自有事件信封。当前版本支持连接、配对与文本收发。",
+                "使用 ChatDesk 自有 Rust 协议桥（基于公开 whatsapp-rust）：二维码或手机号配对码连接，状态来自自有事件信封。已支持文本、媒体、位置、联系人名片、投票与已读/播放回执；入口见工具 → 功能与用法。",
                 color = dsColors.text2, fontSize = 13.sp, lineHeight = 19.sp
             )
             Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {

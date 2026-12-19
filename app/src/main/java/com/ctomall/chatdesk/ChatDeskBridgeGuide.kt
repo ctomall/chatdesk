@@ -1,0 +1,66 @@
+package com.ctomall.chatdesk
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+
+/**
+ * In-app functional guide added by v4.34. Lists only real entry points and separates unsupported features clearly.
+ * Buttons lead to actual screens (chat list / connection); no dead placeholder buttons are rendered here.
+ */
+@Composable
+fun BridgeGuideFeature(store: ChatDeskStore) {
+    GuideBlock(
+        "发消息",
+        "首页右下角“＋”或空会话的“新建会话”→ 发 WhatsApp 消息：可搜索已有会话或已同步联系人，也可以输入带国家码的手机号，核验后点“开始聊天”（点发送才会真正发出）。首次使用需先在“去连接 WhatsApp”完成本人账号连接。"
+    )
+    Spacer(Modifier.height(10.dp))
+    GuideBlock(
+        "发送内容",
+        "进入已连接的 WhatsApp 聊天页，点输入栏回形针：“发送内容”面板提供图片、视频、文件、位置、联系人、投票。视频与文件分开选择，“文件”不会自动改成视频。图片/视频/文件/位置/联系人会先显示收件人与内容摘要，点“发送”才会发出；取消或拒绝权限不清空草稿。投票仍使用“创建投票”表单，ChatDesk 内暂不支持参与投票。"
+    )
+    Spacer(Modifier.height(10.dp))
+    GuideBlock(
+        "接收媒体",
+        "对方发来的图片、语音、视频、文件、贴纸直接在气泡内显示“下载”与已知大小。下载中不会重复请求；完成后原位预览、播放或用其他应用打开；失败可点“重试”，本地文件失效可“重新下载”。只有历史摘要或本次连接未获得原始媒体资料时，会明确说明“当前没有下载资料/文件已失效”，可请对方重发；应用重启或重新连接后需本次重新下发媒体。"
+    )
+    Spacer(Modifier.height(10.dp))
+    GuideBlock(
+        "草稿、归档、未读与状态",
+        "聊天页未发送的文字在离开页面时保存为本机草稿，聊天列表预览位显示“草稿：…”，不改变原消息时间。已归档只显示 WhatsApp 历史同步中真实标记为归档的会话；本机记录不会进入归档。自己消息的状态分为发送中/已发送/已送达/已读/已播放/发送失败；桥已连接只表示本机协议连接正常，不代表对方在线。打开私聊/群聊会清零本地未读并按 WhatsApp 规则发送已读回执，语音在 App 内完整播放结束会发 played 回执；已读回执遵循账号隐私设置。"
+    )
+    Spacer(Modifier.height(10.dp))
+    GuideBlock(
+        "本机记录与暂不支持",
+        "“仅记在本机”的新建记录只保存在这台设备，本机页的“添加内容”只通过其他应用分享，不会进入 WhatsApp 外发。当前暂不支持：新建/管理群组、状态/动态、语音/视频通话、参加投票或查看票数、OGG/Opus 原生语音条、头像/资料页、视频内置播放器或转码，以及找回 WhatsApp 未下发的历史媒体。"
+    )
+    Spacer(Modifier.height(14.dp))
+    DsButton("去聊天列表", { store.navigate(Screen.Tab(TabId.Chats)) }, Modifier.fillMaxWidth(), kind = ButtonKind.Primary, icon = "chat")
+    Spacer(Modifier.height(8.dp))
+    DsButton("查看连接状态", { store.navigate(Screen.Link) }, Modifier.fillMaxWidth(), kind = ButtonKind.Soft, icon = "link")
+}
+
+@Composable
+private fun GuideBlock(title: String, body: String) {
+    val c = dsColors
+    Column(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(c.surface)
+            .border(1.dp, c.line, RoundedCornerShape(18.dp)).padding(15.dp)
+    ) {
+        Text(title, color = c.text, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.height(4.dp))
+        Text(body, color = c.text2, fontSize = 13.sp, lineHeight = 20.sp)
+    }
+}

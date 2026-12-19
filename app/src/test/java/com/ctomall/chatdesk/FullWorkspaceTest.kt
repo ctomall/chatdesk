@@ -32,9 +32,9 @@ class FullWorkspaceTest {
         assertTrue(store.data.messages.isEmpty())
         assertTrue(store.data.settings.quickReplies.isEmpty())
         assertTrue(store.data.settings.greetingText.isEmpty() && store.data.settings.awayText.isEmpty())
-        assertEquals("4.33.0", BuildConfig.VERSION_NAME)
-        assertEquals(4033000, BuildConfig.VERSION_CODE)
-        assertTrue(BuildConfig.VERSION_CODE > 4032000)
+        assertEquals("4.34.0", BuildConfig.VERSION_NAME)
+        assertEquals(4034000, BuildConfig.VERSION_CODE)
+        assertTrue(BuildConfig.VERSION_CODE > 4033000)
     }
 
     @Test fun localContactRecordFavoriteAndDialerAreRealLocalActions() {
@@ -107,6 +107,12 @@ class FullWorkspaceTest {
         controller.hasChecked = true
         compose.setContent { ChatDeskApp(store,controller) {} }
         compose.onNodeWithText("还没有会话").assertExists()
+        compose.onNodeWithText("已归档").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("没有已归档会话").assertExists()
+        compose.onNodeWithText("返回全部会话").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("还没有会话").assertExists()
         compose.onNodeWithText("新建会话").performClick()
         compose.waitForIdle()
         compose.onNodeWithText("发 WhatsApp 消息").assertExists()
@@ -129,7 +135,7 @@ class FullWorkspaceTest {
             compose.runOnIdle { store.goBack() }
             compose.waitForIdle()
         }
-        val features = listOf("catalog" to "目录","promo" to "推广","quickReplies" to "快速回复","greeting" to "问候消息","away" to "离开消息")
+        val features = listOf("catalog" to "目录","promo" to "推广","quickReplies" to "快速回复","greeting" to "问候消息","away" to "离开消息","bridgeGuide" to "功能与用法")
         for ((key,title) in features) {
             compose.runOnIdle { store.navigate(Screen.Feature(key)) }
             compose.waitForIdle()
@@ -137,6 +143,14 @@ class FullWorkspaceTest {
             compose.runOnIdle { store.goBack() }
             compose.waitForIdle()
         }
+        compose.runOnIdle { store.navigate(Screen.Feature("bridgeGuide")) }
+        compose.waitForIdle()
+        compose.onNodeWithText("发消息").assertExists()
+        compose.onNodeWithText("接收媒体").assertExists()
+        compose.onNodeWithText("草稿、归档、未读与状态").assertExists()
+        compose.onNodeWithText("去聊天列表").assertExists()
+        compose.runOnIdle { store.goBack() }
+        compose.waitForIdle()
         val id = store.addLocalContact("本机联系人","67890")!!
         compose.runOnIdle { store.openChat(id) }
         compose.waitForIdle()

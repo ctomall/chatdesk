@@ -17,6 +17,10 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -132,16 +136,11 @@ private fun ChatsTab(store: ChatDeskStore) {
     val context = LocalContext.current
     val bridgeManager = remember(context) { ChatDeskBridgeManager.get(context.applicationContext) }
     val historyProgress = bridgeManager.historyProgress
-    val bridgeThreads = bridgeManager.cache.threads
-        .sortedByDescending { it.lastTimestamp }
-        .filter { it.lastText != "[暂不支持的旧消息]" }
-        .filter { thread ->
-            if (query.isEmpty()) true else {
-                val name = bridgeManager.threadName(thread.jid).lowercase()
-                name.contains(query) || thread.lastText.lowercase().contains(query) || thread.jid.lowercase().contains(query)
-            }
-        }
-    val shown = if (query.isEmpty()) store.data.chats else store.data.chats.filter { chat ->
+    var archivedOnly by rememberSaveable { mutableStateOf(false) }
+    val cache = bridgeManager.cache
+    val bridgeThreads = ChatDeskThreadListPolicy.visibleThreads(cache, query, { bridgeManager.threadName(it) }, archivedOnly)
+    val archivedCount = ChatDeskThreadListPolicy.archivedCount(cache)
+    val shown = if (archivedOnly) emptyList() else if (query.isEmpty()) store.data.chats else store.data.chats.filter { chat ->
         buildString {
             append(chat.name); append(' '); append(chat.subtitle ?: ""); append(' '); append(chat.phone ?: "")
             append(' '); append(chat.preview); append(' ')
@@ -172,23 +171,27 @@ private fun ChatsTab(store: ChatDeskStore) {
                 contentPadding = PaddingValues(bottom = 104.dp),
                 verticalArrangement = Arrangement.Top
             ) {
-                if (query.isEmpty()) {
+                if (query.isEmpty() || archivedOnly) {
                     item(key = "archive") {
                         Row(
-                            Modifier.fillMaxWidth().height(56.dp)
-                                .pressClickable(scaleDown = 0.992f, onClick = { store.showToast("已归档会话为空") })
+                            Modifier.fillMaxWidth().heightIn(min = 56.dp)
+                                .pressClickable(scaleDown = 0.992f, onClick = { archivedOnly = !archivedOnly; store.chatSearch = "" })
                                 .padding(horizontal = 16.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Box(Modifier.width(50.dp), contentAlignment = Alignment.Center) {
-                                AppIcon("archive", size = 24.dp, tint = c.text2)
+                                AppIcon(if (archivedOnly) "back" else "archive", size = 24.dp, tint = c.text2)
                             }
                             Spacer(Modifier.width(12.dp))
-                            Text("已归档", color = c.text2, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+                            Column(Modifier.weight(1f)) {
+                                Text(if (archivedOnly) "全部会话" else "已归档", color = c.text2, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+                                if (archivedOnly) Text("返回聊天列表", color = c.text3, fontSize = 11.5.sp)
+                            }
+                            if (!archivedOnly && archivedCount > 0) Text("$archivedCount", color = c.text2, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                         }
                     }
                 }
-                if (query.isEmpty() && shown.isEmpty() && bridgeThreads.isEmpty()) {
+                if (!archivedOnly && query.isEmpty() && shown.isEmpty() && bridgeThreads.isEmpty()) {
                     item {
                         Column(
                             Modifier.fillMaxWidth().padding(top = 20.dp),
@@ -198,17 +201,29 @@ private fun ChatsTab(store: ChatDeskStore) {
                             DsButton("新建会话", { store.openSheet(SheetKind.NewSession) }, kind = ButtonKind.Accent, icon = "plus")
                         }
                     }
+                } else if (archivedOnly && query.isEmpty() && bridgeThreads.isEmpty()) {
+                    item {
+                        Column(
+                            Modifier.fillMaxWidth().padding(top = 20.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            DsEmptyState("archive", "没有已归档会话", "在 WhatsApp 里归档的会话会显示在这里；本机记录不会出现在归档中。")
+                            DsButton("返回全部会话", { archivedOnly = false }, kind = ButtonKind.Soft, icon = "back")
+                        }
+                    }
                 } else if (shown.isEmpty() && query.isNotEmpty()) {
-                    if (bridgeThreads.isEmpty()) item { DsEmptyState("search", "没有找到相关会话", "试试联系人姓名、号码或消息中的关键词。") }
+                    if (bridgeThreads.isEmpty()) item { DsEmptyState("search", "没有找到相关会话", if (archivedOnly) "已归档中没有匹配项，清空搜索或返回全部会话。" else "试试联系人姓名、号码或消息中的关键词。") }
                 } else {
                     if (bridgeThreads.isNotEmpty()) {
-                        items(bridgeThreads, key = { "bridge-thread:${it.jid}" }) { thread -> BridgeThreadRow(bridgeManager, thread) { store.navigate(Screen.BridgeChat(thread.jid)) } }
+                        items(bridgeThreads, key = { "bridge-thread:${it.jid}" }) { thread ->
+                            BridgeThreadRow(bridgeManager, thread, cache.drafts[ChatDeskBridgeCacheOps.canonical(cache, thread.jid)]) { store.navigate(Screen.BridgeChat(thread.jid)) }
+                        }
                     }
                     if (shown.isNotEmpty()) {
                         items(shown, key = { "local-chat:${it.id}" }) { chat -> ChatRow(store, chat) }
                     }
                 }
-                if (query.isEmpty()) {
+                if (query.isEmpty() && !archivedOnly) {
                     item("footer") {
                         Text(
                             "本机存储 · 本机记录不会发送到网络 · WhatsApp 消息经自有协议桥收发",
@@ -231,9 +246,10 @@ private fun bridgeListTime(timestamp: Long): String =
     if (timestamp <= 0L) "" else SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(timestamp))
 
 @Composable
-private fun BridgeThreadRow(manager: ChatDeskBridgeManager, thread: ChatDeskThread, onClick: () -> Unit) {
+private fun BridgeThreadRow(manager: ChatDeskBridgeManager, thread: ChatDeskThread, draft: String? = null, onClick: () -> Unit) {
     val c = dsColors
     val name = manager.threadName(thread.jid)
+    val draftPreview = ChatDeskThreadListPolicy.draftPreview(draft)
     val avatarColors = listOf("coral", "sage", "sky", "pink", "violet", "gold")
     val avatar = avatarColors[(thread.jid.hashCode() and Int.MAX_VALUE) % avatarColors.size]
     Row(
@@ -252,7 +268,12 @@ private fun BridgeThreadRow(manager: ChatDeskBridgeManager, thread: ChatDeskThre
                     AppIcon("users", size = 14.dp, tint = c.text3)
                     Spacer(Modifier.width(4.dp))
                 }
-                Text(thread.lastText.ifBlank { "等待消息…" }, color = c.text2, fontSize = 13.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                Text(
+                    draftPreview ?: thread.lastText.ifBlank { "等待消息…" },
+                    color = if (draftPreview != null) c.accentInk else c.text2,
+                    fontSize = 13.5.sp, fontWeight = if (draftPreview != null) FontWeight.SemiBold else FontWeight.Normal,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f)
+                )
             }
         }
         Spacer(Modifier.width(8.dp))
@@ -632,6 +653,9 @@ private fun ToolsTab(store: ChatDeskStore, updateController: UpdateController) {
             DsSettingsRow("chat", "问候消息", "保存欢迎文案，手动复制或分享", { store.navigate(Screen.Feature("greeting")) })
             DsSettingsRow("clock", "离开消息", "保存暂时离开时的说明文字", { store.navigate(Screen.Feature("away")) })
             DsSettingsRow("list", "列表", "管理用户和群组", { store.navigate(Screen.SettingsDetail("lists")) })
+        }
+        ToolsSection("了解 ChatDesk") {
+            DsSettingsRow("info", "功能与用法", "发消息、收媒体、状态与暂不支持项", { store.navigate(Screen.Feature("bridgeGuide")) })
         }
         ToolsSection("管理你的账户") {
             Row(

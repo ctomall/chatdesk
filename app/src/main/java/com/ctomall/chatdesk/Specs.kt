@@ -30,6 +30,7 @@ val FEATURE_META = mapOf(
     "promo" to FeatureMeta("推广", "megaphone"),
     "quickReplies" to FeatureMeta("快速回复", "bolt"),
     "greeting" to FeatureMeta("问候消息", "chat"),
-    "away" to FeatureMeta("离开消息", "clock"),
-    "activity" to FeatureMeta("活动", "calendar")
+  "away" to FeatureMeta("离开消息", "clock"),
+  "bridgeGuide" to FeatureMeta("功能与用法", "info"),
+  "activity" to FeatureMeta("活动", "calendar")
 )

@@ -163,7 +163,7 @@ private fun DevicesDetail(store: ChatDeskStore) {
         }
     }
     Spacer(Modifier.height(11.dp))
-    DsInfoNote("关于设备关联", "ChatDesk 本机工作台不需要登录。上方“连接 WhatsApp”使用 ChatDesk 自有 Rust 协议桥（基于 whatsapp-rust），把你本人已登录的 WhatsApp 账号关联为独立伴随设备；配对需要手机的官方 WhatsApp 确认。当前自有桥版本先支持连接、配对与文本收发，更多能力在后续版本逐项接入。")
+    DsInfoNote("关于设备关联", "ChatDesk 本机工作台不需要登录。上方“连接 WhatsApp”使用 ChatDesk 自有 Rust 协议桥（基于 whatsapp-rust），把你本人已登录的 WhatsApp 账号关联为独立伴随设备；配对需要手机的官方 WhatsApp 确认。当前支持连接/配对、文本、图片/语音/文件/视频/贴纸、位置、联系人名片、投票与已读/播放回执；群组管理、状态与通话暂不支持。具体入口见工具 → 功能与用法。")
     Spacer(Modifier.height(14.dp))
     DsButton("账户与隐私", { store.navigate(Screen.SettingsDetail("account")) }, Modifier.fillMaxWidth(), kind = ButtonKind.Ghost, icon = "key")
 }
@@ -174,9 +174,7 @@ private fun AccountDetail(store: ChatDeskStore) {
     Column(Modifier.fillMaxWidth().padding(top = 10.dp)) {
         DsInfoNote("本地账户", "当前为 ChatDesk 本机模式。联系人、记录、设置只保存在这台设备，不会连接 WhatsApp 账号或上传到服务器。")
         Spacer(Modifier.height(12.dp))
-        DsSettingsRow("key", "账户安全", "本机模式无需登录或多设备验证", { store.showToast("尚未连接账户服务") })
         DsSettingsRow("person", "个人资料", "本机用户", { store.openSheet(SheetKind.Profile) })
-        DsSettingsRow("shield", "两步验证", "需要登录账户服务后可用", { store.showToast("尚未连接账户服务") })
         Spacer(Modifier.height(6.dp))
         DsInfoNote("隐私提示", "更换号码、安全通知与两步验证需要先接入账户服务。当前不会提交或同步这些信息。", Modifier.padding(top = 8.dp))
     }
@@ -187,16 +185,15 @@ private fun PrivacyDetail(store: ChatDeskStore) {
     val s = store.data.settings
     DsCard(Modifier.fillMaxWidth().padding(top = 8.dp)) {
         Column {
-            DsSwitchRow("已读回执（偏好）", "仅保存选择；未连接服务时不会发送回执", s.readReceipts, { checked -> store.updateSettings { it.copy(readReceipts = checked) } })
+            DsSwitchRow("已读回执（本机偏好）", "仅保存本机工作台偏好；不会更改 WhatsApp 的已读回执设置", s.readReceipts, { checked -> store.updateSettings { it.copy(readReceipts = checked) } })
             Box(Modifier.fillMaxWidth().height(1.dp).background(dsColors.line))
-            DsSwitchRow("在线状态（偏好）", "仅保存选择；不会对外共享在线状态", s.onlinePresence, { checked -> store.updateSettings { it.copy(onlinePresence = checked) } })
+            DsSwitchRow("在线状态（本机偏好）", "仅保存本机工作台偏好；不会提交到 WhatsApp", s.onlinePresence, { checked -> store.updateSettings { it.copy(onlinePresence = checked) } })
         }
     }
     Spacer(Modifier.height(12.dp))
-    DsInfoNote("限时消息与拉黑", "当前未连接消息服务，以上偏好不会对外生效。拉黑只是本机联系人标记，不会向任何平台提交。")
+    DsInfoNote("WhatsApp 隐私与拉黑", "以上偏好仅用于本机工作台，不会提交到 WhatsApp，也不会关闭 WhatsApp 的真实已读回执或更改在线状态；真实聊天的已读/播放回执遵循 WhatsApp 账号隐私设置。拉黑只是本机联系人标记，不会向任何平台提交。")
     Spacer(Modifier.height(6.dp))
     DsActionRow("block", "已在本机拉黑的联系人", "${store.data.chats.count { it.blocked }} 个 · 在联系人资料页可标记/解除") { store.showToast("共 ${store.data.chats.count { it.blocked }} 个本机拉黑标记") }
-    DsActionRow("clock", "限时消息", "需要连接消息服务") { store.showToast("限时消息尚未接入") }
 }
 
 @Composable
@@ -330,7 +327,6 @@ private fun SocialDetail(store: ChatDeskStore) {
         Spacer(Modifier.height(18.dp))
         DsInfoNote("尚未关联", "当前版本没有关联任何外部账号、WhatsApp 服务或社交媒体，也不会读取你的社交资料。")
         Spacer(Modifier.height(14.dp))
-        DsButton("关联新渠道", { store.showToast("尚未接入外部消息渠道") }, Modifier.fillMaxWidth(), kind = ButtonKind.Soft, icon = "plus")
     }
 }
 
@@ -350,6 +346,7 @@ fun FeatureScreen(store: ChatDeskStore, key: String) {
                 "quickReplies" -> QuickRepliesFeature(store)
                 "greeting" -> MessageFeature(store, greeting = true)
                 "away" -> MessageFeature(store, greeting = false)
+                "bridgeGuide" -> BridgeGuideFeature(store)
                 else -> ActivityDetail(store)
             }
         }
@@ -472,7 +469,7 @@ private fun MessageFeature(store: ChatDeskStore, greeting: Boolean) {
     Spacer(Modifier.height(12.dp))
     DsCard(Modifier.fillMaxWidth()) {
         Column {
-            DsSwitchRow("启用$title（偏好）", "仅保存开关；未连接消息服务，不会自动发送。", enabled, { checked ->
+            DsSwitchRow("启用$title（本机偏好）", "仅保存本机工作台偏好；不会提交到 WhatsApp，也不会自动发送。", enabled, { checked ->
                 if (greeting) store.updateSettings { it.copy(greetingEnabled = checked) }
                 else store.updateSettings { it.copy(awayEnabled = checked) }
             })

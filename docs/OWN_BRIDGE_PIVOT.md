@@ -324,3 +324,10 @@
 - UI：`ChatDeskMediaPolicy`（presentation：READY/CHECKING/DOWNLOADABLE/DOWNLOADING/FAILED/UNAVAILABLE；大小格式化；本地缺失“重新下载”/不可用文案）；`VisualMediaActionBar`（下载+大小、加载、错误+重试、不可用纯文字）；VisualBridgeBubble 新参数 mediaUi/onDownloadMedia，在气泡底部显示动作条并移除旧“点按可下载”提示；IMAGE 分支仅当本地文件存在时预览；AUDIO hint 使用状态；DOCUMENT 未就绪 hint 使用状态；screen `LaunchedEffect(chatKey,pendingMediaIds)` 调 refreshMediaAvailability；`file_paths.xml` 加 cache-path chatdesk_out（仅该子目录）。
 - 测试：新增 contract media.failed（5个contract）、MediaPolicyTest 4、MediaUiTest 1（动作条下载+大小→点击→重试→不可用无按钮）；全套57项通过。限制：未在已登录设备真实下载；原始媒体缓存进程重启/重连清空；无取消/百分比；视频外部播放。
 - **v4.33.0 正式发布**：Actions run `50423554448` attempt 1 成功；官方 APK 55,772,146 bytes，SHA-256 `d82aff5907a29d26a2ef6b9597273d211144cea9eb768ccb069398f8e253840f`（本地构建 `508146ab…`，55,772,146 bytes）；v2/v3 签名、zipalign 通过；官方 APK lib 仅含新版自有 `libchatdesk_bridge.so`（arm64 20,352,928 / x86_64 23,811,504），`wupp|whatsbridge` 命名条目 0；v4.32.0 免 API 更新器实测发现 v4.33.0。emulator-5554 安装启动冒烟通过（versionName 4.33.0 / code 4033000，首页正常，docs/evidence/v4.33.0-emulator-smoke.xml）；无已登录账号，媒体气泡下载/播放/打开以 Robolectric/Compose 测试验证，未做真机下载验收。
+
+## v4.34.0：功能入口可见性改造④——草稿预览、真实归档与最终说明一致性（收尾）
+
+- 列表：新 `ChatDeskThreadListPolicy`（draftPreview 去首尾/折叠空白/前缀“草稿：”/80字上限；archivedCount 排除 legacy；visibleThreads 过滤 legacy、archived 匹配、搜索 name/lastText/draft/jid、按时间倒序）；`ChatsTab` `archivedOnly` 状态；默认不显示 archived，归档行点击切换视图，count/“全部会话”返回/空态；`BridgeThreadRow` 原预览位优先 draftPreview（accentInk/SemiBold），时间/线程不变；搜索包含草稿。
+- 状态/文案：聊天页 `online=false`、副标题“自有协议桥已连接”；菜单“本机记录全部标为已读”；删除列表菜单/联系人面板“新建群组”及本机联系人群组按钮；删除设置中限时消息/账户安全/两步验证/关联新渠道的假入口；隐私设置已读回执/在线状态标“本机偏好”并说明不更改 WhatsApp；BridgeCard、连接页版本/风险、设备关联文案更新为当前能力并指向指南。
+- 指南：`Specs` FEATURE_META 加 bridgeGuide；`FeatureScreen` 路由 `BridgeGuideFeature`（新文件）；ToolsTab 加“了解 ChatDesk→功能与用法”；指南五块与真实按钮“去聊天列表/查看连接状态”。
+- 测试：新增 ThreadListPolicyTest3（草稿预览/真实归档视图计数与搜索隔离/草稿不改消息时间并恢复上一条）；FullWorkspace 增加归档空态往返与指南检查；全套60项通过（Contract5/Cache33/SessionAccess2/AttachmentPolicy4/AttachmentUi2/MediaPolicy4/MediaUi1/ThreadList3/Full6）。Rust 未改（30 JNI）。限制：归档仅来自 HistorySync、无 App 内归档动作；草稿仅离页落盘/列表80字摘要；已连接/真实归档/草稿状态由策略与Compose测试覆盖，模拟器仅离线空态与指南实测。

@@ -437,8 +437,6 @@ fun ContactScreen(store: ChatDeskStore, chatId: String) {
                 DsSwitch(chat.locked, { store.toggleLock(chat.id) }, label = "聊天锁定")
             }
             Text("没有共同群组", color = c.text3, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(horizontal = 20.dp, vertical = 9.dp))
-            ContactActionRow("users", "与 ${chat.name} 建立群组") { store.showToast("群组需连接消息服务") }
-            ContactActionRow("user-plus", "添加到群组") { store.showToast("群组需连接消息服务") }
             Spacer(Modifier.height(4.dp))
             ContactActionRow("block", if (isBiz) "拉黑商家" else "拉黑联系人", danger = true) { store.openDialog(DialogKind.Block, chat.id) }
             ContactActionRow("flag", if (isBiz) "举报商家" else "举报", danger = true) { store.openDialog(DialogKind.Report, chat.id) }

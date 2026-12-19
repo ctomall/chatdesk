@@ -112,10 +112,6 @@ private fun ContactPickerSheet(store: ChatDeskStore, forCall: Boolean) {
             if (forCall) "选择联系人打开系统拨号器，或新建联系人。" else "选择联系人开始本机记录，或新建本机联系人。"
         )
         if (!forCall) {
-            StarterRow("users", "新建群组", "最多添加 1,024 位成员") {
-                store.dismissTransientOverlays()
-                store.showToast("群组需连接消息服务")
-            }
             StarterRow("megaphone", "新建推广", "向顾客介绍你的业务") { store.navigate(Screen.Feature("promo")) }
             StarterRow("list", "新建列表", "按业务场景整理联系人与群组") { store.navigate(Screen.SettingsDetail("lists")) }
             Spacer(Modifier.height(8.dp))
