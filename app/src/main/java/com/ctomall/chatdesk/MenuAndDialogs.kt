@@ -53,6 +53,7 @@ fun MenuLayer(store: ChatDeskStore) {
             MenuRow("settings", "通话设置") { store.showToast("通话由系统拨号器处理") }
         )
         MenuKind.Tools -> listOf(
+            MenuRow("info", "功能与用法") { store.navigate(Screen.Feature("bridgeGuide")) },
             MenuRow("bolt", "管理快速回复") { store.navigate(Screen.Feature("quickReplies")) },
             MenuRow("megaphone", "管理推广") { store.navigate(Screen.Feature("promo")) },
             MenuRow("settings", "账户与设置") { store.navigate(Screen.Settings) },

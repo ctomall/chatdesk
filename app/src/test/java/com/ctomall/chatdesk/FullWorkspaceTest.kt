@@ -32,8 +32,8 @@ class FullWorkspaceTest {
         assertTrue(store.data.messages.isEmpty())
         assertTrue(store.data.settings.quickReplies.isEmpty())
         assertTrue(store.data.settings.greetingText.isEmpty() && store.data.settings.awayText.isEmpty())
-        assertEquals("4.41.0", BuildConfig.VERSION_NAME)
-        assertEquals(4041000, BuildConfig.VERSION_CODE)
+        assertEquals("4.42.0", BuildConfig.VERSION_NAME)
+        assertEquals(4042000, BuildConfig.VERSION_CODE)
         assertTrue(BuildConfig.VERSION_CODE > 4040000)
     }
 
@@ -164,9 +164,9 @@ class FullWorkspaceTest {
         compose.waitForIdle()
         compose.runOnIdle { store.switchTab(TabId.Tools) }
         compose.waitForIdle()
-        compose.onNodeWithText("本机工作台（非 WhatsApp）").assertExists()
-        compose.onAllNodesWithText("本机近况").onFirst().assertExists()
-        compose.onNodeWithText("本机通话记录").assertExists()
+        compose.onNodeWithText("拓展你的业务").assertExists()
+        compose.onNodeWithText("管理你的账户").assertExists()
+        compose.onNodeWithText("本机工作台（非 WhatsApp）").assertDoesNotExist()
         compose.runOnIdle { store.switchTab(TabId.Chats) }
         compose.waitForIdle()
         val id = store.addLocalContact("本机联系人","67890")!!
@@ -182,7 +182,7 @@ class FullWorkspaceTest {
 
     @Test fun originalDetailEntryRecognizesWhatsAppTargetWithoutCreatingLocalRecord() {
         val store = ChatDeskStore(context)
-        compose.setContent { ChatDetailScreen(store, "123@s.whatsapp.net") }
+        compose.setContent { ConversationScreen(store, ConversationTarget.WhatsApp("123@s.whatsapp.net")) }
         compose.onNodeWithText("会话不存在").assertDoesNotExist()
         compose.onNodeWithText("未连接 WhatsApp，暂时不能发送").assertExists()
         compose.onNodeWithContentDescription("WhatsApp 消息输入框").performTextInput("离线草稿保留")
@@ -192,6 +192,16 @@ class FullWorkspaceTest {
             assertTrue(store.data.chats.isEmpty())
             assertTrue(store.data.messages.isEmpty())
         }
+    }
+
+    @Test fun whatsAppPeerDetailsDoesNotInventPresenceOrUseLocalContactRecord() {
+        val store = ChatDeskStore(context)
+        compose.setContent { WhatsAppPeerScreen(store, ConversationTarget.WhatsApp("123@s.whatsapp.net")) }
+        compose.onNodeWithContentDescription("返回").assertExists()
+        compose.onAllNodesWithText("+123").onFirst().assertExists()
+        compose.onNodeWithText("WhatsApp 联系人").assertExists()
+        compose.onNodeWithText("在线").assertDoesNotExist()
+        compose.runOnIdle { assertTrue(store.data.chats.isEmpty()) }
     }
 
     @Test fun v203DemoIsDiscardedButUserWrittenMessagesSurvive() {

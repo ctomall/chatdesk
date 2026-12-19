@@ -34,6 +34,8 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Text
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
@@ -469,14 +471,14 @@ internal fun VisualMediaActionBar(c: DsColors, ui: BridgeMediaUi, textColor: Col
 }
 
 @Composable
-fun ChatDeskBridgeStyledChatDetailScreen(store: ChatDeskStore, chatJid: String) {
+fun ChatDeskBridgeStyledChatDetailScreen(store: ChatDeskStore, chatJid: String, suppliedManager: ChatDeskBridgeManager? = null) {
     val c = dsColors
     val context = LocalContext.current
-    val manager = remember(context) { ChatDeskBridgeManager.get(context.applicationContext) }
+    val manager = suppliedManager ?: remember(context) { ChatDeskBridgeManager.get(context.applicationContext) }
     val state = manager.state
     val cache = manager.cache
-    val lines = cache.messages[chatJid].orEmpty().sortedBy { it.timestamp }
     val chatKey = ChatDeskBridgeCacheOps.canonical(cache, chatJid)
+    val lines = cache.messages[chatKey].orEmpty().sortedBy { it.timestamp }
     val pendingMediaIds = lines.filter {
         it.msgType.uppercase() in ChatDeskMediaPolicy.TYPES && !it.fromMe && !it.deleted && it.mediaPath.isBlank() && !it.id.startsWith("local-")
     }.map { it.id }
@@ -493,6 +495,10 @@ fun ChatDeskBridgeStyledChatDetailScreen(store: ChatDeskStore, chatJid: String) 
     var editText by remember { mutableStateOf("") }
     var revokeTargetId by remember { mutableStateOf<String?>(null) }
     var showMenu by remember { mutableStateOf(false) }
+    var showOriginalMenu by remember { mutableStateOf(false) }
+    var showChatSearch by remember { mutableStateOf(false) }
+    var searchText by remember { mutableStateOf("") }
+    var confirmPeerBlock by remember { mutableStateOf(false) }
     var showComposerEmoji by remember { mutableStateOf(false) }
     var showComposerReplies by remember { mutableStateOf(false) }
     var showAttachmentPanel by remember { mutableStateOf(false) }
@@ -520,6 +526,40 @@ fun ChatDeskBridgeStyledChatDetailScreen(store: ChatDeskStore, chatJid: String) 
     val editTarget = editTargetId?.let { id -> lines.firstOrNull { it.id == id } }
     val revokeTarget = revokeTargetId?.let { id -> lines.firstOrNull { it.id == id } }
     val scope = rememberCoroutineScope()
+    val attachmentSession = remember(chatJid) { AttachmentSession(cache.ownJid, chatJid) }
+    fun acceptsAttachment() = attachmentSession.accepts(manager.cache.ownJid, chatJid)
+    val latestPending by rememberUpdatedState(pendingAttachment)
+    var cameraPath by rememberSaveable(chatJid) { mutableStateOf("") }
+    var screenActive by remember(chatJid) { mutableStateOf(true) }
+    DisposableEffect(chatJid) { onDispose {
+        screenActive = false
+        attachmentSession.close()
+        (latestPending as? ChatDeskPendingAttachment.Media)?.let { discardStagedAttachment(context.cacheDir, it.path) }
+    } }
+    val cameraPicker = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { captured ->
+        val file = cameraPath.takeIf { it.isNotBlank() }?.let { File(it) }
+        cameraPath = ""
+        if (!captured || !acceptsAttachment() || file?.isFile != true || file.length() == 0L) {
+            file?.let { discardStagedAttachment(context.cacheDir, it.path) }
+        } else {
+            pendingAttachment = ChatDeskPendingAttachment.Media("IMAGE", file.absolutePath, file.name, "image/jpeg", file.length(), 0, draft.trim())
+        }
+    }
+    val launchCamera: () -> Unit = {
+        if (!connected) store.showToast("请先连接 WhatsApp，草稿已保留")
+        else {
+            val dir = File(context.cacheDir, "chatdesk_out").apply { mkdirs() }
+            val file = File.createTempFile("camera_", ".jpg", dir)
+            cameraPath = file.absolutePath
+            runCatching {
+                val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+                cameraPicker.launch(uri)
+            }.onFailure {
+                file.delete(); cameraPath = ""
+                store.showToast("无法打开相机，未发送任何内容")
+            }
+        }
+    }
     val listState = rememberLazyListState()
     LaunchedEffect(chatJid, lines.size) {
         delay(60)
@@ -531,7 +571,8 @@ fun ChatDeskBridgeStyledChatDetailScreen(store: ChatDeskStore, chatJid: String) 
             val mime = context.contentResolver.getType(uri) ?: "image/jpeg"
             scope.launch {
                 val file = withContext(Dispatchers.IO) { runCatching { visualPrepareImage(context, uri) }.getOrNull() }
-                if (file == null) store.showToast("无法读取所选图片，尚未发送")
+                if (!acceptsAttachment()) file?.let { discardStagedAttachment(context.cacheDir, it.path) }
+                else if (file == null) store.showToast("无法读取所选图片，尚未发送")
                 else pendingAttachment = ChatDeskPendingAttachment.Media("IMAGE", file.absolutePath, file.name, mime, file.length(), 0, caption)
             }
         }
@@ -541,7 +582,8 @@ fun ChatDeskBridgeStyledChatDetailScreen(store: ChatDeskStore, chatJid: String) 
             val caption = draft.trim()
             scope.launch {
                 val picked = withContext(Dispatchers.IO) { runCatching { visualPrepareDocument(context, uri) }.getOrNull() }
-                if (picked == null) store.showToast("无法读取所选文件，尚未发送")
+                if (!acceptsAttachment()) picked?.let { discardStagedAttachment(context.cacheDir, it.file.path) }
+                else if (picked == null) store.showToast("无法读取所选文件，尚未发送")
                 else pendingAttachment = ChatDeskPendingAttachment.Media("DOCUMENT", picked.file.absolutePath, picked.name, picked.mime, picked.file.length(), 0, caption)
             }
         }
@@ -551,11 +593,32 @@ fun ChatDeskBridgeStyledChatDetailScreen(store: ChatDeskStore, chatJid: String) 
             val caption = draft.trim()
             scope.launch {
                 val picked = withContext(Dispatchers.IO) { runCatching { visualPrepareDocument(context, uri) }.getOrNull() }
-                if (picked == null) {
+                if (!acceptsAttachment()) {
+                    picked?.let { discardStagedAttachment(context.cacheDir, it.file.path) }
+                } else if (picked == null) {
                     store.showToast("无法读取所选视频，尚未发送")
                 } else {
                     val duration = withContext(Dispatchers.IO) { visualVideoDurationSeconds(picked.file) }
-                    pendingAttachment = ChatDeskPendingAttachment.Media("VIDEO", picked.file.absolutePath, picked.name, picked.mime, picked.file.length(), duration, caption)
+                    if (acceptsAttachment()) pendingAttachment = ChatDeskPendingAttachment.Media("VIDEO", picked.file.absolutePath, picked.name, picked.mime, picked.file.length(), duration, caption)
+                    else discardStagedAttachment(context.cacheDir, picked.file.path)
+                }
+            }
+        }
+    }
+    val videoOrImagePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            val caption = draft.trim()
+            val owningAccount = manager.cache.ownJid
+            scope.launch {
+                val picked = withContext(Dispatchers.IO) { runCatching { visualPrepareDocument(context, uri) }.getOrNull() }
+                if (!acceptsAttachment() || manager.cache.ownJid != owningAccount) {
+                    picked?.let { discardStagedAttachment(context.cacheDir, it.file.path) }
+                } else if (picked == null) store.showToast("无法读取所选媒体，尚未发送")
+                else {
+                    val kind = if (picked.mime.startsWith("video/")) "VIDEO" else "IMAGE"
+                    val duration = if (kind == "VIDEO") withContext(Dispatchers.IO) { visualVideoDurationSeconds(picked.file) } else 0
+                    if (acceptsAttachment()) pendingAttachment = ChatDeskPendingAttachment.Media(kind, picked.file.absolutePath, picked.name, picked.mime, picked.file.length(), duration, caption)
+                    else discardStagedAttachment(context.cacheDir, picked.file.path)
                 }
             }
         }
@@ -566,19 +629,22 @@ fun ChatDeskBridgeStyledChatDetailScreen(store: ChatDeskStore, chatJid: String) 
         else { recording = session; store.showToast("正在录音，再次点击麦克风发送") }
     }
     val audioPermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        if (granted) beginRecording() else store.showToast("需要麦克风权限才能录音")
+        if (!acceptsAttachment()) Unit
+        else if (granted && manager.state.phase == "connected") beginRecording() else store.showToast("需要麦克风权限且已连接才能录音")
     }
     val contactPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickContact()) { uri ->
         if (uri != null) {
             scope.launch {
                 val picked = withContext(Dispatchers.IO) { runCatching { readPickedContact(context, uri) }.getOrNull() }
-                if (picked == null) store.showToast("无法读取所选联系人，未发送名片")
+                if (!acceptsAttachment()) Unit
+                else if (picked == null) store.showToast("无法读取所选联系人，未发送名片")
                 else pendingAttachment = ChatDeskPendingAttachment.Contact(picked.name, picked.phone)
             }
         }
     }
     val finishLocation: (Location?) -> Unit = { loc ->
-        if (loc == null) store.showToast("暂时无法获取当前位置，请确认系统定位已开启并稍后重试")
+        if (!acceptsAttachment()) Unit
+        else if (loc == null) store.showToast("暂时无法获取当前位置，请确认系统定位已开启并稍后重试")
         else pendingAttachment = ChatDeskPendingAttachment.Location(loc.latitude, loc.longitude, loc.time, if (loc.hasAccuracy()) loc.accuracy.toDouble() else null)
     }
     val requestCurrentLocation: () -> Unit = {
@@ -609,7 +675,8 @@ fun ChatDeskBridgeStyledChatDetailScreen(store: ChatDeskStore, chatJid: String) 
     }
     val locationPermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
         val granted = result[Manifest.permission.ACCESS_FINE_LOCATION] == true || result[Manifest.permission.ACCESS_COARSE_LOCATION] == true
-        if (granted) requestCurrentLocation() else store.showToast("需要定位权限才能发送当前位置")
+        if (!acceptsAttachment()) Unit
+        else if (granted) requestCurrentLocation() else store.showToast("需要定位权限才能发送当前位置")
     }
     val sendCurrentLocation: () -> Unit = {
         val fine = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
@@ -620,6 +687,10 @@ fun ChatDeskBridgeStyledChatDetailScreen(store: ChatDeskStore, chatJid: String) 
     val onAttachAction: (BridgeAttachAction) -> Unit = { action ->
         showAttachmentPanel = false
         when (action) {
+            BridgeAttachAction.Camera -> launchCamera()
+            BridgeAttachAction.Gallery -> runCatching { videoOrImagePicker.launch(arrayOf("image/*", "video/*")) }.onFailure { store.showToast("无法打开相册") }
+            BridgeAttachAction.Catalog -> store.showToast("商品目录尚未接入，不会发送示例商品")
+            BridgeAttachAction.QuickReply -> showComposerReplies = true
             BridgeAttachAction.Image -> runCatching { imagePicker.launch(arrayOf("image/*")) }.onFailure { store.showToast("无法打开图片选择器") }
             BridgeAttachAction.Video -> runCatching { videoPicker.launch(arrayOf("video/*")) }.onFailure { store.showToast("无法打开视频选择器") }
             BridgeAttachAction.File -> runCatching { documentPicker.launch(arrayOf("*/*")) }.onFailure { store.showToast("无法打开文件选择器") }
@@ -631,31 +702,35 @@ fun ChatDeskBridgeStyledChatDetailScreen(store: ChatDeskStore, chatJid: String) 
     val confirmPendingAttachment: () -> Unit = {
         val pending = pendingAttachment
         if (pending != null) {
-            val reason = ChatDeskAttachmentPolicy.blockReason(pending, connected)
+            val reason = if (!acceptsAttachment()) "会话或账号已变化，未发送" else ChatDeskAttachmentPolicy.blockReason(pending, manager.state.phase == "connected")
             if (reason != null) {
                 store.showToast(reason)
             } else {
-                pendingAttachment = null
-                when (pending) {
+                val accepted = when (pending) {
                     is ChatDeskPendingAttachment.Media -> {
-                        when (pending.kind.uppercase()) {
+                        val result = when (pending.kind.uppercase()) {
                             "IMAGE" -> manager.sendImage(chatJid, pending.path, pending.caption, pending.mimeType)
                             "VIDEO" -> manager.sendVideo(chatJid, pending.path, pending.caption, pending.mimeType, pending.durationSeconds)
                             else -> manager.sendDocument(chatJid, pending.path, pending.name, pending.mimeType, pending.caption)
                         }
-                        draft = ""
+                        if (result) draft = ""
+                        result
                     }
                     is ChatDeskPendingAttachment.Contact -> {
                         manager.sendContact(chatJid, pending.name, pending.phone)
-                        if (pending.phone.isBlank()) store.showToast("已读取联系人姓名，未读取到电话号码")
                     }
                     is ChatDeskPendingAttachment.Location -> manager.sendLocation(chatJid, pending.latitude, pending.longitude, "我的位置")
                 }
+                if (accepted) pendingAttachment = null
             }
         }
     }
     LaunchedEffect(connected) {
-        if (!connected) { showAttachmentPanel = false; pendingAttachment = null }
+        if (!connected) {
+            showAttachmentPanel = false
+            (pendingAttachment as? ChatDeskPendingAttachment.Media)?.let { discardStagedAttachment(context.cacheDir, it.path) }
+            pendingAttachment = null
+        }
     }
     fun submit() {
         if (manager.state.phase != "connected") {
@@ -679,28 +754,31 @@ fun ChatDeskBridgeStyledChatDetailScreen(store: ChatDeskStore, chatJid: String) 
         else if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) beginRecording()
         else audioPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
     }
-    Column(Modifier.fillMaxSize().background(c.bg)) {
-        Column(Modifier.fillMaxWidth().background(c.bg)) {
-            Row(
-                Modifier.fillMaxWidth().heightIn(min = 58.dp).padding(start = 4.dp, end = 5.dp, top = 5.dp, bottom = 5.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                DsIconButton("back", "返回", { store.goBack() })
-                Row(
-                    Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).pressClickable(scaleDown = 0.992f, onClick = { store.navigate(Screen.Link) }).padding(horizontal = 4.dp, vertical = 2.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    DsAvatar(avatar, initials = name.take(2).uppercase(), name = name, icon = if (chatJid.endsWith("@g.us")) "users" else null, size = 38.dp, online = false)
-                    Spacer(Modifier.width(8.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text(name, color = c.text, fontSize = 15.5.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text(if (connected) "自有协议桥已连接" else "未连接 · 点击查看连接状态", color = c.text2, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    }
+    ChatPageShell(
+        header = {
+            ChatPageHeader(
+                avatar = avatar, initials = name.take(2).uppercase(), name = name,
+                icon = if (chatJid.endsWith("@g.us")) "users" else null,
+                status = if (connected) "自有协议桥已连接" else "未连接 WhatsApp",
+                onBack = { store.goBack() },
+                onPeer = { store.navigate(Screen.ConversationInfo(ConversationTarget.WhatsApp(chatKey))) },
+                onCall = { store.showToast("WhatsApp 通话尚未接入，不会拨打系统电话") },
+                onMore = { showOriginalMenu = true },
+                callDescription = "WhatsApp 通话尚未接入",
+                moreContent = {
+                ConversationPopupMenu(expanded = showOriginalMenu, onDismissRequest = { showOriginalMenu = false }) {
+                    DropdownMenuItem(text = { Text("添加到联系人") }, onClick = { showOriginalMenu = false; store.showToast("保存到系统通讯录尚未接入，未更改任何联系人") })
+                    DropdownMenuItem(text = { Text("搜索") }, onClick = { showOriginalMenu = false; showChatSearch = true })
+                    DropdownMenuItem(text = { Text("举报") }, onClick = { showOriginalMenu = false; store.showToast("举报尚未接入，请在官方 WhatsApp 中操作") })
+                    DropdownMenuItem(text = { Text(if (cache.threads.firstOrNull { it.jid == chatKey }?.blocked == true) "解除拉黑" else "拉黑", color = c.danger) }, onClick = { showOriginalMenu = false; confirmPeerBlock = true }, enabled = !chatKey.endsWith("@g.us"))
+                    DropdownMenuItem(text = { Text(if (cache.threads.firstOrNull { it.jid == chatKey }?.muted == true) "取消静音通知" else "静音通知") }, onClick = { showOriginalMenu = false; manager.performChatAction(chatKey, if (cache.threads.firstOrNull { it.jid == chatKey }?.muted == true) "unmute" else "mute") })
+                    DropdownMenuItem(text = { Text("新建群组") }, onClick = { showOriginalMenu = false; store.showToast("新建群组尚未接入，未创建群组") })
+                    DropdownMenuItem(text = { Text("更多") }, onClick = { showOriginalMenu = false; showMenu = true })
                 }
-                DsIconButton("more", "会话选项", { showMenu = true }, size = 40.dp, iconSize = 24.dp)
-            }
-            Box(Modifier.fillMaxWidth().height(1.dp).background(c.line))
-        }
+                }
+            )
+        },
+        messages = {
         LazyColumn(
             state = listState,
             modifier = Modifier.weight(1f).fillMaxWidth().background(c.chatBg).chatDots(c),
@@ -730,15 +808,15 @@ fun ChatDeskBridgeStyledChatDetailScreen(store: ChatDeskStore, chatJid: String) 
             }
             if (lines.isEmpty()) item { DsEmptyState("chat", "还没有消息", "连接后输入文字发送第一条真实消息。") }
         }
-        run {
+        },
+        composer = {
             ChatComposer(
                 draft = draft, onDraftChange = { draft = it }, onSubmit = { submit() },
                 onEmoji = { showComposerEmoji = true },
                 onAttach = { if (connected) showAttachmentPanel = true else store.showToast("请先连接 WhatsApp，草稿已保留") },
-                onQuickReply = { showComposerReplies = true },
+                onCamera = launchCamera,
                 localOnly = false, recording = recording != null
             )
-        }
         if (!connected) {
             Column(Modifier.fillMaxWidth().background(c.bg)) {
                 Box(Modifier.fillMaxWidth().height(1.dp).background(c.line))
@@ -750,7 +828,8 @@ fun ChatDeskBridgeStyledChatDetailScreen(store: ChatDeskStore, chatJid: String) 
                 }
             }
         }
-    }
+        }
+    )
     if (actionTarget != null) {
         val target = actionTarget
         AlertDialog(
@@ -826,25 +905,26 @@ fun ChatDeskBridgeStyledChatDetailScreen(store: ChatDeskStore, chatJid: String) 
             dismissButton = { TextButton({ revokeTargetId = null }) { Text("取消") } }
         )
     }
-    if (showComposerEmoji) {
-        AlertDialog(
-            onDismissRequest = { showComposerEmoji = false }, title = { Text("插入表情") },
-            text = { Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-                for (emoji in listOf("😀", "👍", "❤️", "😂", "🙏")) {
-                    TextButton({ draft += emoji; showComposerEmoji = false }) { Text(emoji, fontSize = 24.sp) }
-                }
-            } }, confirmButton = { TextButton({ showComposerEmoji = false }) { Text("取消") } }
-        )
-    }
-    if (showComposerReplies) {
-        AlertDialog(
-            onDismissRequest = { showComposerReplies = false }, title = { Text("插入常用语") },
-            text = { Column(Modifier.verticalScroll(rememberScrollState())) {
-                if (store.data.settings.quickReplies.isEmpty()) Text("还没有常用语，可到工具页保存。选择后只填入输入框，不会直接发送。")
-                for (reply in store.data.settings.quickReplies) {
-                    TextButton({ draft += reply; showComposerReplies = false }) { Text(reply) }
-                }
-            } }, confirmButton = { TextButton({ showComposerReplies = false }) { Text("关闭") } }
+    if (confirmPeerBlock) AlertDialog(
+        onDismissRequest = { confirmPeerBlock = false }, title = { Text("确认 WhatsApp 隐私操作") },
+        text = { Text("对象：$name\n将按当前状态提交拉黑或解除拉黑；成功回执后才更新，不是本机标记。") },
+        confirmButton = { TextButton({ confirmPeerBlock = false; manager.performBlockAction(chatKey, cache.threads.firstOrNull { it.jid == chatKey }?.blocked != true) }) { Text("确认") } },
+        dismissButton = { TextButton({ confirmPeerBlock = false }) { Text("取消") } }
+    )
+    if (showChatSearch) AlertDialog(
+        onDismissRequest = { showChatSearch = false }, title = { Text("搜索聊天内容") },
+        text = { Column(Modifier.width(260.dp).heightIn(max = 420.dp).verticalScroll(rememberScrollState())) {
+            OutlinedTextField(searchText, { searchText = it }, modifier = Modifier.fillMaxWidth(), placeholder = { Text("搜索已缓存消息") }, singleLine = true)
+            val found = if (searchText.isBlank()) emptyList() else lines.filter { it.text.contains(searchText, ignoreCase = true) && !it.deleted }.take(30)
+            Text(if (searchText.isBlank()) "输入关键词，搜索本机已同步消息" else "找到 ${found.size} 条（最多显示30条）", fontSize = 12.sp)
+            for (line in found) Text("${visualBridgeTime(line.timestamp)}\n${line.text}", modifier = Modifier.padding(vertical = 7.dp), fontSize = 13.sp)
+        } }, confirmButton = { TextButton({ showChatSearch = false }) { Text("关闭") } }
+    )
+    if (showComposerEmoji || showComposerReplies) {
+        ConversationInsertSheet(
+            emoji = showComposerEmoji, replies = store.data.settings.quickReplies,
+            onInsert = { draft += it; showComposerEmoji = false; showComposerReplies = false },
+            onDismiss = { showComposerEmoji = false; showComposerReplies = false }
         )
     }
     if (showMenu) {
@@ -923,8 +1003,7 @@ fun ChatDeskBridgeStyledChatDetailScreen(store: ChatDeskStore, chatJid: String) 
                 TextButton({
                     if (manager.state.phase != "connected") {
                         store.showToast("尚未连接 WhatsApp，投票未发送")
-                    } else {
-                        manager.sendPoll(chatJid, pollQuestion, pollOptionsText.lines(), if (pollMultiple) 2 else 1)
+                    } else if (acceptsAttachment() && manager.sendPoll(chatJid, pollQuestion, pollOptionsText.lines(), if (pollMultiple) 2 else 1)) {
                         showPollDialog = false
                         pollQuestion = ""
                         pollOptionsText = ""
@@ -941,7 +1020,10 @@ fun ChatDeskBridgeStyledChatDetailScreen(store: ChatDeskStore, chatJid: String) 
     pendingAttachment?.let { pending ->
         BridgeSendConfirmDialog(
             recipientName = name, pending = pending,
-            onDismiss = { pendingAttachment = null }, onConfirm = confirmPendingAttachment
+            onDismiss = {
+                (pendingAttachment as? ChatDeskPendingAttachment.Media)?.let { discardStagedAttachment(context.cacheDir, it.path) }
+                pendingAttachment = null
+            }, onConfirm = confirmPendingAttachment
         )
     }
 }

@@ -1,6 +1,12 @@
 package com.ctomall.chatdesk
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.Image
+import android.graphics.BitmapFactory
+import androidx.compose.runtime.remember
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -38,16 +44,16 @@ sealed interface BridgeAttachAction {
     data object Image : BridgeAttachAction
     data object Video : BridgeAttachAction
     data object File : BridgeAttachAction
+    data object Camera : BridgeAttachAction
+    data object Catalog : BridgeAttachAction
+    data object QuickReply : BridgeAttachAction
+    data object Gallery : BridgeAttachAction
     data object Location : BridgeAttachAction
     data object Contact : BridgeAttachAction
     data object Poll : BridgeAttachAction
 }
 
-/**
- * v4.32 unified attachment sheet inside the WhatsApp chat. Uses the same ModalBottomSheet, field colors, rounded
- * tiles, icons and type as the existing sheets. Six labelled targets replace the old split between image button,
- * MIME-detecting paperclip and top-right session-options menu.
- */
+/** Prototype attachment sheet: four columns of circular actions, with real callbacks and no mock media. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun BridgeAttachmentPanel(
@@ -70,43 +76,52 @@ fun BridgeAttachmentPanel(
         }
     ) {
         Column(
-            Modifier.fillMaxWidth().imePadding().navigationBarsPadding().padding(horizontal = 20.dp).padding(bottom = 22.dp)
+            Modifier.fillMaxWidth().imePadding().navigationBarsPadding().padding(horizontal = 18.dp).padding(bottom = 20.dp)
         ) {
-            Text("发送内容", color = c.text, fontSize = 22.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.5).sp, modifier = Modifier.padding(bottom = 3.dp))
-            Text("发送到：$recipientName（WhatsApp）", color = c.text2, fontSize = 13.sp, lineHeight = 19.sp)
-            Text("选择要发送的内容。取消、拒绝权限或返回都不会发送。", color = c.text3, fontSize = 12.sp, lineHeight = 17.sp, modifier = Modifier.padding(top = 2.dp, bottom = 12.dp))
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                BridgeAttachTile("图片", "image", Modifier.weight(1f)) { onAction(BridgeAttachAction.Image) }
-                BridgeAttachTile("视频", "video", Modifier.weight(1f)) { onAction(BridgeAttachAction.Video) }
-                BridgeAttachTile("文件", "doc", Modifier.weight(1f)) { onAction(BridgeAttachAction.File) }
+            Text("发送", color = c.text, fontSize = 19.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.38).sp, modifier = Modifier.padding(bottom = 3.dp))
+            Row(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                BridgeAttachTile("文档", "doc", Color(0xFF8A6ED8), Modifier.weight(1f)) { onAction(BridgeAttachAction.File) }
+                BridgeAttachTile("相机", "camera", Color(0xFFE86895), Modifier.weight(1f)) { onAction(BridgeAttachAction.Camera) }
+                BridgeAttachTile("相册", "photo", Color(0xFF529FE6), Modifier.weight(1f)) { onAction(BridgeAttachAction.Gallery) }
+                BridgeAttachTile("目录", "catalog", Color(0xFF1C1F1A), Modifier.weight(1f)) { onAction(BridgeAttachAction.Catalog) }
             }
-            Spacer(Modifier.height(10.dp))
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                BridgeAttachTile("位置", "pin", Modifier.weight(1f)) { onAction(BridgeAttachAction.Location) }
-                BridgeAttachTile("联系人", "person", Modifier.weight(1f)) { onAction(BridgeAttachAction.Contact) }
-                BridgeAttachTile("投票", "poll", Modifier.weight(1f)) { onAction(BridgeAttachAction.Poll) }
+            Spacer(Modifier.height(19.dp))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                BridgeAttachTile("快速回复", "bolt", Color(0xFFE9B537), Modifier.weight(1f), iconTint = Color(0xFF2B2008)) { onAction(BridgeAttachAction.QuickReply) }
+                BridgeAttachTile("位置", "pin", Color(0xFF2CA660), Modifier.weight(1f)) { onAction(BridgeAttachAction.Location) }
+                BridgeAttachTile("联系人", "person", Color(0xFF4E84CF), Modifier.weight(1f)) { onAction(BridgeAttachAction.Contact) }
+                BridgeAttachTile("投票", "poll", Color(0xFFEC903D), Modifier.weight(1f)) { onAction(BridgeAttachAction.Poll) }
             }
-            Text("视频和文件分开选择：选“文件”时按文件发送，不会自动改成视频。", color = c.text3, fontSize = 11.5.sp, lineHeight = 16.sp, modifier = Modifier.padding(top = 11.dp))
+            Text("最近项目", color = c.text3, fontSize = 11.5.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(top = 17.dp, bottom = 9.dp))
+            Box(Modifier.fillMaxWidth().height(70.dp), contentAlignment = Alignment.CenterStart) {
+                Text("暂无最近项目", color = c.text3, fontSize = 12.sp)
+            }
         }
     }
 }
 
 @Composable
-private fun BridgeAttachTile(label: String, icon: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
+private fun BridgeAttachTile(
+    label: String,
+    icon: String,
+    circleColor: Color,
+    modifier: Modifier = Modifier,
+    iconTint: Color = Color.White,
+    onClick: () -> Unit
+) {
     val c = dsColors
     Column(
-        modifier.height(82.dp).clip(RoundedCornerShape(16.dp)).background(c.field)
-            .pressClickable(scaleDown = 0.97f, onClick = onClick)
-            .semantics(mergeDescendants = true) { role = Role.Button }
-            .padding(horizontal = 6.dp, vertical = 8.dp),
+        modifier.clip(RoundedCornerShape(20.dp))
+            .pressClickable(scaleDown = 0.93f, onClick = onClick)
+            .semantics(mergeDescendants = true) { role = Role.Button },
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
-        Box(Modifier.size(34.dp).clip(CircleShape).background(c.accentSoft), contentAlignment = Alignment.Center) {
-            AppIcon(icon, size = 19.dp, tint = c.accentInk)
+        Box(Modifier.size(58.dp).clip(CircleShape).background(circleColor), contentAlignment = Alignment.Center) {
+            AppIcon(icon, size = 26.dp, tint = iconTint)
         }
-        Spacer(Modifier.height(5.dp))
-        Text(label, color = c.text, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, textAlign = TextAlign.Center)
+        Spacer(Modifier.height(8.dp))
+        Text(label, color = c.text2, fontSize = 12.sp, fontWeight = FontWeight.Medium, maxLines = 1, textAlign = TextAlign.Center)
     }
 }
 
@@ -125,6 +140,17 @@ fun BridgeSendConfirmDialog(
             Column {
                 Text("发送到：$recipientName（WhatsApp）", color = c.text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
                 Spacer(Modifier.height(7.dp))
+                if (pending is ChatDeskPendingAttachment.Media && pending.kind == "IMAGE") {
+                    val preview = remember(pending.path) {
+                        runCatching {
+                            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                            BitmapFactory.decodeFile(pending.path, bounds)
+                            val options = BitmapFactory.Options().apply { inSampleSize = (maxOf(bounds.outWidth, bounds.outHeight) / 720).coerceAtLeast(1) }
+                            BitmapFactory.decodeFile(pending.path, options)?.asImageBitmap()
+                        }.getOrNull()
+                    }
+                    if (preview != null) Image(preview, contentDescription = "待发送图片预览", contentScale = ContentScale.Fit, modifier = Modifier.fillMaxWidth().heightIn(max = 180.dp))
+                }
                 Text(ChatDeskAttachmentPolicy.summary(pending), color = c.text2, fontSize = 13.sp, lineHeight = 19.sp)
                 Spacer(Modifier.height(9.dp))
                 Text("只有点“发送”才会发出；点“取消”保留当前输入，不会发送任何内容。", color = c.text3, fontSize = 11.5.sp, lineHeight = 16.sp)

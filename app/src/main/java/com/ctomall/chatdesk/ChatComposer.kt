@@ -29,7 +29,7 @@ internal fun ChatComposer(
     onSubmit: () -> Unit,
     onEmoji: () -> Unit,
     onAttach: () -> Unit,
-    onQuickReply: () -> Unit,
+    onCamera: () -> Unit,
     localOnly: Boolean,
     recording: Boolean = false
 ) {
@@ -62,7 +62,7 @@ internal fun ChatComposer(
                 )
             }
             DsIconButton("paperclip", "添加附件", onAttach, size = 38.dp, iconSize = 23.dp, tint = c.text2)
-            DsIconButton("bolt", "插入常用语", onQuickReply, size = 38.dp, iconSize = 23.dp, tint = c.text2)
+            DsIconButton("camera", "相机", onCamera, size = 38.dp, iconSize = 23.dp, tint = c.text2)
         }
         Spacer(Modifier.width(5.dp))
         Box(

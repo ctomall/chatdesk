@@ -216,7 +216,7 @@ private fun ChatsTab(store: ChatDeskStore) {
                 } else {
                     if (bridgeThreads.isNotEmpty()) {
                         items(bridgeThreads, key = { "bridge-thread:${it.jid}" }) { thread ->
-                            BridgeThreadRow(bridgeManager, thread, cache.drafts[ChatDeskBridgeCacheOps.canonical(cache, thread.jid)]) { store.navigate(Screen.BridgeChat(thread.jid)) }
+                            BridgeThreadRow(bridgeManager, thread, cache.drafts[ChatDeskBridgeCacheOps.canonical(cache, thread.jid)]) { store.navigate(Screen.Conversation(ConversationTarget.WhatsApp(thread.jid))) }
                         }
                     }
                     if (shown.isNotEmpty()) {
@@ -673,13 +673,6 @@ private fun ToolsTab(store: ChatDeskStore, updateController: UpdateController) {
             DsSettingsRow("chat", "问候消息", "保存欢迎文案，手动复制或分享", { store.navigate(Screen.Feature("greeting")) })
             DsSettingsRow("clock", "离开消息", "保存暂时离开时的说明文字", { store.navigate(Screen.Feature("away")) })
             DsSettingsRow("list", "列表", "管理用户和群组", { store.navigate(Screen.SettingsDetail("lists")) })
-        }
-        ToolsSection("本机工作台（非 WhatsApp）") {
-            DsSettingsRow("status", "本机近况", "仅保存在本机的状态文案，不会发到 WhatsApp", { store.switchTab(TabId.Updates) })
-            DsSettingsRow("call", "本机通话记录", "系统拨号器记录，不是 WhatsApp 通话", { store.switchTab(TabId.Calls) })
-        }
-        ToolsSection("了解 ChatDesk") {
-            DsSettingsRow("info", "功能与用法", "发消息、收媒体、状态与暂不支持项", { store.navigate(Screen.Feature("bridgeGuide")) })
         }
         ToolsSection("管理你的账户") {
             Row(

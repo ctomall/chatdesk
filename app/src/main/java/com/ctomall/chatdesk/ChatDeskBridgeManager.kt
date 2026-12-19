@@ -24,7 +24,7 @@ import java.io.File
  * ChatDesk's own bridge manager. It consumes only the ChatDesk event envelope from
  * `libchatdesk_bridge.so` and keeps a small UI cache for the v4.0.0 core flow.
  */
-class ChatDeskBridgeManager private constructor(context: Context) {
+class ChatDeskBridgeManager private constructor(context: Context, private val chatPort: ChatBridgePort = NativeChatBridgePort) {
     private val app = context.applicationContext
     private val main = Handler(Looper.getMainLooper())
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -80,11 +80,11 @@ messages = raw.messages.mapValues { (_, lines) -> lines.map { line -> if (line.t
 
     fun start() {
         if (initialized) return
-        if (!ChatDeskNativeBridge.isLoaded) {
+        if (!chatPort.loaded) {
             state = state.copy(phase = "error", message = "自有协议桥未加载：${nativeError.ifBlank { "libchatdesk_bridge.so 缺失" }}")
             return
         }
-        val ok = ChatDeskNativeBridge.init(app.filesDir.absolutePath) { type, envelope ->
+        val ok = chatPort.init(app.filesDir.absolutePath) { type, envelope ->
             main.post { onNativeEvent(type, envelope) }
         }
         if (!ok) {
@@ -93,7 +93,7 @@ messages = raw.messages.mapValues { (_, lines) -> lines.map { line -> if (line.t
         }
         initialized = true
         state = state.copy(phase = "starting", message = "正在启动自有 WhatsApp 协议桥…", connected = false)
-        scope.launch { ChatDeskNativeBridge.connect() }
+        scope.launch { chatPort.connect() }
     }
 
     fun setActiveChat(chatJid: String?) {
@@ -151,7 +151,7 @@ messages = raw.messages.mapValues { (_, lines) -> lines.map { line -> if (line.t
         val requestId = "action-${System.currentTimeMillis()}-${System.nanoTime()}"
         pendingChatActions = pendingChatActions + (requestId to key)
         scope.launch {
-            val dispatched = ChatDeskNativeBridge.chatAction(requestId, key, cleanAction)
+            val dispatched = chatPort.chatAction(requestId, key, cleanAction)
             if (!dispatched) main.post {
                 if (pendingChatActions[requestId] == key) {
                     pendingChatActions = pendingChatActions - requestId
@@ -180,7 +180,7 @@ messages = raw.messages.mapValues { (_, lines) -> lines.map { line -> if (line.t
         val requestId = "block-q-${System.currentTimeMillis()}-${System.nanoTime()}"
         pendingBlockRequests = pendingBlockRequests + (requestId to PendingBlockRequest(key, "query"))
         scope.launch {
-            val dispatched = ChatDeskNativeBridge.blockingState(requestId, key)
+            val dispatched = chatPort.blockingState(requestId, key)
             if (!dispatched) main.post {
                 if (pendingBlockRequests[requestId]?.chatJid == key) {
                     pendingBlockRequests = pendingBlockRequests - requestId
@@ -209,7 +209,7 @@ messages = raw.messages.mapValues { (_, lines) -> lines.map { line -> if (line.t
         val requestId = "block-a-${System.currentTimeMillis()}-${System.nanoTime()}"
         pendingBlockRequests = pendingBlockRequests + (requestId to PendingBlockRequest(key, action))
         scope.launch {
-            val dispatched = ChatDeskNativeBridge.blockContact(requestId, key, block)
+            val dispatched = chatPort.blockContact(requestId, key, block)
             if (!dispatched) main.post {
                 if (pendingBlockRequests[requestId]?.chatJid == key) {
                     pendingBlockRequests = pendingBlockRequests - requestId
@@ -526,37 +526,46 @@ messages = raw.messages.mapValues { (_, lines) -> lines.map { line -> if (line.t
         if (text.isEmpty()) return false
         if (state.phase != "connected" || !initialized) { toast("尚未连接 WhatsApp，消息未发送"); return false }
         val now = System.currentTimeMillis()
-        val localId = "local-$now"
-        cache = ChatDeskBridgeCacheOps.appendPending(cache, chatJid, text, localId, now)
+        val owner = cache.ownJid
+        val target = ChatDeskBridgeCacheOps.canonical(cache, chatJid)
+        val localId = "local-${java.util.UUID.randomUUID()}"
+        cache = ChatDeskBridgeCacheOps.appendPending(cache, target, text, localId, now)
         save()
         scope.launch {
-            val serverId = ChatDeskNativeBridge.sendTextMessage(chatJid, text)
+            if (cache.ownJid != owner) return@launch
+            val serverId = runCatching { chatPort.sendText(target, text) }.getOrNull()
             main.post {
-                cache = if (serverId.isNullOrBlank()) ChatDeskBridgeCacheOps.mark(cache, chatJid, localId, "FAILED", failure = "原生发送失败")
-                else ChatDeskBridgeCacheOps.mark(cache, chatJid, localId, "SENT", serverId = serverId)
+                if (cache.ownJid != owner) return@post
+                cache = if (serverId.isNullOrBlank()) ChatDeskBridgeCacheOps.mark(cache, target, localId, "FAILED", failure = "原生发送失败")
+                else ChatDeskBridgeCacheOps.mark(cache, target, localId, "SENT", serverId = serverId)
                 save()
             }
         }
         return true
     }
 
-    fun sendImage(chatJid: String, filePath: String, caption: String, mimeType: String) {
-        if (state.phase != "connected" || !initialized) { toast("尚未连接 WhatsApp，图片未发送"); return }
+    fun sendImage(chatJid: String, filePath: String, caption: String, mimeType: String): Boolean {
+        if (state.phase != "connected" || !initialized) { toast("尚未连接 WhatsApp，图片未发送"); return false }
         val file = java.io.File(filePath)
-        if (!file.isFile || file.length() <= 0L) { toast("无法读取要发送的图片"); return }
+        if (!file.isFile || file.length() <= 0L) { toast("无法读取要发送的图片"); return false }
         val now = System.currentTimeMillis()
-        val localId = "local-img-$now"
+        val owner = cache.ownJid
+        val target = ChatDeskBridgeCacheOps.canonical(cache, chatJid)
+        val localId = "local-img-${java.util.UUID.randomUUID()}"
         val mime = mimeType.ifBlank { "image/jpeg" }
-        cache = ChatDeskBridgeCacheOps.appendPendingImage(cache, chatJid, localId, filePath, caption, now)
+        cache = ChatDeskBridgeCacheOps.appendPendingImage(cache, target, localId, filePath, caption, now)
         save()
         scope.launch {
-            val serverId = ChatDeskNativeBridge.sendImage(chatJid, filePath, caption.trim(), mime)
+            if (cache.ownJid != owner) return@launch
+            val serverId = runCatching { chatPort.send(target, OutboundContent.Image(filePath, caption.trim(), mime)) }.getOrNull()
             main.post {
-                cache = if (serverId.isNullOrBlank()) ChatDeskBridgeCacheOps.mark(cache, chatJid, localId, "FAILED", failure = "图片上传或发送失败")
-                else ChatDeskBridgeCacheOps.mark(cache, chatJid, localId, "SENT", serverId = serverId)
+                if (cache.ownJid != owner) return@post
+                cache = if (serverId.isNullOrBlank()) ChatDeskBridgeCacheOps.mark(cache, target, localId, "FAILED", failure = "图片上传或发送失败")
+                else ChatDeskBridgeCacheOps.mark(cache, target, localId, "SENT", serverId = serverId)
                 save()
             }
         }
+        return true
     }
 
     var mediaTasks by mutableStateOf<Map<String, BridgeMediaTask>>(emptyMap())
@@ -569,11 +578,12 @@ messages = raw.messages.mapValues { (_, lines) -> lines.map { line -> if (line.t
         if (!initialized) return
         val key = ChatDeskBridgeCacheOps.canonical(cache, chatJid)
         val ids = messageIds.filter { it.isNotBlank() && !it.startsWith("local-") }.distinct()
+        val owner = cache.ownJid
         if (ids.isEmpty()) return
         scope.launch {
-            val result = ids.associateWith { ChatDeskNativeBridge.mediaAvailable(key, it) }
+            val result = ids.associateWith { chatPort.mediaAvailable(key, it) }
             main.post {
-                if (ChatDeskBridgeCacheOps.canonical(cache, chatJid) != key) return@post
+                if (cache.ownJid != owner || ChatDeskBridgeCacheOps.canonical(cache, chatJid) != key) return@post
                 val next = mediaAvailability.toMutableMap()
                 for ((id, available) in result) next[ChatDeskMediaPolicy.key(key, id)] = available
                 mediaAvailability = next
@@ -588,6 +598,7 @@ messages = raw.messages.mapValues { (_, lines) -> lines.map { line -> if (line.t
         if (line.id.startsWith("local-")) { toast("本地文件无需下载"); return }
         val key = ChatDeskBridgeCacheOps.canonical(cache, chatJid)
         val taskKey = ChatDeskMediaPolicy.key(key, line.id)
+        val owner = cache.ownJid
         if (mediaTasks[taskKey]?.state == "DOWNLOADING") return
         if (state.phase != "connected" || !initialized) {
             mediaTasks = mediaTasks + (taskKey to BridgeMediaTask("FAILED", "尚未连接 WhatsApp，请稍后重试"))
@@ -608,14 +619,10 @@ messages = raw.messages.mapValues { (_, lines) -> lines.map { line -> if (line.t
             }
         }
         scope.launch {
-            val ok = when (type) {
-                "IMAGE" -> ChatDeskNativeBridge.downloadImage(key, line.id, out.absolutePath)
-                "AUDIO" -> ChatDeskNativeBridge.downloadAudio(key, line.id, out.absolutePath)
-                "VIDEO" -> ChatDeskNativeBridge.downloadVideo(key, line.id, out.absolutePath)
-                "STICKER" -> ChatDeskNativeBridge.downloadSticker(key, line.id, out.absolutePath)
-                else -> ChatDeskNativeBridge.downloadDocument(key, line.id, out.absolutePath)
-            }
+            if (cache.ownJid != owner) return@launch
+            val ok = runCatching { chatPort.download(key, line.id, type, out.absolutePath) }.getOrDefault(false)
             main.post {
+                if (cache.ownJid != owner) { out.delete(); return@post }
                 if (ok) {
                     val next = ChatDeskBridgeCacheOps.applyMediaDownloaded(cache, key, line.id, out.absolutePath)
                     if (next != cache) { cache = next; save() }
@@ -647,24 +654,29 @@ messages = raw.messages.mapValues { (_, lines) -> lines.map { line -> if (line.t
         startMediaDownload(chatJid, line)
     }
 
-    fun sendDocument(chatJid: String, filePath: String, fileName: String, mimeType: String, caption: String) {
-        if (state.phase != "connected" || !initialized) { toast("尚未连接 WhatsApp，文件未发送"); return }
+    fun sendDocument(chatJid: String, filePath: String, fileName: String, mimeType: String, caption: String): Boolean {
+        if (state.phase != "connected" || !initialized) { toast("尚未连接 WhatsApp，文件未发送"); return false }
         val file = File(filePath)
-        if (!file.isFile || file.length() <= 0L) { toast("无法读取要发送的文件"); return }
+        if (!file.isFile || file.length() <= 0L) { toast("无法读取要发送的文件"); return false }
         val now = System.currentTimeMillis()
-        val localId = "local-doc-$now"
+        val owner = cache.ownJid
+        val target = ChatDeskBridgeCacheOps.canonical(cache, chatJid)
+        val localId = "local-doc-${java.util.UUID.randomUUID()}"
         val mime = mimeType.ifBlank { "application/octet-stream" }
         val name = fileName.ifBlank { file.name }
-        cache = ChatDeskBridgeCacheOps.appendPendingDocument(cache, chatJid, localId, filePath, name, mime, file.length(), caption, now)
+        cache = ChatDeskBridgeCacheOps.appendPendingDocument(cache, target, localId, filePath, name, mime, file.length(), caption, now)
         save()
         scope.launch {
-            val serverId = ChatDeskNativeBridge.sendDocument(chatJid, filePath, name, mime, caption.trim())
+            if (cache.ownJid != owner) return@launch
+            val serverId = runCatching { chatPort.send(target, OutboundContent.Document(filePath, name, mime, caption.trim())) }.getOrNull()
             main.post {
-                cache = if (serverId.isNullOrBlank()) ChatDeskBridgeCacheOps.mark(cache, chatJid, localId, "FAILED", failure = "文件上传或发送失败")
-                else ChatDeskBridgeCacheOps.mark(cache, chatJid, localId, "SENT", serverId = serverId)
+                if (cache.ownJid != owner) return@post
+                cache = if (serverId.isNullOrBlank()) ChatDeskBridgeCacheOps.mark(cache, target, localId, "FAILED", failure = "文件上传或发送失败")
+                else ChatDeskBridgeCacheOps.mark(cache, target, localId, "SENT", serverId = serverId)
                 save()
             }
         }
+        return true
     }
 
     fun downloadAudio(chatJid: String, line: ChatDeskLine) {
@@ -692,43 +704,53 @@ messages = raw.messages.mapValues { (_, lines) -> lines.map { line -> if (line.t
         startMediaDownload(chatJid, line)
     }
 
-    fun sendAudio(chatJid: String, filePath: String, durationSeconds: Int) {
-        if (state.phase != "connected" || !initialized) { toast("尚未连接 WhatsApp，语音未发送"); return }
+    fun sendAudio(chatJid: String, filePath: String, durationSeconds: Int): Boolean {
+        if (state.phase != "connected" || !initialized) { toast("尚未连接 WhatsApp，语音未发送"); return false }
         val file = File(filePath)
-        if (!file.isFile || file.length() <= 0L) { toast("录音文件为空，语音未发送"); return }
+        if (!file.isFile || file.length() <= 0L) { toast("录音文件为空，语音未发送"); return false }
         val now = System.currentTimeMillis()
-        val localId = "local-audio-$now"
+        val owner = cache.ownJid
+        val target = ChatDeskBridgeCacheOps.canonical(cache, chatJid)
+        val localId = "local-audio-${java.util.UUID.randomUUID()}"
         val duration = durationSeconds.coerceAtLeast(1)
-        cache = ChatDeskBridgeCacheOps.appendPendingAudio(cache, chatJid, localId, filePath, duration, now)
+        cache = ChatDeskBridgeCacheOps.appendPendingAudio(cache, target, localId, filePath, duration, now)
         save()
         scope.launch {
-            val serverId = ChatDeskNativeBridge.sendAudio(chatJid, filePath, "audio/mp4", duration)
+            if (cache.ownJid != owner) return@launch
+            val serverId = runCatching { chatPort.send(target, OutboundContent.Audio(filePath, "audio/mp4", duration)) }.getOrNull()
             main.post {
-                cache = if (serverId.isNullOrBlank()) ChatDeskBridgeCacheOps.mark(cache, chatJid, localId, "FAILED", failure = "语音上传或发送失败")
-                else ChatDeskBridgeCacheOps.mark(cache, chatJid, localId, "SENT", serverId = serverId)
+                if (cache.ownJid != owner) return@post
+                cache = if (serverId.isNullOrBlank()) ChatDeskBridgeCacheOps.mark(cache, target, localId, "FAILED", failure = "语音上传或发送失败")
+                else ChatDeskBridgeCacheOps.mark(cache, target, localId, "SENT", serverId = serverId)
                 save()
             }
         }
+        return true
     }
 
-    fun sendVideo(chatJid: String, filePath: String, caption: String, mimeType: String, durationSeconds: Int) {
-        if (state.phase != "connected" || !initialized) { toast("尚未连接 WhatsApp，视频未发送"); return }
+    fun sendVideo(chatJid: String, filePath: String, caption: String, mimeType: String, durationSeconds: Int): Boolean {
+        if (state.phase != "connected" || !initialized) { toast("尚未连接 WhatsApp，视频未发送"); return false }
         val file = File(filePath)
-        if (!file.isFile || file.length() <= 0L) { toast("无法读取要发送的视频"); return }
+        if (!file.isFile || file.length() <= 0L) { toast("无法读取要发送的视频"); return false }
         val now = System.currentTimeMillis()
-        val localId = "local-video-$now"
+        val owner = cache.ownJid
+        val target = ChatDeskBridgeCacheOps.canonical(cache, chatJid)
+        val localId = "local-video-${java.util.UUID.randomUUID()}"
         val mime = mimeType.ifBlank { "video/mp4" }
         val duration = durationSeconds.coerceAtLeast(1)
-        cache = ChatDeskBridgeCacheOps.appendPendingVideo(cache, chatJid, localId, filePath, duration, mime, caption, now)
+        cache = ChatDeskBridgeCacheOps.appendPendingVideo(cache, target, localId, filePath, duration, mime, caption, now)
         save()
         scope.launch {
-            val serverId = ChatDeskNativeBridge.sendVideo(chatJid, filePath, caption.trim(), mime, duration)
+            if (cache.ownJid != owner) return@launch
+            val serverId = runCatching { chatPort.send(target, OutboundContent.Video(filePath, caption.trim(), mime, duration)) }.getOrNull()
             main.post {
-                cache = if (serverId.isNullOrBlank()) ChatDeskBridgeCacheOps.mark(cache, chatJid, localId, "FAILED", failure = "视频上传或发送失败")
-                else ChatDeskBridgeCacheOps.mark(cache, chatJid, localId, "SENT", serverId = serverId)
+                if (cache.ownJid != owner) return@post
+                cache = if (serverId.isNullOrBlank()) ChatDeskBridgeCacheOps.mark(cache, target, localId, "FAILED", failure = "视频上传或发送失败")
+                else ChatDeskBridgeCacheOps.mark(cache, target, localId, "SENT", serverId = serverId)
                 save()
             }
         }
+        return true
     }
 
     fun retryMessage(chatJid: String, line: ChatDeskLine) {
@@ -736,6 +758,7 @@ messages = raw.messages.mapValues { (_, lines) -> lines.map { line -> if (line.t
         if (!line.fromMe || line.deleted || line.status.uppercase() != "FAILED") { toast("只有发送失败的消息可以重发"); return }
         val type = line.msgType.uppercase()
         if (type !in setOf("TEXT", "IMAGE", "DOCUMENT", "VIDEO", "AUDIO", "LOCATION", "CONTACT", "POLL")) { toast("暂不支持重发此类消息"); return }
+        val owner = cache.ownJid
         val key = ChatDeskBridgeCacheOps.canonical(cache, chatJid)
         if (type != "TEXT" && type != "LOCATION" && type != "CONTACT" && type != "POLL" && (line.mediaPath.isBlank() || !File(line.mediaPath).isFile)) { toast("原始媒体文件已不存在，无法重发"); return }
         val next = ChatDeskBridgeCacheOps.markRetrying(cache, key, line.id)
@@ -749,18 +772,20 @@ messages = raw.messages.mapValues { (_, lines) -> lines.map { line -> if (line.t
             else -> ""
         }
         scope.launch {
-            val serverId: String? = when (type) {
-                "TEXT" -> ChatDeskNativeBridge.sendTextMessage(key, line.text)
-                "IMAGE" -> ChatDeskNativeBridge.sendImage(key, line.mediaPath, caption, line.mimeType.ifBlank { "image/jpeg" })
-                "DOCUMENT" -> ChatDeskNativeBridge.sendDocument(key, line.mediaPath, line.fileName.ifBlank { File(line.mediaPath).name }, line.mimeType.ifBlank { "application/octet-stream" }, caption)
-                "VIDEO" -> ChatDeskNativeBridge.sendVideo(key, line.mediaPath, caption, line.mimeType.ifBlank { "video/mp4" }, line.durationSeconds.coerceAtLeast(1))
-                "AUDIO" -> ChatDeskNativeBridge.sendAudio(key, line.mediaPath, line.mimeType.ifBlank { "audio/mp4" }, line.durationSeconds.coerceAtLeast(1))
-                "LOCATION" -> ChatDeskNativeBridge.sendLocation(key, line.latitude, line.longitude, line.locationName.ifBlank { "我的位置" })
-                "CONTACT" -> ChatDeskNativeBridge.sendContact(key, line.contactName, line.contactPhone)
-                "POLL" -> ChatDeskNativeBridge.sendPoll(key, line.pollQuestion, line.pollOptions.joinToString("\n"), line.pollSelectable)
+            if (cache.ownJid != owner) return@launch
+            val serverId = runCatching { when (type) {
+                "TEXT" -> chatPort.sendText(key, line.text)
+                "IMAGE" -> chatPort.send(key, OutboundContent.Image(line.mediaPath, caption, line.mimeType.ifBlank { "image/jpeg" }))
+                "DOCUMENT" -> chatPort.send(key, OutboundContent.Document(line.mediaPath, line.fileName.ifBlank { File(line.mediaPath).name }, line.mimeType.ifBlank { "application/octet-stream" }, caption))
+                "VIDEO" -> chatPort.send(key, OutboundContent.Video(line.mediaPath, caption, line.mimeType.ifBlank { "video/mp4" }, line.durationSeconds.coerceAtLeast(1)))
+                "AUDIO" -> chatPort.send(key, OutboundContent.Audio(line.mediaPath, line.mimeType.ifBlank { "audio/mp4" }, line.durationSeconds.coerceAtLeast(1)))
+                "LOCATION" -> chatPort.send(key, OutboundContent.Location(line.latitude, line.longitude, line.locationName.ifBlank { "我的位置" }))
+                "CONTACT" -> chatPort.send(key, OutboundContent.Contact(line.contactName, line.contactPhone))
+                "POLL" -> chatPort.send(key, OutboundContent.Poll(line.pollQuestion, line.pollOptions.joinToString("\n"), line.pollSelectable))
                 else -> null
-            }
+            } }.getOrNull()
             main.post {
+                if (cache.ownJid != owner) return@post
                 cache = if (serverId.isNullOrBlank()) ChatDeskBridgeCacheOps.mark(cache, key, line.id, "FAILED", failure = "重发失败")
                 else ChatDeskBridgeCacheOps.mark(cache, key, line.id, "SENT", serverId = serverId)
                 save()
@@ -769,65 +794,80 @@ messages = raw.messages.mapValues { (_, lines) -> lines.map { line -> if (line.t
         }
     }
 
-    fun sendLocation(chatJid: String, latitude: Double, longitude: Double, name: String = "我的位置") {
-        if (state.phase != "connected" || !initialized) { toast("尚未连接 WhatsApp，位置未发送"); return }
-        if (latitude !in -90.0..90.0 || longitude !in -180.0..180.0) { toast("定位坐标无效，位置未发送"); return }
+    fun sendLocation(chatJid: String, latitude: Double, longitude: Double, name: String = "我的位置"): Boolean {
+        if (state.phase != "connected" || !initialized) { toast("尚未连接 WhatsApp，位置未发送"); return false }
+        if (latitude !in -90.0..90.0 || longitude !in -180.0..180.0) { toast("定位坐标无效，位置未发送"); return false }
         val now = System.currentTimeMillis()
-        val localId = "local-location-$now"
-        cache = ChatDeskBridgeCacheOps.appendPendingLocation(cache, chatJid, localId, latitude, longitude, name, now)
+        val owner = cache.ownJid
+        val target = ChatDeskBridgeCacheOps.canonical(cache, chatJid)
+        val localId = "local-location-${java.util.UUID.randomUUID()}"
+        cache = ChatDeskBridgeCacheOps.appendPendingLocation(cache, target, localId, latitude, longitude, name, now)
         save()
         scope.launch {
-            val serverId = ChatDeskNativeBridge.sendLocation(chatJid, latitude, longitude, name)
+            if (cache.ownJid != owner) return@launch
+            val serverId = runCatching { chatPort.send(target, OutboundContent.Location(latitude, longitude, name)) }.getOrNull()
             main.post {
-                cache = if (serverId.isNullOrBlank()) ChatDeskBridgeCacheOps.mark(cache, chatJid, localId, "FAILED", failure = "位置发送失败")
-                else ChatDeskBridgeCacheOps.mark(cache, chatJid, localId, "SENT", serverId = serverId)
+                if (cache.ownJid != owner) return@post
+                cache = if (serverId.isNullOrBlank()) ChatDeskBridgeCacheOps.mark(cache, target, localId, "FAILED", failure = "位置发送失败")
+                else ChatDeskBridgeCacheOps.mark(cache, target, localId, "SENT", serverId = serverId)
                 save()
                 if (serverId.isNullOrBlank()) toast("位置发送失败")
             }
         }
+        return true
     }
 
-    fun sendContact(chatJid: String, name: String, phone: String) {
-        if (state.phase != "connected" || !initialized) { toast("尚未连接 WhatsApp，联系人名片未发送"); return }
+    fun sendContact(chatJid: String, name: String, phone: String): Boolean {
+        if (state.phase != "connected" || !initialized) { toast("尚未连接 WhatsApp，联系人名片未发送"); return false }
         val cleanName = name.trim()
-        if (cleanName.isEmpty()) { toast("联系人名称为空，未发送"); return }
+        if (cleanName.isEmpty()) { toast("联系人名称为空，未发送"); return false }
         val cleanPhone = phone.trim()
         val now = System.currentTimeMillis()
-        val localId = "local-contact-$now"
-        cache = ChatDeskBridgeCacheOps.appendPendingContact(cache, chatJid, localId, cleanName, cleanPhone, now)
+        val owner = cache.ownJid
+        val target = ChatDeskBridgeCacheOps.canonical(cache, chatJid)
+        val localId = "local-contact-${java.util.UUID.randomUUID()}"
+        cache = ChatDeskBridgeCacheOps.appendPendingContact(cache, target, localId, cleanName, cleanPhone, now)
         save()
         scope.launch {
-            val serverId = ChatDeskNativeBridge.sendContact(chatJid, cleanName, cleanPhone)
+            if (cache.ownJid != owner) return@launch
+            val serverId = runCatching { chatPort.send(target, OutboundContent.Contact(cleanName, cleanPhone)) }.getOrNull()
             main.post {
-                cache = if (serverId.isNullOrBlank()) ChatDeskBridgeCacheOps.mark(cache, chatJid, localId, "FAILED", failure = "联系人名片发送失败")
-                else ChatDeskBridgeCacheOps.mark(cache, chatJid, localId, "SENT", serverId = serverId)
+                if (cache.ownJid != owner) return@post
+                cache = if (serverId.isNullOrBlank()) ChatDeskBridgeCacheOps.mark(cache, target, localId, "FAILED", failure = "联系人名片发送失败")
+                else ChatDeskBridgeCacheOps.mark(cache, target, localId, "SENT", serverId = serverId)
                 save()
                 if (serverId.isNullOrBlank()) toast("联系人名片发送失败")
             }
         }
+        return true
     }
 
-    fun sendPoll(chatJid: String, question: String, options: List<String>, selectableCount: Int) {
-        if (state.phase != "connected" || !initialized) { toast("尚未连接 WhatsApp，投票未发送"); return }
+    fun sendPoll(chatJid: String, question: String, options: List<String>, selectableCount: Int): Boolean {
+        if (state.phase != "connected" || !initialized) { toast("尚未连接 WhatsApp，投票未发送"); return false }
         val cleanQuestion = question.trim()
         val cleanOptions = options.map { it.trim() }.filter { it.isNotEmpty() }
-        if (cleanQuestion.isEmpty() || cleanOptions.size < 2) { toast("投票需要一个问题与至少两个选项"); return }
+        if (cleanQuestion.isEmpty() || cleanOptions.size < 2) { toast("投票需要一个问题与至少两个选项"); return false }
         val selectable = selectableCount.coerceIn(1, cleanOptions.size)
         val now = System.currentTimeMillis()
-        val localId = "local-poll-$now"
-        val next = ChatDeskBridgeCacheOps.appendPendingPoll(cache, chatJid, localId, cleanQuestion, cleanOptions, selectable, now)
-        if (next == cache) return
+        val owner = cache.ownJid
+        val target = ChatDeskBridgeCacheOps.canonical(cache, chatJid)
+        val localId = "local-poll-${java.util.UUID.randomUUID()}"
+        val next = ChatDeskBridgeCacheOps.appendPendingPoll(cache, target, localId, cleanQuestion, cleanOptions, selectable, now)
+        if (next == cache) return false
         cache = next
         save()
         scope.launch {
-            val serverId = ChatDeskNativeBridge.sendPoll(chatJid, cleanQuestion, cleanOptions.joinToString("\n"), selectable)
+            if (cache.ownJid != owner) return@launch
+            val serverId = runCatching { chatPort.send(target, OutboundContent.Poll(cleanQuestion, cleanOptions.joinToString("\n"), selectable)) }.getOrNull()
             main.post {
-                cache = if (serverId.isNullOrBlank()) ChatDeskBridgeCacheOps.mark(cache, chatJid, localId, "FAILED", failure = "投票发送失败")
-                else ChatDeskBridgeCacheOps.mark(cache, chatJid, localId, "SENT", serverId = serverId)
+                if (cache.ownJid != owner) return@post
+                cache = if (serverId.isNullOrBlank()) ChatDeskBridgeCacheOps.mark(cache, target, localId, "FAILED", failure = "投票发送失败")
+                else ChatDeskBridgeCacheOps.mark(cache, target, localId, "SENT", serverId = serverId)
                 save()
                 if (serverId.isNullOrBlank()) toast("投票发送失败")
             }
         }
+        return true
     }
 
     fun markPlayed(chatJid: String, line: ChatDeskLine) {
@@ -898,6 +938,7 @@ messages = raw.messages.mapValues { (_, lines) -> lines.map { line -> if (line.t
     }
 
     companion object {
+        internal fun withPort(context: Context, port: ChatBridgePort): ChatDeskBridgeManager = ChatDeskBridgeManager(context, port)
         @Volatile private var instance: ChatDeskBridgeManager? = null
         fun get(context: Context): ChatDeskBridgeManager =
             instance ?: synchronized(this) { instance ?: ChatDeskBridgeManager(context).also { instance = it } }

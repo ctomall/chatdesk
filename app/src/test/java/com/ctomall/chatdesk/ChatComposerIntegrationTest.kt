@@ -18,19 +18,20 @@ class ChatComposerIntegrationTest {
     @Test fun originalComposerDispatchesWhatsAppTextEmojiRepliesAndAttachmentsWithoutLocalSave() {
         var sent = ""
         var attachments = 0
+        var cameras = 0
         compose.setContent {
             var draft by remember { mutableStateOf("") }
             ChatComposer(draft, { draft = it }, { sent = draft; draft = "" },
                 onEmoji = { draft += "👍" }, onAttach = { attachments++ },
-                onQuickReply = { draft += "收到，谢谢" }, localOnly = false)
+                onCamera = { cameras++ }, localOnly = false)
         }
         compose.onNodeWithContentDescription("WhatsApp 消息输入框").performTextInput("测试消息")
         compose.onNodeWithContentDescription("表情").performClick()
-        compose.onNodeWithContentDescription("插入常用语").performClick()
+        compose.onNodeWithContentDescription("相机").performClick()
         compose.onNodeWithContentDescription("添加附件").performClick()
-        compose.runOnIdle { assertEquals(1, attachments); assertEquals("", sent) }
+        compose.runOnIdle { assertEquals(1, attachments); assertEquals(1, cameras); assertEquals("", sent) }
         compose.onNodeWithContentDescription("发送 WhatsApp 消息").performClick()
-        compose.runOnIdle { assertEquals("测试消息👍收到，谢谢", sent) }
+        compose.runOnIdle { assertEquals("测试消息👍", sent) }
         compose.onNodeWithContentDescription("WhatsApp 消息输入框").assertTextEquals("")
     }
 

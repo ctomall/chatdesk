@@ -84,7 +84,7 @@ fun ChatDeskNewSessionSheet(store: ChatDeskStore) {
                                 Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
                                     .pressClickable(scaleDown = 0.99f, onClick = {
                                         store.dismissTransientOverlays()
-                                        store.navigate(Screen.BridgeChat(candidate.jid))
+                                        store.navigate(Screen.Conversation(ConversationTarget.WhatsApp(candidate.jid)))
                                     }).padding(horizontal = 2.dp, vertical = 7.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
@@ -157,7 +157,7 @@ fun ChatDeskNewSessionSheet(store: ChatDeskStore) {
                                         localError = "连接状态已变化，请重新核验号码"
                                     } else {
                                         store.dismissTransientOverlays()
-                                        store.navigate(Screen.BridgeChat(jid))
+                                        store.navigate(Screen.Conversation(ConversationTarget.WhatsApp(jid)))
                                     }
                                 }, Modifier.fillMaxWidth(), kind = ButtonKind.Primary, icon = "chat")
                             }

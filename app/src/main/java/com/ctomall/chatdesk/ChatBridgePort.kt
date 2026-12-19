@@ -1,0 +1,56 @@
+package com.ctomall.chatdesk
+
+import com.ctomall.chatdesk.bridge.BridgeEventListener
+import com.ctomall.chatdesk.bridge.ChatDeskNativeBridge
+
+/** Injectable connection/text boundary. Production uses the existing JNI; tests never log into a real account. */
+internal sealed interface OutboundContent {
+    data class Image(val path: String, val caption: String, val mime: String) : OutboundContent
+    data class Video(val path: String, val caption: String, val mime: String, val seconds: Int) : OutboundContent
+    data class Document(val path: String, val name: String, val mime: String, val caption: String) : OutboundContent
+    data class Audio(val path: String, val mime: String, val seconds: Int) : OutboundContent
+    data class Location(val latitude: Double, val longitude: Double, val name: String) : OutboundContent
+    data class Contact(val name: String, val phone: String) : OutboundContent
+    data class Poll(val question: String, val options: String, val selectable: Int) : OutboundContent
+}
+
+internal interface ChatBridgePort {
+    val loaded: Boolean
+    fun init(directory: String, listener: BridgeEventListener): Boolean
+    fun connect()
+    fun sendText(chatJid: String, text: String): String?
+    fun send(chatJid: String, content: OutboundContent): String?
+    fun mediaAvailable(chatJid: String, id: String): Boolean = false
+    fun download(chatJid: String, id: String, kind: String, destination: String): Boolean = false
+    fun chatAction(requestId: String, chatJid: String, action: String): Boolean = false
+    fun blockContact(requestId: String, chatJid: String, block: Boolean): Boolean = false
+    fun blockingState(requestId: String, chatJid: String): Boolean = false
+}
+
+internal object NativeChatBridgePort : ChatBridgePort {
+    override val loaded get() = ChatDeskNativeBridge.isLoaded
+    override fun init(directory: String, listener: BridgeEventListener) = ChatDeskNativeBridge.init(directory, listener)
+    override fun connect() = ChatDeskNativeBridge.connect()
+    override fun sendText(chatJid: String, text: String) = ChatDeskNativeBridge.sendTextMessage(chatJid, text)
+    override fun mediaAvailable(chatJid: String, id: String) = ChatDeskNativeBridge.mediaAvailable(chatJid, id)
+    override fun chatAction(requestId: String, chatJid: String, action: String) = ChatDeskNativeBridge.chatAction(requestId, chatJid, action)
+    override fun blockContact(requestId: String, chatJid: String, block: Boolean) = ChatDeskNativeBridge.blockContact(requestId, chatJid, block)
+    override fun blockingState(requestId: String, chatJid: String) = ChatDeskNativeBridge.blockingState(requestId, chatJid)
+    override fun download(chatJid: String, id: String, kind: String, destination: String): Boolean = when (kind) {
+        "IMAGE" -> ChatDeskNativeBridge.downloadImage(chatJid, id, destination)
+        "VIDEO" -> ChatDeskNativeBridge.downloadVideo(chatJid, id, destination)
+        "AUDIO" -> ChatDeskNativeBridge.downloadAudio(chatJid, id, destination)
+        "STICKER" -> ChatDeskNativeBridge.downloadSticker(chatJid, id, destination)
+        "DOCUMENT" -> ChatDeskNativeBridge.downloadDocument(chatJid, id, destination)
+        else -> false
+    }
+    override fun send(chatJid: String, content: OutboundContent): String? = when (content) {
+        is OutboundContent.Image -> ChatDeskNativeBridge.sendImage(chatJid, content.path, content.caption, content.mime)
+        is OutboundContent.Video -> ChatDeskNativeBridge.sendVideo(chatJid, content.path, content.caption, content.mime, content.seconds)
+        is OutboundContent.Document -> ChatDeskNativeBridge.sendDocument(chatJid, content.path, content.name, content.mime, content.caption)
+        is OutboundContent.Audio -> ChatDeskNativeBridge.sendAudio(chatJid, content.path, content.mime, content.seconds)
+        is OutboundContent.Location -> ChatDeskNativeBridge.sendLocation(chatJid, content.latitude, content.longitude, content.name)
+        is OutboundContent.Contact -> ChatDeskNativeBridge.sendContact(chatJid, content.name, content.phone)
+        is OutboundContent.Poll -> ChatDeskNativeBridge.sendPoll(chatJid, content.question, content.options, content.selectable)
+    }
+}

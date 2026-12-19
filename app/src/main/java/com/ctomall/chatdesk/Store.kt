@@ -31,6 +31,8 @@ enum class TabId(val label: String, val icon: String) {
 sealed interface Screen {
     data class Tab(val tab: TabId) : Screen
     data class ChatDetail(val id: String) : Screen
+    data class Conversation(val target: ConversationTarget) : Screen
+    data class ConversationInfo(val target: ConversationTarget.WhatsApp) : Screen
     data class Contact(val id: String) : Screen
     data class SettingsDetail(val key: String) : Screen
     data class Feature(val key: String) : Screen
@@ -391,7 +393,7 @@ class ChatDeskStore(private val context: Context) {
             update { d -> d.copy(chats = d.chats.map { if (it.id == id) it.copy(unread = 0) else it }) }
         }
         chatSearch = ""
-        stack = stack + Screen.ChatDetail(id)
+        stack = stack + Screen.Conversation(ConversationTarget.Local(id))
     }
 
     fun openContact(id: String) {

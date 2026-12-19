@@ -4,6 +4,7 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -15,22 +16,37 @@ import org.robolectric.annotation.Config
 class ChatDeskAttachmentUiTest {
     @get:Rule val compose = createComposeRule()
 
-    @Test fun attachmentPanelShowsSixLabelledTargetsAndRoutesEachAction() {
+    @Test fun attachmentPanelShowsEightLabelledTargetsInFourColumnsAndRoutesEachAction() {
         val actions = listOf(
-            "图片" to BridgeAttachAction.Image, "视频" to BridgeAttachAction.Video, "文件" to BridgeAttachAction.File,
-            "位置" to BridgeAttachAction.Location, "联系人" to BridgeAttachAction.Contact, "投票" to BridgeAttachAction.Poll
+            "文档" to BridgeAttachAction.File, "相机" to BridgeAttachAction.Camera,
+            "相册" to BridgeAttachAction.Gallery, "目录" to BridgeAttachAction.Catalog,
+            "快速回复" to BridgeAttachAction.QuickReply, "位置" to BridgeAttachAction.Location,
+            "联系人" to BridgeAttachAction.Contact, "投票" to BridgeAttachAction.Poll
         )
-        var picked: BridgeAttachAction? = null
-        compose.setContent { BridgeAttachmentPanel(recipientName = "Alice 测试", onDismiss = {}, onAction = { picked = it }) }
+        val picked = mutableListOf<BridgeAttachAction>()
+        compose.setContent { BridgeAttachmentPanel(recipientName = "Alice 测试", onDismiss = {}, onAction = { picked += it }) }
         compose.waitForIdle()
-        compose.onNodeWithText("发送到：Alice 测试（WhatsApp）").assertExists()
-        compose.onNodeWithText("取消、拒绝权限或返回都不会发送。", substring = true).assertExists()
-        for ((label, _) in actions) compose.onNodeWithText(label).assertExists()
+        compose.onNodeWithText("发送").assertExists()
+        compose.onNodeWithText("最近项目").assertExists()
+        compose.onNodeWithText("暂无最近项目").assertExists()
+        compose.onNodeWithText("图片").assertDoesNotExist()
+        compose.onNodeWithText("视频").assertDoesNotExist()
+        for ((label, _) in actions) compose.onNodeWithText(label).assertExists().assertHasClickAction()
+        val bounds = actions.map { (label, _) -> compose.onNodeWithText(label).fetchSemanticsNode().boundsInRoot }
+        for (row in bounds.chunked(4)) {
+            assertEquals(4, row.size)
+            row.zipWithNext().forEach { (left, right) ->
+                assertTrue(left.left < right.left)
+                assertEquals(left.top, right.top, 1f)
+            }
+        }
+        assertTrue(bounds[4].top > bounds[0].bottom)
         for ((label, expected) in actions) {
             compose.onNodeWithText(label).performSemanticsAction(SemanticsActions.OnClick)
             compose.waitForIdle()
-            assertEquals(expected, picked)
+            assertEquals(expected, picked.last())
         }
+        assertEquals(actions.map { it.second }, picked)
     }
 
     @Test fun sendConfirmationNamesRecipientAndOnlyConfirmPathContinues() {

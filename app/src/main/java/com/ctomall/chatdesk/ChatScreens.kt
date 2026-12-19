@@ -27,6 +27,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -59,11 +60,23 @@ internal fun Modifier.chatDots(c: DsColors): Modifier = this.drawBehind {
 }
 
 @Composable
-fun ChatDetailScreen(store: ChatDeskStore, chatId: String) {
-    if (chatId.endsWith("@s.whatsapp.net") || chatId.endsWith("@lid") || chatId.endsWith("@g.us")) {
-        ChatDeskBridgeStyledChatDetailScreen(store, chatId)
-        return
+fun ConversationScreen(store: ChatDeskStore, target: ConversationTarget) {
+    when (target) {
+        is ConversationTarget.Local -> ChatDetailScreen(store, target.id)
+        is ConversationTarget.WhatsApp -> {
+            val context = LocalContext.current
+            val manager = remember(context) { ChatDeskBridgeManager.get(context.applicationContext) }
+            // A draft, pending attachment or transient dialog belongs to the account that opened the chat.
+            // Re-key the whole conversation subtree so switching account cannot carry those fields across.
+            key(manager.cache.ownJid) {
+                ChatDeskBridgeStyledChatDetailScreen(store, target.jid, manager)
+            }
+        }
     }
+}
+
+@Composable
+fun ChatDetailScreen(store: ChatDeskStore, chatId: String) {
     val chat = store.chat(chatId)
     val c = dsColors
     if (chat == null) {
@@ -80,8 +93,9 @@ fun ChatDetailScreen(store: ChatDeskStore, chatId: String) {
         delay(60)
         if (totalItems > 0) listState.animateScrollToItem(totalItems - 1)
     }
-    Column(Modifier.fillMaxSize().background(c.bg)) {
-        ChatHeader(store, chat)
+    ChatPageShell(
+        header = { ChatHeader(store, chat) },
+        messages = {
         LazyColumn(
             state = listState,
             modifier = Modifier.weight(1f).fillMaxWidth().background(c.chatBg).chatDots(c),
@@ -100,17 +114,19 @@ fun ChatDetailScreen(store: ChatDeskStore, chatId: String) {
                 item { DsEmptyState("chat", "还没有本机记录", "写下文字后点击保存。内容只保存在这台设备，不会发送到网络。") }
             }
         }
+        },
+        composer = {
         if (chat.blocked) {
             BlockedBar(store, chat)
         } else {
             Composer(store, chat)
         }
-    }
+        }
+    )
 }
 
 @Composable
 private fun ChatHeader(store: ChatDeskStore, chat: Chat) {
-    val c = dsColors
     val statusLine = when (chat.kind) {
         "community" -> "社群 · ${chat.subtitle ?: "General"}"
         "group" -> "群组 · 点击查看资料"
@@ -118,38 +134,14 @@ private fun ChatHeader(store: ChatDeskStore, chat: Chat) {
         "self" -> "你 · 灵感与备忘"
         else -> if (chat.online) "在线" else "点击查看资料"
     }
-    Column(Modifier.fillMaxWidth().background(c.bg)) {
-        Row(
-            Modifier.fillMaxWidth().heightIn(min = 58.dp).padding(start = 4.dp, end = 5.dp, top = 5.dp, bottom = 5.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            DsIconButton("back", "返回", { store.goBack() })
-            Row(
-                Modifier.weight(1f).clip(RoundedCornerShape(12.dp))
-                    .pressClickable(scaleDown = 0.992f, onClick = { store.openContact(chat.id) })
-                    .padding(horizontal = 4.dp, vertical = 2.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                DsAvatar(chat.avatar, chat.initials, chat.name, chat.icon, size = 38.dp, online = chat.online)
-                Spacer(Modifier.width(8.dp))
-                Column(Modifier.weight(1f)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(chat.name, color = c.text, fontSize = 15.5.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        if (chat.muted) {
-                            Spacer(Modifier.width(4.dp))
-                            AppIcon("bell-off", size = 14.dp, tint = c.text2)
-                        }
-                    }
-                    Text(statusLine, color = c.text2, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
-            }
-            if (chat.kind != "self") {
-                DsIconButton("video", "呼叫 ${chat.name}", { store.startCall(chat.toCallTarget()) }, size = 40.dp, iconSize = 24.dp)
-                DsIconButton("more", "会话选项", { store.openMenu(MenuKind.Chat, chat.id) }, size = 40.dp, iconSize = 24.dp)
-            }
-        }
-        Box(Modifier.fillMaxWidth().height(1.dp).background(c.line))
-    }
+    ChatPageHeader(
+        avatar = chat.avatar, initials = chat.initials, name = chat.name, icon = chat.icon,
+        online = chat.online, muted = chat.muted, status = statusLine,
+        onBack = { store.goBack() },
+        onPeer = { store.openContact(chat.id) },
+        onCall = if (chat.kind != "self") ({ store.startCall(chat.toCallTarget()) }) else null,
+        onMore = if (chat.kind != "self") ({ store.openMenu(MenuKind.Chat, chat.id) }) else null
+    )
 }
 
 @Composable
@@ -322,7 +314,7 @@ private fun Composer(store: ChatDeskStore, chat: Chat) {
         draft = draft, onDraftChange = { store.setDraft(chat.id, it) }, onSubmit = send,
         onEmoji = { store.openSheet(SheetKind.Emoji, chat.id) },
         onAttach = { store.openSheet(SheetKind.Attach, chat.id) },
-        onQuickReply = { store.openSheet(SheetKind.QuickReplies, chat.id) }, localOnly = true
+        onCamera = { store.showToast("本机记录暂不支持拍照发送；不会上传图片") }, localOnly = true
     )
 }
 

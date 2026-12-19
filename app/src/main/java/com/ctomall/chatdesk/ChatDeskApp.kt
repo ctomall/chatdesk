@@ -89,6 +89,8 @@ fun ChatDeskApp(
                     when (screen) {
                         is Screen.Tab -> TabRoot(store, screen.tab, updateController)
                         is Screen.ChatDetail -> ChatDetailScreen(store, screen.id)
+                        is Screen.Conversation -> ConversationScreen(store, screen.target)
+                        is Screen.ConversationInfo -> WhatsAppPeerScreen(store, screen.target)
                         is Screen.Contact -> ContactScreen(store, screen.id)
                         is Screen.SettingsDetail -> SettingsDetailScreen(store, screen.key)
                         is Screen.Feature -> FeatureScreen(store, screen.key)
@@ -97,7 +99,7 @@ fun ChatDeskApp(
                         Screen.About -> AboutScreen(store)
                         Screen.Link -> ChatDeskLinkScreen(store)
                         Screen.BridgeChats -> ChatDeskBridgeChatsScreen(store)
-                        is Screen.BridgeChat -> ChatDetailScreen(store, screen.jid)
+                        is Screen.BridgeChat -> ConversationScreen(store, ConversationTarget.WhatsApp(screen.jid))
                     }
                 }
                 ThemeSweepLayer(store)

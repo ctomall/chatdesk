@@ -1,0 +1,1 @@
+quickReplyVisible=false; inspect hierarchy bounds before visual acceptance

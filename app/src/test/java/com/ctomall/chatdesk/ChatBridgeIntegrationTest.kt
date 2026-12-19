@@ -1,0 +1,280 @@
+package com.ctomall.chatdesk
+
+import android.content.Context
+import java.io.File
+import android.os.Looper
+import androidx.test.core.app.ApplicationProvider
+import com.ctomall.chatdesk.bridge.BridgeEventListener
+import org.json.JSONObject
+import org.junit.Assert.*
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35])
+class ChatBridgeIntegrationTest {
+    private class Port : ChatBridgePort {
+        override val loaded = true
+        lateinit var listener: BridgeEventListener
+        val sends = java.util.concurrent.CopyOnWriteArrayList<Pair<String, String>>()
+        val contents = java.util.concurrent.CopyOnWriteArrayList<Pair<String, OutboundContent>>()
+        @Volatile var fail = false
+        val downloads = java.util.concurrent.CopyOnWriteArrayList<String>()
+        val actions = java.util.concurrent.CopyOnWriteArrayList<Triple<String, String, String>>()
+        override fun chatAction(requestId: String, chatJid: String, action: String): Boolean { actions += Triple(requestId, chatJid, action); return true }
+        override fun blockContact(requestId: String, chatJid: String, block: Boolean): Boolean { actions += Triple(requestId, chatJid, if (block) "block" else "unblock"); return true }
+        override fun mediaAvailable(chatJid: String, id: String) = true
+        override fun download(chatJid: String, id: String, kind: String, destination: String): Boolean {
+            downloads += "$chatJid|$id|$kind"
+            if (fail) return false
+            File(destination).writeText("test downloaded bytes")
+            return true
+        }
+        @Volatile var throwOnSend = false
+        @Volatile var sendEntered: CountDownLatch? = null
+        @Volatile var releaseSend: CountDownLatch? = null
+        @Volatile var sendReturned: CountDownLatch? = null
+        override fun init(directory: String, listener: BridgeEventListener): Boolean { this.listener = listener; return true }
+        override fun connect() {}
+        override fun sendText(chatJid: String, text: String): String? { sends += chatJid to text; return "server-test-1" }
+        override fun send(chatJid: String, content: OutboundContent): String? {
+            contents += chatJid to content
+            sendEntered?.countDown()
+            check(releaseSend?.await(5, TimeUnit.SECONDS) != false) { "Test did not release send" }
+            if (throwOnSend) error("Port failure")
+            sendReturned?.countDown()
+            return if (fail) null else "media-${contents.size}"
+        }
+        fun emit(type: String, payload: String) = listener.onEvent(type, JSONObject().put("schema", 1).put("type", type).put("payload", JSONObject(payload)).toString())
+    }
+    private fun await(predicate: () -> Boolean) {
+        val deadline = System.nanoTime() + 5_000_000_000L
+        while (!predicate() && System.nanoTime() < deadline) { shadowOf(Looper.getMainLooper()).idle(); Thread.sleep(10) }
+        shadowOf(Looper.getMainLooper()).idle()
+        assertTrue("Timed out waiting for bridge result", predicate())
+    }
+    @Test fun originalMenuActionsDoNotChangeProjectionUntilMatchingSuccessResult() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val port = Port()
+        val manager = ChatDeskBridgeManager.withPort(context, port)
+        manager.start()
+        port.emit("bridge.state", """{"state":"connected","ownJid":"action-owner@s.whatsapp.net"}""")
+        await { manager.state.connected }
+        val jid = "action-target@s.whatsapp.net"
+        port.emit("message.received", """{"id":"action-row","chatJid":"$jid","senderJid":"$jid","fromMe":false,"timestamp":1,"text":"用于操作测试","msgType":"TEXT","ownJid":"action-owner@s.whatsapp.net"}""")
+        await { manager.cache.threads.any { it.jid == jid } }
+        manager.performChatAction(jid, "archive")
+        await { port.actions.size == 1 }
+        assertFalse(manager.cache.threads.single().archived)
+        val request = port.actions[0].first
+        port.emit("chat.action_result", """{"requestId":"wrong-id","chatJid":"$jid","action":"archive","ok":true}""")
+        shadowOf(Looper.getMainLooper()).idle()
+        assertFalse(manager.cache.threads.single().archived)
+        port.emit("chat.action_result", """{"requestId":"$request","chatJid":"$jid","action":"archive","ok":true}""")
+        await { manager.cache.threads.single().archived }
+        manager.performBlockAction(jid, true)
+        await { port.actions.size == 2 }
+        assertFalse(manager.cache.threads.single().blocked)
+        port.emit("contact.block_result", """{"requestId":"${port.actions[1].first}","chatJid":"$jid","action":"block","ok":false,"message":"服务端拒绝"}""")
+        await { manager.pendingBlockRequests.isEmpty() }
+        assertFalse(manager.cache.threads.single().blocked)
+    }
+    @Test fun mediaDownloadFailureCanRetryAndSuccessfulFileUpdatesSameIncomingLine() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val port = Port()
+        val manager = ChatDeskBridgeManager.withPort(context, port)
+        manager.start()
+        port.emit("bridge.state", """{"state":"connected","ownJid":"download-owner@s.whatsapp.net"}""")
+        await { manager.state.connected }
+        port.emit("message.received", """{"id":"download-image-1","chatJid":"download-target@s.whatsapp.net","senderJid":"download-target@s.whatsapp.net","senderName":"测试","fromMe":false,"timestamp":1000,"text":"[图片]","msgType":"IMAGE","ownJid":"download-owner@s.whatsapp.net"}""")
+        await { manager.cache.messages["download-target@s.whatsapp.net"].orEmpty().size == 1 }
+        val jid = "download-target@s.whatsapp.net"
+        val line = manager.cache.messages[jid]!!.single()
+        port.fail = true
+        manager.downloadMedia(jid, line)
+        await { manager.mediaTasks[ChatDeskMediaPolicy.key(jid, line.id)]?.state == "FAILED" }
+        port.fail = false
+        manager.downloadMedia(jid, line)
+        await { manager.cache.messages[jid]!!.single().mediaPath.isNotBlank() }
+        val downloaded = manager.cache.messages[jid]!!.single()
+        assertEquals(line.id, downloaded.id)
+        assertEquals(2, port.downloads.size)
+        assertTrue(File(downloaded.mediaPath).isFile)
+        assertNull(manager.mediaTasks[ChatDeskMediaPolicy.key(jid, line.id)])
+        File(downloaded.mediaPath).delete()
+    }
+    @Test fun realManagerUsesInjectedPortAndAppliesServerReceiptWithoutWritingLocalWorkspace() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val port = Port()
+        val manager = ChatDeskBridgeManager.withPort(context, port)
+        manager.start()
+        port.emit("bridge.state", """{"state":"connected","ownJid":"test-owner@s.whatsapp.net"}""")
+        await { manager.state.connected }
+        assertTrue(manager.sendText("test-target@s.whatsapp.net", "  原入口发送  "))
+        await { manager.cache.messages["test-target@s.whatsapp.net"].orEmpty().any { it.id == "server-test-1" } }
+        assertEquals(listOf("test-target@s.whatsapp.net" to "原入口发送"), port.sends.toList())
+        assertEquals("SENT", manager.cache.messages["test-target@s.whatsapp.net"]!!.single().status)
+        port.emit("message.receipt", """{"chatJid":"test-target@s.whatsapp.net","ids":["server-test-1"],"status":"READ","timestamp":1}""")
+        await { manager.cache.messages["test-target@s.whatsapp.net"]!!.single().status == "READ" }
+        port.emit("bridge.state", """{"state":"disconnected"}""")
+        await { !manager.state.connected }
+        assertFalse(manager.sendText("test-target@s.whatsapp.net", "不能外发"))
+        assertEquals(1, port.sends.size)
+    }
+    @Test fun actualManagerDispatchesSevenAttachmentTypesAndFailedImageCanBeRetried() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val port = Port()
+        val manager = ChatDeskBridgeManager.withPort(context, port)
+        manager.start()
+        port.emit("bridge.state", """{"state":"connected","ownJid":"attachment-owner@s.whatsapp.net"}""")
+        await { manager.state.connected }
+        val file = java.io.File.createTempFile("fixture-", ".bin", context.cacheDir).apply { writeText("test bytes, not a real upload") }
+        val jid = "attachment-target@s.whatsapp.net"
+        assertTrue(manager.sendImage(jid, file.path, "图片说明", "image/jpeg"))
+        await { port.contents.size == 1 && manager.cache.messages[jid].orEmpty().any { it.id == "media-1" } }
+        assertTrue(manager.sendVideo(jid, file.path, "视频说明", "video/mp4", 3))
+        await { port.contents.size == 2 }
+        assertTrue(manager.sendDocument(jid, file.path, "作为文件.mp4", "video/mp4", "文件说明"))
+        await { port.contents.size == 3 }
+        assertTrue(manager.sendAudio(jid, file.path, 4))
+        await { port.contents.size == 4 }
+        assertTrue(manager.sendLocation(jid, 31.0, 121.0, "确认的位置"))
+        await { port.contents.size == 5 }
+        assertTrue(manager.sendContact(jid, "确认的名片", "+8613800000000"))
+        await { port.contents.size == 6 }
+        assertTrue(manager.sendPoll(jid, "选哪个？", listOf("甲", "乙"), 1))
+        await { port.contents.size == 7 }
+        assertTrue(port.contents[0].second is OutboundContent.Image)
+        assertTrue(port.contents[1].second is OutboundContent.Video)
+        assertTrue(port.contents[2].second is OutboundContent.Document)
+        assertTrue(port.contents[3].second is OutboundContent.Audio)
+        assertTrue(port.contents[4].second is OutboundContent.Location)
+        assertTrue(port.contents[5].second is OutboundContent.Contact)
+        assertTrue(port.contents[6].second is OutboundContent.Poll)
+        assertTrue(port.contents.all { it.first == jid })
+        port.fail = true
+        manager.sendImage(jid, file.path, "失败保留说明", "image/jpeg")
+        await { manager.cache.messages[jid].orEmpty().any { it.status == "FAILED" } }
+        val failed = manager.cache.messages[jid]!!.first { it.status == "FAILED" }
+        port.fail = false
+        manager.retryMessage(jid, failed)
+        await { manager.cache.messages[jid].orEmpty().any { it.id == "media-9" } }
+        assertEquals(9, port.contents.size)
+        file.delete()
+    }
+
+    @Test fun rejectedAttachmentsDoNotCreatePendingOrCallPort() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val port = Port()
+        val manager = ChatDeskBridgeManager.withPort(context, port)
+        manager.start()
+        val jid = "rejected-target@s.whatsapp.net"
+        val file = java.io.File.createTempFile("attachment-", ".bin", context.cacheDir).apply { writeText("fixture") }
+        try {
+            val before = manager.cache
+            assertFalse(manager.sendImage(jid, file.path, "", "image/jpeg"))
+            assertFalse(manager.sendDocument(jid, file.path, "file", "", ""))
+            assertFalse(manager.sendAudio(jid, file.path, 1))
+            assertFalse(manager.sendVideo(jid, file.path, "", "", 1))
+            assertFalse(manager.sendLocation(jid, 0.0, 0.0))
+            assertFalse(manager.sendContact(jid, "name", "+1234567890"))
+            assertFalse(manager.sendPoll(jid, "question", listOf("a", "b"), 1))
+            assertEquals(before, manager.cache)
+            port.emit("bridge.state", """{"state":"connected","ownJid":"rejected-owner@s.whatsapp.net"}""")
+            await { manager.state.connected }
+            val connectedCache = manager.cache
+            val missing = java.io.File(context.cacheDir, "missing-${java.util.UUID.randomUUID()}").path
+            for (invalidPath in listOf(missing, context.cacheDir.path)) {
+                assertFalse(manager.sendImage(jid, invalidPath, "", ""))
+                assertFalse(manager.sendDocument(jid, invalidPath, "", "", ""))
+                assertFalse(manager.sendAudio(jid, invalidPath, 1))
+                assertFalse(manager.sendVideo(jid, invalidPath, "", "", 1))
+            }
+            file.writeText("")
+            assertFalse(manager.sendImage(jid, file.path, "", ""))
+            assertFalse(manager.sendDocument(jid, file.path, "", "", ""))
+            assertFalse(manager.sendAudio(jid, file.path, 1))
+            assertFalse(manager.sendVideo(jid, file.path, "", "", 1))
+            assertFalse(manager.sendLocation(jid, Double.NaN, 0.0))
+            assertFalse(manager.sendLocation(jid, 0.0, 181.0))
+            assertFalse(manager.sendContact(jid, "  ", "+1234567890"))
+            assertFalse(manager.sendPoll(jid, " ", listOf("a", "b"), 1))
+            assertFalse(manager.sendPoll(jid, "question", listOf("a", " "), 1))
+            assertEquals(connectedCache, manager.cache)
+            assertTrue(port.contents.isEmpty())
+            assertTrue(port.sends.isEmpty())
+        } finally { file.delete() }
+    }
+
+    @Test fun thrownPortFailureMarksPendingAndRetryFailedInsteadOfLeavingSending() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val port = Port().apply { throwOnSend = true }
+        val manager = ChatDeskBridgeManager.withPort(context, port)
+        manager.start()
+        port.emit("bridge.state", """{"state":"connected","ownJid":"throw-owner@s.whatsapp.net"}""")
+        await { manager.state.connected }
+        val jid = "throw-target@s.whatsapp.net"
+        assertTrue(manager.sendLocation(jid, 31.0, 121.0))
+        await { manager.cache.messages[jid].orEmpty().singleOrNull()?.status == "FAILED" }
+        val failed = manager.cache.messages[jid]!!.single()
+        manager.retryMessage(jid, failed)
+        await { port.contents.size == 2 && manager.cache.messages[jid]!!.single().status == "FAILED" }
+        port.throwOnSend = false
+        manager.retryMessage(jid, manager.cache.messages[jid]!!.single())
+        await { manager.cache.messages[jid]!!.single().id == "media-3" }
+        assertEquals("SENT", manager.cache.messages[jid]!!.single().status)
+    }
+
+    @Test fun lateAttachmentAndRetryResultsCannotOverwriteAnotherAccountsPendingMessage() {
+        for (retry in listOf(false, true)) {
+            val context = ApplicationProvider.getApplicationContext<Context>()
+            val port = Port()
+            val manager = ChatDeskBridgeManager.withPort(context, port)
+            manager.start()
+            port.emit("bridge.state", """{"state":"connected","ownJid":"old-owner@s.whatsapp.net"}""")
+            await { manager.cache.ownJid == "old-owner@s.whatsapp.net" }
+            val jid = "late-target@s.whatsapp.net"
+            if (retry) {
+                port.fail = true
+                assertTrue(manager.sendLocation(jid, 31.0, 121.0))
+                await { manager.cache.messages[jid].orEmpty().singleOrNull()?.status == "FAILED" }
+                port.fail = false
+            }
+            val entered = CountDownLatch(1)
+            val release = CountDownLatch(1)
+            val returned = CountDownLatch(1)
+            port.sendEntered = entered
+            port.releaseSend = release
+            port.sendReturned = returned
+            try {
+                if (retry) manager.retryMessage(jid, manager.cache.messages[jid]!!.single())
+                else assertTrue(manager.sendLocation(jid, 31.0, 121.0))
+                assertTrue(entered.await(5, TimeUnit.SECONDS))
+                val oldLine = manager.cache.messages[jid]!!.single()
+                port.emit("bridge.state", """{"state":"connected","ownJid":"new-owner@s.whatsapp.net"}""")
+                await { manager.cache.ownJid == "new-owner@s.whatsapp.net" }
+                // Deliberately collide IDs so an unguarded mark would corrupt the new account.
+                val delegate = ChatDeskBridgeManager::class.java.getDeclaredField("cache\$delegate").apply { isAccessible = true }
+                @Suppress("UNCHECKED_CAST")
+                val cacheState = delegate.get(manager) as androidx.compose.runtime.MutableState<ChatDeskBridgeCache>
+                cacheState.value = manager.cache.copy(messages = mapOf(jid to listOf(oldLine.copy(text = "new account pending"))))
+                val newCache = manager.cache
+                val scopeField = ChatDeskBridgeManager::class.java.getDeclaredField("scope").apply { isAccessible = true }
+                val managerScope = scopeField.get(manager) as kotlinx.coroutines.CoroutineScope
+                val inFlight = managerScope.coroutineContext[kotlinx.coroutines.Job]!!.children.toList()
+                release.countDown()
+                assertTrue(returned.await(5, TimeUnit.SECONDS))
+                // Join the captured sender before draining, so the late callback is definitely posted.
+                kotlinx.coroutines.runBlocking { inFlight.forEach { it.join() } }
+                shadowOf(Looper.getMainLooper()).idle()
+                assertEquals(newCache.messages[jid], manager.cache.messages[jid])
+                assertEquals("new-owner@s.whatsapp.net", manager.cache.ownJid)
+            } finally { release.countDown() }
+        }
+    }
+}
