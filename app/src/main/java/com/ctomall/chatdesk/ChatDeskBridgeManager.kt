@@ -31,6 +31,7 @@ class ChatDeskBridgeManager private constructor(context: Context) {
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
     private val file = File(app.filesDir, "chatdesk_bridge_ui.json")
     private val lock = Any()
+    private val saveGate = ChatDeskSaveGate()
     @Volatile private var initialized = false
     private var activeChatJid: String? = null
 
@@ -66,7 +67,15 @@ messages = raw.messages.mapValues { (_, lines) -> lines.map { line -> if (line.t
 
     private fun save() {
         val snapshot = cache
-        scope.launch { synchronized(lock) { runCatching { file.writeText(json.encodeToString(ChatDeskBridgeCache.serializer(), snapshot)) } } }
+        val token = saveGate.next()
+        scope.launch {
+            synchronized(lock) {
+                // Never let a slow older write replace a newer snapshot that was requested afterwards.
+                if (saveGate.isLatest(token)) {
+                    runCatching { file.writeText(json.encodeToString(ChatDeskBridgeCache.serializer(), snapshot)) }
+                }
+            }
+        }
     }
 
     fun start() {
@@ -367,18 +376,34 @@ messages = raw.messages.mapValues { (_, lines) -> lines.map { line -> if (line.t
                 save()
                 if (newlyReadIds.isNotEmpty() && readChat != null) sendReadReceipts(readChat, newlyReadIds)
             }
-            is ChatDeskBridgeEvent.State -> if (event.ownJid.isNotBlank() && cache.ownJid != event.ownJid) {
-                val previousOwn = cache.ownJid
-                val next = ChatDeskBridgeCacheOps.applyOwnJid(cache, event.ownJid)
-                cache = next
-                if (previousOwn.isNotBlank() && next.ownJid != previousOwn) {
-                    activeChatJid = null; contactResolution = null
-                    mediaTasks = emptyMap(); mediaAvailability = emptyMap()
+            is ChatDeskBridgeEvent.State -> {
+                if (event.phase != "connected") {
+                    // The connection went away: stop showing indefinite pending action/download spinners immediately.
                     pendingChatActions = emptyMap()
                     pendingBlockRequests = emptyMap()
-                    profileUi = ChatDeskProfileUi()
+                    if (profileUi.pushNamePending) {
+                        profileUi = profileUi.copy(pushNamePending = false, pushNameOk = false, pushNameMessage = "连接已断开，推送名称结果未确认；重连后可重新提交")
+                    }
+                    if (profileUi.aboutPending) {
+                        profileUi = profileUi.copy(aboutPending = false, aboutOk = false, aboutMessage = "连接已断开，个性签名结果未确认；重连后可重新提交")
+                    }
+                    mediaTasks = mediaTasks.mapValues { (_, task) ->
+                        if (task.state == "DOWNLOADING") BridgeMediaTask("FAILED", "连接已断开，请重试") else task
+                    }
                 }
-                save()
+                if (event.ownJid.isNotBlank() && cache.ownJid != event.ownJid) {
+                    val previousOwn = cache.ownJid
+                    val next = ChatDeskBridgeCacheOps.applyOwnJid(cache, event.ownJid)
+                    cache = next
+                    if (previousOwn.isNotBlank() && next.ownJid != previousOwn) {
+                        activeChatJid = null; contactResolution = null
+                        mediaTasks = emptyMap(); mediaAvailability = emptyMap()
+                        pendingChatActions = emptyMap()
+                        pendingBlockRequests = emptyMap()
+                        profileUi = ChatDeskProfileUi()
+                    }
+                    save()
+                }
             }
             is ChatDeskBridgeEvent.Receipt -> {
                 val next = ChatDeskBridgeCacheOps.applyReceipt(cache, event.chatJid, event.ids, event.status)
