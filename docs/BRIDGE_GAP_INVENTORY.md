@@ -292,4 +292,6 @@
 - 本轮仅 `TabScreens.kt` UI 改动，无 JNI/Rust 改动（仍 56 JNI，桥库沿用 v4.56.0）；单元回归 **101 项通过**；随 **v4.57.0 / 4057000** 发布。
 - 未做：状态发布、状态媒体查看/下载、状态过期清理与未读计数；contact_blacklist 名单编辑（上游无读取接口）。
 
+  **v4.57.0 发布后核对（2026-12-19）**：GitHub Actions run `50489168140` attempt 1 成功；GitHub Release `v4.57.0` 非草稿、非预发布，资产 `chatdesk-v4.57.0.apk` 60,558,194 bytes、SHA-256 `393a5e24729ac953d165f704fe7e5a01f381f2e034d0eb154ff9289f113c4614`（与 update.json 一致），V3 签名证书与旧版一致。模拟器 4.56.0 正式版（等待更新检查完成后）工具页实际发现「发现新版本 v4.57.0」；随后用线上 4.57.0 APK 覆盖安装成功（versionCode 4057000）。证据：`docs/evidence/v4.57.0-release/01-update-found.png|xml`。
+
 注：以上“已接通”指前端入口 → Manager → 新增 JNI → `whatsapp-rust` 调用 → 事件回执路径已实现并通过可控桥测试；**没有真实已登录账号做网络验收**，真实服务器是否接受由真机校准。
