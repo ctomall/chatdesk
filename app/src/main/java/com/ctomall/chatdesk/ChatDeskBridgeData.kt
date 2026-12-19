@@ -62,9 +62,10 @@ data class ChatDeskBridgeCache(
 object ChatDeskBridgeCacheOps {
     fun ingest(cache: ChatDeskBridgeCache, message: ChatDeskIncomingMessage): ChatDeskBridgeCache {
         if (message.id.isBlank() || message.chatJid.isBlank()) return cache
+        val owned = applyOwnJid(cache, message.ownJid)
         val working = if (message.chatAltJid.isNotBlank() && !message.chatJid.endsWith("@g.us") && !message.chatAltJid.endsWith("@g.us")) {
-            applyIdentityMappings(cache, listOf(ChatDeskBridgeEvent.JidAlias(message.chatJid, message.chatAltJid)))
-        } else cache
+            applyIdentityMappings(owned, listOf(ChatDeskBridgeEvent.JidAlias(message.chatJid, message.chatAltJid)))
+        } else owned
         val chatKey = canonical(working, message.chatJid)
         val senderKey = canonical(working, message.senderJid)
         val existing = working.messages[chatKey].orEmpty()
@@ -115,7 +116,7 @@ object ChatDeskBridgeCacheOps {
         )
         val threads = (working.threads.filterNot { it.jid == chatKey } + thread).sortedByDescending { it.lastTimestamp }
         return working.copy(
-            ownJid = message.ownJid.ifBlank { working.ownJid },
+            ownJid = working.ownJid,
             threads = threads, messages = working.messages + (chatKey to lines.takeLast(800))
         )
     }
@@ -545,21 +546,18 @@ object ChatDeskBridgeCacheOps {
         return cache.copy(threads = threads, messages = mergedMessages, contactNames = names, jidAliases = aliases)
     }
 
-    /** Fallback reconciliation for already-cached duplicates: only merges a PN thread and a LID thread sharing the same real name. */
-    fun reconcileSameNameDirectThreads(cache: ChatDeskBridgeCache): ChatDeskBridgeCache {
-        var current = cache
-        val groups = current.threads
-            .filter { !it.jid.endsWith("@g.us") && it.jid != "status@broadcast" && !isFallbackName(it.name) }
-            .groupBy { it.name.trim().lowercase() }
-        for ((_, group) in groups) {
-            if (group.size < 2) continue
-            val pn = group.firstOrNull { it.jid.endsWith("@s.whatsapp.net") && canonical(current, it.jid) == it.jid } ?: group.firstOrNull { it.jid.endsWith("@s.whatsapp.net") }
-            val lid = group.firstOrNull { it.jid.endsWith("@lid") && canonical(current, it.jid) != canonical(current, pn?.jid.orEmpty()) }
-            if (pn != null && lid != null) {
-                current = applyIdentityMappings(current, listOf(ChatDeskBridgeEvent.JidAlias(pn.jid, lid.jid)))
-            }
+    /**
+     * Assigns the owning account to the cache. A genuinely different non-blank account starts a fresh cache so
+     * the previous account's drafts, contact names, aliases, threads and pending sends are never shown or reused.
+     */
+    fun applyOwnJid(cache: ChatDeskBridgeCache, ownJid: String): ChatDeskBridgeCache {
+        val clean = ownJid.trim()
+        if (clean.isEmpty()) return cache
+        return when {
+            cache.ownJid.isBlank() -> cache.copy(ownJid = clean)
+            cache.ownJid == clean -> cache
+            else -> ChatDeskBridgeCache(ownJid = clean)
         }
-        return current
     }
 
     fun applyContactNames(cache: ChatDeskBridgeCache, names: List<ChatDeskBridgeEvent.ContactName>): ChatDeskBridgeCache {
@@ -583,7 +581,7 @@ object ChatDeskBridgeCacheOps {
                 if (!resolved.isNullOrBlank() && resolved != line.senderName && (line.senderName.isBlank() || isFallbackName(line.senderName))) line.copy(senderName = resolved) else line
             }
         }
-        return reconcileSameNameDirectThreads(cache.copy(contactNames = updated, threads = threads, messages = messages))
+        return cache.copy(contactNames = updated, threads = threads, messages = messages)
     }
 
     fun applyHistory(

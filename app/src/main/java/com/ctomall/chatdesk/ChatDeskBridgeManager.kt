@@ -9,6 +9,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.ctomall.chatdesk.bridge.ChatDeskBridgeEvent
 import com.ctomall.chatdesk.bridge.ChatDeskBridgeSnapshot
+import com.ctomall.chatdesk.bridge.ChatDeskContactResolution
 import com.ctomall.chatdesk.bridge.ChatDeskEventEnvelope
 import com.ctomall.chatdesk.bridge.ChatDeskNativeBridge
 import kotlinx.coroutines.CoroutineScope
@@ -36,8 +37,10 @@ class ChatDeskBridgeManager private constructor(context: Context) {
         private set
     var cache by mutableStateOf(loadCache())
         private set
-    var historyProgress by mutableStateOf("")
-        private set
+var historyProgress by mutableStateOf("")
+private set
+var contactResolution by mutableStateOf<ChatDeskContactResolution?>(null)
+private set
 
     val isNativeLoaded: Boolean get() = ChatDeskNativeBridge.isLoaded
     val nativeError: String get() = ChatDeskNativeBridge.loadError?.message.orEmpty()
@@ -47,10 +50,10 @@ class ChatDeskBridgeManager private constructor(context: Context) {
         if (!file.isFile) ChatDeskBridgeCache() else {
             val raw = json.decodeFromString(ChatDeskBridgeCache.serializer(), file.readText())
             // Migrate legacy v4.0-v4.3 placeholders where non-text/wrapped messages had blank text.
-        ChatDeskBridgeCacheOps.reconcileSameNameDirectThreads(raw.copy(
-            threads = raw.threads.map { if (it.lastText == "[UNSUPPORTED]") it.copy(lastText = "[暂不支持的旧消息]") else it },
-            messages = raw.messages.mapValues { (_, lines) -> lines.map { line -> if (line.text.isBlank() && !line.fromMe) line.copy(text = "[暂不支持的旧消息]") else line } }
-        ))
+            raw.copy(
+threads = raw.threads.map { if (it.lastText == "[UNSUPPORTED]") it.copy(lastText = "[暂不支持的旧消息]") else it },
+messages = raw.messages.mapValues { (_, lines) -> lines.map { line -> if (line.text.isBlank() && !line.fromMe) line.copy(text = "[暂不支持的旧消息]") else line } }
+            )
         }
     }.getOrDefault(ChatDeskBridgeCache())
 
@@ -95,6 +98,45 @@ class ChatDeskBridgeManager private constructor(context: Context) {
     fun saveDraft(chatJid: String, text: String) {
         val next = ChatDeskBridgeCacheOps.setDraft(cache, chatJid, text)
         if (next != cache) { cache = next; save() }
+    }
+
+    /** Explicitly verifies ONE typed number; never scans the address book. Result arrives as `contact.resolved`. */
+    fun resolvePhone(requestId: String, rawPhone: String) {
+        if (requestId.isBlank()) return
+        contactResolution = ChatDeskContactResolution(requestId = requestId, status = "verifying")
+        if (state.phase != "connected" || !initialized) {
+            contactResolution = ChatDeskContactResolution(requestId = requestId, status = "offline", message = "尚未连接 WhatsApp，请先连接后再核验号码")
+            return
+        }
+        val normalized = ChatDeskNewChatPolicy.normalizePhone(rawPhone)
+        if (normalized == null) {
+            contactResolution = ChatDeskContactResolution(requestId = requestId, status = "invalid", message = "请输入带国家码的手机号（7–15 位数字，不能以 0 开头），例如 +8613800000000")
+            return
+        }
+        scope.launch {
+            val dispatched = ChatDeskNativeBridge.resolvePhone(requestId, rawPhone)
+            if (!dispatched) main.post {
+                if (contactResolution?.requestId == requestId) {
+                    contactResolution = ChatDeskContactResolution(requestId = requestId, status = "error", message = "无法发起号码核验，请确认协议桥已加载后重试")
+                }
+            }
+        }
+    }
+
+    fun clearContactResolution() { contactResolution = null }
+
+    /**
+     * Opens the verified PN conversation, applying only the explicit PN/LID mapping returned by the verification.
+     * No thread or pending message is created until the user actually sends something.
+     */
+    fun openVerifiedChat(resolution: ChatDeskContactResolution): String? {
+        if (resolution.status != "registered" || resolution.jid.isBlank() || state.phase != "connected") return null
+        if (!resolution.jid.endsWith("@s.whatsapp.net")) return null
+        if (resolution.altJid.isNotBlank() && resolution.altJid.endsWith("@lid")) {
+            val next = ChatDeskBridgeCacheOps.applyIdentityMappings(cache, listOf(ChatDeskBridgeEvent.JidAlias(resolution.jid, resolution.altJid)))
+            if (next != cache) { cache = next; save() }
+        }
+        return ChatDeskBridgeCacheOps.canonical(cache, resolution.jid)
     }
 
     private fun sendReadReceipts(chatJid: String, ids: List<String>) {
@@ -144,7 +186,7 @@ class ChatDeskBridgeManager private constructor(context: Context) {
         state = ChatDeskEventEnvelope.reduce(state, event)
         when (event) {
             is ChatDeskBridgeEvent.MessageReceived -> {
-                var next = ChatDeskBridgeCacheOps.reconcileSameNameDirectThreads(ChatDeskBridgeCacheOps.ingest(cache, event.message))
+                var next = ChatDeskBridgeCacheOps.ingest(cache, event.message)
                 val active = activeChatJid
                 var newlyReadIds: List<String> = emptyList()
                 var readChat: String? = null
@@ -162,7 +204,11 @@ class ChatDeskBridgeManager private constructor(context: Context) {
                 if (newlyReadIds.isNotEmpty() && readChat != null) sendReadReceipts(readChat, newlyReadIds)
             }
             is ChatDeskBridgeEvent.State -> if (event.ownJid.isNotBlank() && cache.ownJid != event.ownJid) {
-                cache = cache.copy(ownJid = event.ownJid); save()
+                val previousOwn = cache.ownJid
+                val next = ChatDeskBridgeCacheOps.applyOwnJid(cache, event.ownJid)
+                cache = next
+                if (previousOwn.isNotBlank() && next.ownJid != previousOwn) { activeChatJid = null; contactResolution = null }
+                save()
             }
             is ChatDeskBridgeEvent.Receipt -> {
                 val next = ChatDeskBridgeCacheOps.applyReceipt(cache, event.chatJid, event.ids, event.status)
@@ -201,6 +247,11 @@ class ChatDeskBridgeManager private constructor(context: Context) {
             is ChatDeskBridgeEvent.MediaDownloaded -> {
                 val next = ChatDeskBridgeCacheOps.applyMediaDownloaded(cache, event.chatJid, event.messageId, event.localPath)
                 if (next != cache) { cache = next; save() }
+            }
+            is ChatDeskBridgeEvent.ContactResolved -> {
+                if (contactResolution == null || contactResolution?.requestId == event.resolution.requestId) {
+                    contactResolution = event.resolution
+                }
             }
             is ChatDeskBridgeEvent.Failure -> toast(event.message)
             else -> Unit
@@ -566,7 +617,10 @@ class ChatDeskBridgeManager private constructor(context: Context) {
     }
 
     fun threadName(jid: String): String =
-        cache.threads.firstOrNull { it.jid == jid }?.name?.ifBlank { null } ?: cache.ownJid.takeIf { it == jid }?.let { "我自己" } ?: ChatDeskBridgeCacheOps.shortBridgeJid(jid)
+        cache.threads.firstOrNull { it.jid == jid }?.name?.ifBlank { null }
+            ?: cache.contactNames[ChatDeskBridgeCacheOps.canonical(cache, jid)]?.ifBlank { null }
+            ?: cache.ownJid.takeIf { it == jid }?.let { "我自己" }
+            ?: ChatDeskBridgeCacheOps.shortBridgeJid(jid)
 
     private fun toast(message: String) {
         main.post { Toast.makeText(app, message, Toast.LENGTH_LONG).show() }

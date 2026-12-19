@@ -297,3 +297,12 @@
 - 真机验证边界：真实账号的扫码/配对码、收发、历史下发、媒体下载/播放、位置、联系人、投票、群聊已读/played 等依赖 WhatsApp 服务与本人手机；自动化覆盖编译、契约/缓存/回归测试、签名与发布完整性；文档中逐项列明仍需真机确认的限制。
 - 后续可选增强（不阻塞本次改造目标）：群组管理/资料、头像与资料页、投票内投票/票数、OGG/Opus PTT 语音、视频缩略图/内置播放器、状态/通话等；继续遵守“视觉以原原型为准，改样式前先确认”。
 - **v4.30.0 正式发布**：Actions run `50354352059` attempt 1 成功；官方 APK 55,547,470 bytes，SHA-256 `9c31c2d096b5d220e6bfc63e1c68e7a6f8390a0dadebadd913f346c959e3222a`（本地构建 `1802ca01…`）；v2/v3 签名、zipalign 通过；官方 APK lib 仅含新版自有 `libchatdesk_bridge.so`（arm64 20,265,760 / x86_64 23,717,936），`wupp|whatsbridge` 命名条目 0；v4.29.0 免 API 更新器实测发现 v4.30.0。
+
+## v4.31.0：功能入口可见性改造①——首页发起 WhatsApp 私聊（不改整体视觉）
+
+- 新目标 `goal-1795a42a-c385-465a-864b-2409ccf4e0a9`，计划 `docs/CHATDESK_FEATURE_ACCESS_PLAN.md`；本版本对应 v431-home-new-chat。
+- Rust 新 JNI `nativeResolvePhone(requestId, rawPhone): Boolean`（第29个）：校验 requestId；单号码格式规范化（可带 +、空格、-、括号，必须 7–15 位数字且不以 0 开头）；非法→`contact.resolved(invalid)`；client 不存在→offline；`client.contacts().is_on_whatsapp(&[pn_jid]).await`；Ok 结果 is_registered→registered（jid=pn_jid 或查询 jid，altJid=lid 可选，isBusiness），contact_error→error；明确未注册→not_registered；Err→error；全部带 requestId/phone/jid/altJid/message。新库：x86_64 24,125,872 bytes SHA-256 `1f831663119ef4302e97f22adbdbf826614a0dabb6e878618aac135e036e304e`；arm64-v8a 20,343,072 bytes SHA-256 `80f19137f83ea393e5f12d7a9b6ff923a553b0981939a1e8c589b5fe6bc6db20`。
+- 契约：`ChatDeskContactResolution`；`ContactResolved`；parse/reduce 新事件；Manager `contactResolution`、`resolvePhone`（连接/格式前置检查，requestId）、`clearContactResolution`、`openVerifiedChat`（只接受 registered PN，若 altJid 为 LID 则显式 applyIdentityMappings，返回 canonical，不创建线程）；threadName 兜底 cache.contactNames。
+- UI：`ChatDeskNewSessionSheet` + `SheetKind.NewSession`；TabScreens“＋”及空态按钮打开该面板；面板已连接时搜索（`ChatDeskNewChatPolicy.candidates`）、手机号输入、核验状态；未连接/连接中引导连接；本机记录按钮打开原 ContactPickerSheet；“新建本机记录”路径 Robolectric 验证。
+- 身份/账号：删除 `reconcileSameNameDirectThreads` 及调用；`applyOwnJid` 同账号保留、首次补写、不同非空账号重置全部界面缓存；State 与 ingest 使用；测试改为同名 PN/LID 保持分离直到显式映射；新增账号切换清空测试；文案更新（真实会话空态/设置原生桥说明/帮助/主列表空态）。
+- 测试：全套45项通过（Contract4/Cache33/SessionAccess2/FullWorkspace6）。限制：真实 `is_on_whatsapp` 核验与主动发出第一条消息待本人在已配对账号验证；本轮未做附件面板/媒体直接操作（v4.32/v4.33）；非官方风险提示不变。

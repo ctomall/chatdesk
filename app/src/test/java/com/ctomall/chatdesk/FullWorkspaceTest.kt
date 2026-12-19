@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.test.core.app.ApplicationProvider
 import org.json.JSONObject
 import org.junit.*
@@ -31,9 +32,9 @@ class FullWorkspaceTest {
         assertTrue(store.data.messages.isEmpty())
         assertTrue(store.data.settings.quickReplies.isEmpty())
         assertTrue(store.data.settings.greetingText.isEmpty() && store.data.settings.awayText.isEmpty())
-        assertEquals("4.30.0", BuildConfig.VERSION_NAME)
-        assertEquals(4030000, BuildConfig.VERSION_CODE)
-        assertTrue(BuildConfig.VERSION_CODE > 4029000)
+        assertEquals("4.31.0", BuildConfig.VERSION_NAME)
+        assertEquals(4031000, BuildConfig.VERSION_CODE)
+        assertTrue(BuildConfig.VERSION_CODE > 4030000)
     }
 
     @Test fun localContactRecordFavoriteAndDialerAreRealLocalActions() {
@@ -106,9 +107,12 @@ class FullWorkspaceTest {
         controller.hasChecked = true
         compose.setContent { ChatDeskApp(store,controller) {} }
         compose.onNodeWithText("还没有会话").assertExists()
-        compose.onNodeWithText("新建联系人").performClick()
+        compose.onNodeWithText("新建会话").performClick()
         compose.waitForIdle()
-        compose.onNodeWithText("新建会话").assertExists()
+        compose.onNodeWithText("发 WhatsApp 消息").assertExists()
+        compose.onNodeWithText("新建本机记录").assertExists()
+        compose.onNodeWithText("新建本机记录").performSemanticsAction(SemanticsActions.OnClick)
+        compose.waitForIdle()
         compose.onNodeWithText("新建本机联系人").assertExists()
         compose.onNodeWithText("新建本机联系人").performClick()
         compose.waitForIdle()

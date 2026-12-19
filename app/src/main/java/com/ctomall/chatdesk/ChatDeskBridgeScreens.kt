@@ -232,7 +232,7 @@ fun ChatDeskBridgeChatsScreen(store: ChatDeskStore) {
         if (threads.isEmpty()) {
             Column(Modifier.fillMaxSize().padding(horizontal = 16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 Spacer(Modifier.height(36.dp))
-                DsEmptyState("chat", "还没有真实会话", "在连接页用二维码或手机号配对并连接后，收到或发送的文本消息会出现在这里。历史同步与媒体消息将在后续版本接入。")
+                DsEmptyState("chat", "还没有真实会话", "从聊天页“＋”可主动发起 WhatsApp 私聊；连接后也会同步已有会话与联系人。")
                 DsButton("去连接 WhatsApp", { store.navigate(Screen.Link) }, kind = ButtonKind.Primary, icon = "link")
             }
         } else {

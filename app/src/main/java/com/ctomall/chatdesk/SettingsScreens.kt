@@ -517,7 +517,7 @@ fun AboutScreen(store: ChatDeskStore) {
             }
             DsInfoNote("关于 ChatDesk", "ChatDesk 是 Kotlin + Jetpack Compose 原生 Android 工作台。聊天、通话、更新、工具与设置页面完整保留；没有预置联系人、消息、通话或近况。你录入的内容保存在本机，当前未接入 WhatsApp、云端同步或 AI 后端。")
             Spacer(Modifier.height(12.dp))
-            DsInfoNote("原生桥说明", "真实会话能力由 ChatDesk 自有 Rust 协议桥（基于 whatsapp-rust，自有 JNI 与事件契约）提供；仅在你主动操作下连接本人账号。当前自有桥版本支持连接、配对与文本收发，更多媒体/社交/通话能力尚未迁移。")
+                DsInfoNote("原生桥说明", "真实会话由 ChatDesk 自有 Rust 协议桥（基于 whatsapp-rust，自有 JNI 与事件契约）提供；仅在你主动操作下连接本人账号。当前支持连接/配对、文本、图片/语音/文件/视频/贴纸、位置、联系人名片、投票与已读/播放回执；具体入口见聊天页“＋”、回形针及会话选项。")
             Spacer(Modifier.height(12.dp))
             DsCard(Modifier.fillMaxWidth()) {
                 Column {

@@ -1410,6 +1410,78 @@ pub extern "system" fn Java_com_ctomall_chatdesk_bridge_ChatDeskNativeBridge_nat
     }
 }
 
+/// Explicitly verifies ONE international phone number in PN format for starting a new private chat.
+/// Emits `contact.resolved` with requestId/status/phone/jid/altJid/message. Never scans or guesses contacts.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_ctomall_chatdesk_bridge_ChatDeskNativeBridge_nativeResolvePhone(
+    mut env: JNIEnv,
+    _this: JObject,
+    request_id: JString,
+    raw_phone: JString,
+) -> jboolean {
+    let request_id = jstring_to_rust(&mut env, &request_id).unwrap_or_default().trim().to_string();
+    let raw = jstring_to_rust(&mut env, &raw_phone).unwrap_or_default();
+    if request_id.is_empty() {
+        emit("bridge.error", json!({"message": "resolve phone requires a requestId"}));
+        return JNI_FALSE;
+    }
+    let trimmed = raw.trim();
+    let body = trimmed.strip_prefix('+').unwrap_or(trimmed);
+    let mut digits = String::new();
+    for ch in body.chars() {
+        if ch.is_ascii_digit() {
+            digits.push(ch);
+        } else if ch.is_whitespace() || matches!(ch, '-' | '(' | ')') {
+            // formatting separators are accepted, never other characters
+        } else {
+            emit("contact.resolved", json!({"requestId": request_id, "status": "invalid", "phone": "", "jid": "", "altJid": "", "message": "请输入带国家码的手机号，只包含数字，例如 +8613800000000"}));
+            return JNI_TRUE;
+        }
+    }
+    if digits.len() < 7 || digits.len() > 15 || digits.starts_with('0') {
+        emit("contact.resolved", json!({"requestId": request_id, "status": "invalid", "phone": digits, "jid": "", "altJid": "", "message": "请输入带国家码的手机号（7–15 位数字，不能以 0 开头）"}));
+        return JNI_TRUE;
+    }
+    let client = match BOT.lock().ok().and_then(|g| g.as_ref().map(|h| h.client())) {
+        Some(c) => c,
+        None => {
+            emit("contact.resolved", json!({"requestId": request_id, "status": "offline", "phone": digits, "jid": "", "altJid": "", "message": "尚未连接 WhatsApp，请先连接后再核验号码"}));
+            return JNI_TRUE;
+        }
+    };
+    let jid: Jid = match format!("{digits}@s.whatsapp.net").parse() {
+        Ok(j) => j,
+        Err(e) => {
+            emit("contact.resolved", json!({"requestId": request_id, "status": "invalid", "phone": digits, "jid": "", "altJid": "", "message": format!("号码格式无效：{e}")}));
+            return JNI_TRUE;
+        }
+    };
+    runtime().spawn(async move {
+        match client.contacts().is_on_whatsapp(&[jid]).await {
+            Ok(results) => {
+                let Some(result) = results.into_iter().next() else {
+                    emit("contact.resolved", json!({"requestId": request_id, "status": "error", "phone": digits, "jid": "", "altJid": "", "message": "号码核验没有返回结果，请稍后重试"}));
+                    return;
+                };
+                if result.is_registered {
+                    let target = result.pn_jid.clone().unwrap_or_else(|| result.jid.clone());
+                    let target_text = target.to_string();
+                    let alt_text = result.lid.clone().map(|j| j.to_string()).unwrap_or_default();
+                    emit("contact.resolved", json!({"requestId": request_id, "status": "registered", "phone": digits, "jid": target_text, "altJid": alt_text, "isBusiness": result.is_business, "message": ""}));
+                } else if result.contact_error.is_some() {
+                    emit("contact.resolved", json!({"requestId": request_id, "status": "error", "phone": digits, "jid": "", "altJid": "", "message": "号码核验服务返回异常，请稍后重试"}));
+                } else {
+                    emit("contact.resolved", json!({"requestId": request_id, "status": "not_registered", "phone": digits, "jid": "", "altJid": "", "message": "未找到该号码的 WhatsApp 账号，请检查国家码和号码"}));
+                }
+            }
+            Err(e) => {
+                emit("contact.resolved", json!({"requestId": request_id, "status": "error", "phone": digits, "jid": "", "altJid": "", "message": format!("号码核验失败：{e}")}));
+            }
+        }
+    });
+    JNI_TRUE
+}
+
 /// Keep the callback class descriptor referenced in Rust so a future event router cannot
 /// silently drift from the Kotlin interface package.
 #[allow(dead_code)]

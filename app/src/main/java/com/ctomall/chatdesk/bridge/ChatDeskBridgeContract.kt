@@ -14,6 +14,17 @@ data class ChatDeskBridgeSnapshot(
     val lastEventType: String = ""
 )
 
+/** Result of an explicitly requested single-number WhatsApp verification. Never derived from names. */
+data class ChatDeskContactResolution(
+    val requestId: String = "",
+    val status: String = "",
+    val phone: String = "",
+    val jid: String = "",
+    val altJid: String = "",
+    val isBusiness: Boolean = false,
+    val message: String = ""
+)
+
 data class ChatDeskIncomingMessage(
     val id: String,
     val chatJid: String,
@@ -59,8 +70,9 @@ sealed interface ChatDeskBridgeEvent {
     data class ContactNames(val names: List<ContactName>) : ChatDeskBridgeEvent
     data class JidAlias(val jid: String, val altJid: String)
     data class IdentityMappings(val mappings: List<JidAlias>) : ChatDeskBridgeEvent
-    data class MediaDownloaded(val chatJid: String, val messageId: String, val localPath: String, val fileSize: Long) : ChatDeskBridgeEvent
-    data class Failure(val message: String) : ChatDeskBridgeEvent
+data class MediaDownloaded(val chatJid: String, val messageId: String, val localPath: String, val fileSize: Long) : ChatDeskBridgeEvent
+data class ContactResolved(val resolution: ChatDeskContactResolution) : ChatDeskBridgeEvent
+data class Failure(val message: String) : ChatDeskBridgeEvent
 }
 
 /**
@@ -161,10 +173,17 @@ object ChatDeskEventEnvelope {
                 }
                 ChatDeskBridgeEvent.IdentityMappings(mappings)
             }
-            "media.downloaded" -> ChatDeskBridgeEvent.MediaDownloaded(
-                p.optString("chatJid"), p.optString("messageId"), p.optString("localPath"), p.optLong("fileSize", 0L)
-            )
-            "bridge.error" -> ChatDeskBridgeEvent.Failure(p.optString("message", "协议桥错误"))
+"media.downloaded" -> ChatDeskBridgeEvent.MediaDownloaded(
+p.optString("chatJid"), p.optString("messageId"), p.optString("localPath"), p.optLong("fileSize", 0L)
+)
+"contact.resolved" -> ChatDeskBridgeEvent.ContactResolved(
+ChatDeskContactResolution(
+requestId = p.optString("requestId"), status = p.optString("status"), phone = p.optString("phone"),
+jid = p.optString("jid"), altJid = p.optString("altJid"), isBusiness = p.optBoolean("isBusiness", false),
+message = p.optString("message")
+)
+)
+"bridge.error" -> ChatDeskBridgeEvent.Failure(p.optString("message", "协议桥错误"))
             else -> ChatDeskBridgeEvent.Failure("未知事件：$type")
         }
     }
@@ -193,7 +212,8 @@ object ChatDeskEventEnvelope {
         is ChatDeskBridgeEvent.HistoryProgress -> current.copy(lastEventType = "history.progress")
         is ChatDeskBridgeEvent.ContactNames -> current.copy(lastEventType = "contacts.names")
         is ChatDeskBridgeEvent.IdentityMappings -> current.copy(lastEventType = "identity.mappings")
-        is ChatDeskBridgeEvent.MediaDownloaded -> current.copy(lastEventType = "media.downloaded")
-        is ChatDeskBridgeEvent.Failure -> current.copy(phase = "error", message = event.message, connected = false, lastEventType = "bridge.error")
+is ChatDeskBridgeEvent.MediaDownloaded -> current.copy(lastEventType = "media.downloaded")
+is ChatDeskBridgeEvent.ContactResolved -> current.copy(lastEventType = "contact.resolved")
+is ChatDeskBridgeEvent.Failure -> current.copy(phase = "error", message = event.message, connected = false, lastEventType = "bridge.error")
     }
 }

@@ -194,8 +194,8 @@ private fun ChatsTab(store: ChatDeskStore) {
                             Modifier.fillMaxWidth().padding(top = 20.dp),
                             horizontalAlignment = Alignment.CenterHorizontally
                        ) {
-                            DsEmptyState("chat", "还没有会话", "新建本机联系人，开始记录或分享文字。")
-                            DsButton("新建联系人", { store.openSheet(SheetKind.NewChat) }, kind = ButtonKind.Accent, icon = "user-plus")
+                            DsEmptyState("chat", "还没有会话", "发 WhatsApp 消息，或新建只保存在本机的记录。")
+                            DsButton("新建会话", { store.openSheet(SheetKind.NewSession) }, kind = ButtonKind.Accent, icon = "plus")
                         }
                     }
                 } else if (shown.isEmpty() && query.isNotEmpty()) {
@@ -221,7 +221,7 @@ private fun ChatsTab(store: ChatDeskStore) {
             }
         }
         DsFAB(
-            "plus", "新建会话", { store.openSheet(SheetKind.NewChat) },
+            "plus", "新建会话", { store.openSheet(SheetKind.NewSession) },
             modifier = Modifier.align(Alignment.BottomEnd).padding(end = 17.dp, bottom = 15.dp)
         )
     }

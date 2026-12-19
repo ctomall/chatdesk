@@ -276,21 +276,29 @@ class ChatDeskBridgeCacheTest {
         assertEquals("编辑后的内容", cache.messages[pn]!!.first { it.id == "lid-1" }.text)
     }
 
-    @Test fun legacyDuplicateThreadsWithSameRealNameAreReconciled() {
+    @Test fun sameNamedPnAndLidThreadsStaySeparateUntilExplicitMappingArrives() {
         val pn = "8613800000002@s.whatsapp.net"
         val lid = "70760223740146@lid"
         var cache = ChatDeskBridgeCacheOps.ingest(ChatDeskBridgeCache(), ChatDeskIncomingMessage("a-1", lid, lid, "Ctomall", false, 1000L, "6688896", "TEXT", "999@s.whatsapp.net"))
         cache = ChatDeskBridgeCacheOps.ingest(cache, ChatDeskIncomingMessage("a-2", pn, pn, "Ctomall", false, 2000L, "388999", "TEXT", "999@s.whatsapp.net"))
         assertEquals(2, cache.threads.size)
-        val reconciled = ChatDeskBridgeCacheOps.reconcileSameNameDirectThreads(cache)
+        // A display name is only a label, never proof that these two identifiers are the same person.
+        val named = ChatDeskBridgeCacheOps.applyContactNames(cache, listOf(
+            ChatDeskBridgeEvent.ContactName(lid, "Ctomall"), ChatDeskBridgeEvent.ContactName(pn, "Ctomall")
+        ))
+        assertEquals(2, named.threads.size)
+        assertEquals(listOf("a-1"), named.messages[lid]!!.map { it.id })
+        assertEquals(listOf("a-2"), named.messages[pn]!!.map { it.id })
+        // Only an explicit PN<->LID mapping from the bridge may combine them.
+        val reconciled = ChatDeskBridgeCacheOps.applyIdentityMappings(named, listOf(ChatDeskBridgeEvent.JidAlias(pn, lid)))
         assertEquals(1, reconciled.threads.size)
         assertEquals(pn, reconciled.threads.single().jid)
         assertEquals("388999", reconciled.threads.single().lastText)
         assertEquals(2, reconciled.threads.single().unread)
         assertEquals(listOf("a-1", "a-2"), reconciled.messages[pn]!!.map { it.id })
-        // Different real names are never merged by the fallback heuristic.
+        // Different real names are also kept separate; grouping is by explicit identity only.
         val other = ChatDeskBridgeCacheOps.ingest(ChatDeskBridgeCache(), ChatDeskIncomingMessage("b-1", "70760223740147@lid", "70760223740147@lid", "Bob", false, 1000L, "hi", "TEXT", "999@s.whatsapp.net"))
-        assertEquals(2, ChatDeskBridgeCacheOps.reconcileSameNameDirectThreads(reconciled.copy(threads = reconciled.threads + other.threads, messages = reconciled.messages + other.messages)).threads.size)
+        assertEquals(2, reconciled.copy(threads = reconciled.threads + other.threads, messages = reconciled.messages + other.messages).threads.size)
     }
 
     @Test fun pendingAudioStoresDurationPreviewAndStatus() {
@@ -742,5 +750,28 @@ class ChatDeskBridgeCacheTest {
         assertEquals(cleared, ChatDeskBridgeCacheOps.setDraft(cleared, "456@s.whatsapp.net", ""))
         val long = ChatDeskBridgeCacheOps.setDraft(ChatDeskBridgeCache(), "789@s.whatsapp.net", "x".repeat(5000))
         assertEquals(4000, long.drafts["789@s.whatsapp.net"]!!.length)
+    }
+
+    @Test fun changingOwningAccountStartsFreshCacheAndSameAccountKeepsData() {
+        val accountA = "999@s.whatsapp.net"
+        val accountB = "888@s.whatsapp.net"
+        var cache = ChatDeskBridgeCache(ownJid = accountA)
+        cache = ChatDeskBridgeCacheOps.ingest(cache, incoming("old-1", "123@s.whatsapp.net", "旧账号消息", 1000L))
+        cache = ChatDeskBridgeCacheOps.setDraft(cache, "123@s.whatsapp.net", "旧账号草稿")
+        cache = ChatDeskBridgeCacheOps.applyIdentityMappings(cache, listOf(ChatDeskBridgeEvent.JidAlias("123@s.whatsapp.net", "12300@lid")))
+        cache = ChatDeskBridgeCacheOps.applyContactNames(cache, listOf(ChatDeskBridgeEvent.ContactName("123@s.whatsapp.net", "旧账号联系人")))
+        assertEquals(cache, ChatDeskBridgeCacheOps.applyOwnJid(cache, accountA))
+        assertEquals(cache, ChatDeskBridgeCacheOps.applyOwnJid(cache, "  "))
+        val switched = ChatDeskBridgeCacheOps.applyOwnJid(cache, accountB)
+        assertEquals(accountB, switched.ownJid)
+        assertTrue(switched.threads.isEmpty() && switched.messages.isEmpty())
+        assertTrue(switched.drafts.isEmpty() && switched.contactNames.isEmpty() && switched.jidAliases.isEmpty())
+        assertEquals(switched, ChatDeskBridgeCacheOps.applyOwnJid(switched, accountB))
+        // A first message from another owning account must not leak into the previous account's cache.
+        val incomingFromB = ChatDeskIncomingMessage("new-1", "456@s.whatsapp.net", "456@s.whatsapp.net", "新账号联系人", false, 2000L, "新账号消息", "TEXT", accountB)
+        val resetByEvent = ChatDeskBridgeCacheOps.ingest(cache, incomingFromB)
+        assertEquals(accountB, resetByEvent.ownJid)
+        assertEquals(listOf("456@s.whatsapp.net"), resetByEvent.threads.map { it.jid })
+        assertTrue(resetByEvent.drafts.isEmpty() && resetByEvent.contactNames.isEmpty())
     }
 }

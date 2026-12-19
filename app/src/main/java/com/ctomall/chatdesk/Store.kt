@@ -46,7 +46,7 @@ enum class MenuKind { ChatList, Calls, Tools, Chat, Contact }
 data class MenuState(val kind: MenuKind, val chatId: String? = null)
 
 enum class SheetKind {
-    NewChat, CallPicker, Attach, QuickReplies, PhotoPicker, Emoji, Dialer, Schedule, Favorites,
+    NewSession, NewChat, CallPicker, Attach, QuickReplies, PhotoPicker, Emoji, Dialer, Schedule, Favorites,
     CallSearch, SettingsSearch, ChatSearch, StatusComposer, Profile, Qr, Link
 }
 data class SheetState(val kind: SheetKind, val chatId: String? = null)

@@ -130,4 +130,27 @@ class ChatDeskBridgeContractTest {
         assertEquals("disconnected", s.phase)
         assertFalse(s.connected)
     }
+
+    @Test fun contactResolvedCarriesExplicitTargetAndNeverMarksBridgeErrored() {
+        val registered = ChatDeskEventEnvelope.parse(
+            "contact.resolved",
+            envelope("contact.resolved", """{"requestId":"req-1","status":"registered","phone":"8613800000100","jid":"8613800000100@s.whatsapp.net","altJid":"70760223740199@lid","isBusiness":false,"message":""}""")
+        ) as ChatDeskBridgeEvent.ContactResolved
+        assertEquals("req-1", registered.resolution.requestId)
+        assertEquals("registered", registered.resolution.status)
+        assertEquals("8613800000100", registered.resolution.phone)
+        assertEquals("8613800000100@s.whatsapp.net", registered.resolution.jid)
+        assertEquals("70760223740199@lid", registered.resolution.altJid)
+        assertFalse(registered.resolution.isBusiness)
+        val notFound = ChatDeskEventEnvelope.parse(
+            "contact.resolved",
+            envelope("contact.resolved", """{"requestId":"req-2","status":"not_registered","phone":"8613800000101","jid":"","altJid":"","message":"未找到该号码的 WhatsApp 账号"}""")
+        ) as ChatDeskBridgeEvent.ContactResolved
+        assertEquals("not_registered", notFound.resolution.status)
+        assertEquals("", notFound.resolution.jid)
+        val connected = ChatDeskEventEnvelope.reduce(ChatDeskBridgeSnapshot(phase = "connected", connected = true, loggedIn = true), registered)
+        assertEquals("contact.resolved", connected.lastEventType)
+        assertTrue(connected.connected)
+        assertEquals("connected", connected.phase)
+    }
 }
