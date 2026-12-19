@@ -294,4 +294,11 @@
 
   **v4.57.0 发布后核对（2026-12-19）**：GitHub Actions run `50489168140` attempt 1 成功；GitHub Release `v4.57.0` 非草稿、非预发布，资产 `chatdesk-v4.57.0.apk` 60,558,194 bytes、SHA-256 `393a5e24729ac953d165f704fe7e5a01f381f2e034d0eb154ff9289f113c4614`（与 update.json 一致），V3 签名证书与旧版一致。模拟器 4.56.0 正式版（等待更新检查完成后）工具页实际发现「发现新版本 v4.57.0」；随后用线上 4.57.0 APK 覆盖安装成功（versionCode 4057000）。证据：`docs/evidence/v4.57.0-release/01-update-found.png|xml`。
 
+### v4.58.0 进展（2026-12-19）
+
+- **WhatsApp 文本状态发布**：新 JNI `nativeSendStatusText(requestId, text, backgroundArgb, recipientsText)` → `client.status().send_text(&text, background, FontType::SYSTEM, &recipients, StatusSendOptions::default())` → `status.sent`；文字为空/接收人为空直接拒绝并提示不会自动全体发送。
+- 更新页右上 + 打开「发布 WhatsApp 状态」：状态文字 + 从本机已同步私聊会话逐项勾选接收人（明示受众为显式选择，不猜受众）；等待 WhatsApp 回执期间禁用重复提交；成功回执后把自己发布的状态卡片加入列表顶部。
+- JNI 导出 **57 个**；单元回归 **102 项通过**；双 ABI 桥库随 **v4.58.0 / 4058000** 发布。
+- 限制：仅文本状态；接收人只能从本机已同步会话选择（不含未同步通讯录）；服务端是否接受取决于真实账号隐私设置，仍无真实账号验收。未做：状态媒体查看/下载、过期清理、未读计数、contact_blacklist 名单编辑。
+
 注：以上“已接通”指前端入口 → Manager → 新增 JNI → `whatsapp-rust` 调用 → 事件回执路径已实现并通过可控桥测试；**没有真实已登录账号做网络验收**，真实服务器是否接受由真机校准。

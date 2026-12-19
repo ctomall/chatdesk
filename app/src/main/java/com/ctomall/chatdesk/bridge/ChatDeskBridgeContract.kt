@@ -132,6 +132,7 @@ data class LinkPreviewsResult(val requestId: String, val disabled: Boolean, val 
 data class AvatarResult(val requestId: String, val jid: String, val ok: Boolean, val status: String, val url: String, val pictureId: String, val message: String) : ChatDeskBridgeEvent
 data class StatusReceived(val status: ChatDeskStatusUpdate) : ChatDeskBridgeEvent
 data class StatusViewResult(val requestId: String, val messageId: String, val ok: Boolean, val message: String) : ChatDeskBridgeEvent
+data class StatusSent(val requestId: String, val id: String, val text: String, val ok: Boolean, val message: String) : ChatDeskBridgeEvent
 data class Failure(val message: String) : ChatDeskBridgeEvent
 }
 
@@ -394,6 +395,9 @@ p.optString("requestId"), p.optBoolean("ok", false), p.optBoolean("cleared", fal
             "status.view_result" -> ChatDeskBridgeEvent.StatusViewResult(
                 p.optString("requestId"), p.optString("messageId"), p.optBoolean("ok", false), p.optString("message")
             )
+            "status.sent" -> ChatDeskBridgeEvent.StatusSent(
+                p.optString("requestId"), p.optString("id"), p.optString("text"), p.optBoolean("ok", false), p.optString("message")
+            )
             "bridge.error" -> ChatDeskBridgeEvent.Failure(p.optString("message", "协议桥错误"))
             else -> ChatDeskBridgeEvent.Failure("未知事件：$type")
         }
@@ -458,6 +462,7 @@ is ChatDeskBridgeEvent.LinkPreviewsResult -> current.copy(lastEventType = "linkp
 is ChatDeskBridgeEvent.AvatarResult -> current.copy(lastEventType = "avatar.result")
 is ChatDeskBridgeEvent.StatusReceived -> current.copy(lastEventType = "status.received")
 is ChatDeskBridgeEvent.StatusViewResult -> current.copy(lastEventType = "status.view_result")
+is ChatDeskBridgeEvent.StatusSent -> current.copy(lastEventType = "status.sent")
 // `bridge.error` is also emitted by ordinary actions (send/edit/download/block/profile failures).
 // It must not masquerade as a transport disconnect; only an explicit `bridge.state` event may change
 // phase/connected/loggedIn. The message is still surfaced for diagnostics and Toast feedback.

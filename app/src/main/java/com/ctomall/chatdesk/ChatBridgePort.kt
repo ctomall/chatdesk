@@ -47,6 +47,7 @@ internal interface ChatBridgePort {
     fun fetchAvatar(requestId: String, jid: String): Boolean = false
     fun markStatusViewed(requestId: String, messageId: String, senderJid: String): Boolean = false
     fun sendStatusReaction(senderJid: String, messageId: String, emoji: String): Boolean = false
+    fun sendStatusText(requestId: String, text: String, background: Long, recipientsText: String): Boolean = false
 }
 
 internal object NativeChatBridgePort : ChatBridgePort {
@@ -92,6 +93,8 @@ internal object NativeChatBridgePort : ChatBridgePort {
         ChatDeskNativeBridge.markStatusViewed(requestId, messageId, senderJid)
     override fun sendStatusReaction(senderJid: String, messageId: String, emoji: String) =
         ChatDeskNativeBridge.sendReaction("status@broadcast", messageId, false, senderJid, emoji)
+    override fun sendStatusText(requestId: String, text: String, background: Long, recipientsText: String) =
+        ChatDeskNativeBridge.sendStatusText(requestId, text, background, recipientsText)
     override fun download(chatJid: String, id: String, kind: String, destination: String): Boolean = when (kind) {
         "IMAGE" -> ChatDeskNativeBridge.downloadImage(chatJid, id, destination)
         "VIDEO" -> ChatDeskNativeBridge.downloadVideo(chatJid, id, destination)

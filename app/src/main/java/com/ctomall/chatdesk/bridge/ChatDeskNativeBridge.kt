@@ -78,6 +78,7 @@ object ChatDeskNativeBridge {
     private external fun nativeSetLinkPreviews(requestId: String, disabled: Boolean): Boolean
     private external fun nativeFetchAvatar(requestId: String, jid: String): Boolean
     private external fun nativeMarkStatusViewed(requestId: String, messageId: String, senderJid: String): Boolean
+    private external fun nativeSendStatusText(requestId: String, text: String, background: Long, recipientsText: String): Boolean
 
     fun version(): String = if (isLoaded) runCatching { nativeVersion() }.getOrDefault("") else ""
     fun init(filesDir: String, listener: BridgeEventListener): Boolean =
@@ -194,4 +195,7 @@ object ChatDeskNativeBridge {
     fun markStatusViewed(requestId: String, messageId: String, senderJid: String): Boolean =
         isLoaded && requestId.isNotBlank() && messageId.isNotBlank() && senderJid.isNotBlank() &&
             runCatching { nativeMarkStatusViewed(requestId, messageId, senderJid) }.getOrDefault(false)
+    fun sendStatusText(requestId: String, text: String, background: Long, recipientsText: String): Boolean =
+        isLoaded && requestId.isNotBlank() && text.isNotBlank() && recipientsText.isNotBlank() &&
+            runCatching { nativeSendStatusText(requestId, text, background, recipientsText) }.getOrDefault(false)
 }

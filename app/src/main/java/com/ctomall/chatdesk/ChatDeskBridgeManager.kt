@@ -99,6 +99,8 @@ var statusReactions by mutableStateOf<Map<String, String>>(emptyMap())
     private set
 var pendingStatusViews by mutableStateOf<Set<String>>(emptySet())
     private set
+var pendingStatusPost by mutableStateOf(false)
+    private set
 var profileUi by mutableStateOf(ChatDeskProfileUi())
     private set
 
@@ -474,6 +476,7 @@ messages = raw.messages.mapValues { (_, lines) -> lines.map { line -> if (line.t
                         viewedStatusIds = emptySet()
                         statusReactions = emptyMap()
                         pendingStatusViews = emptySet()
+                        pendingStatusPost = false
                         profileUi = ChatDeskProfileUi()
                     }
                     save()
@@ -762,6 +765,24 @@ messages = raw.messages.mapValues { (_, lines) -> lines.map { line -> if (line.t
                     viewedStatusIds = viewedStatusIds + event.messageId
                 } else {
                     toast(event.message.ifBlank { "WhatsApp 未确认状态已看" })
+                }
+            }
+            is ChatDeskBridgeEvent.StatusSent -> {
+                pendingStatusPost = false
+                if (event.ok) {
+                    val own = cache.ownJid
+                    val mine = ChatDeskStatusUpdate(
+                        id = event.id.ifBlank { "status-local-${System.currentTimeMillis()}" },
+                        senderJid = own,
+                        senderName = "我",
+                        timestamp = System.currentTimeMillis(),
+                        text = event.text,
+                        msgType = "TEXT"
+                    )
+                    statusUpdates = (listOf(mine) + statusUpdates).distinctBy { it.id }.take(100)
+                    toast(event.message.ifBlank { "WhatsApp 已确认发布状态" })
+                } else {
+                    toast(event.message.ifBlank { "WhatsApp 未确认状态发布" })
                 }
             }
             is ChatDeskBridgeEvent.Failure -> toast(event.message)
@@ -1205,6 +1226,31 @@ messages = raw.messages.mapValues { (_, lines) -> lines.map { line -> if (line.t
     fun replyToStatus(status: ChatDeskStatusUpdate, text: String): Boolean {
         if (text.isBlank() || status.senderJid.isBlank()) return false
         return sendText(status.senderJid, text)
+    }
+
+    /**
+     * Posts a real WhatsApp text status to an explicit recipient list chosen by the user.
+     * The SDK does not compute recipients from status privacy settings, so this never guesses all contacts.
+     */
+    fun publishStatusText(text: String, backgroundArgb: Long, recipients: List<String>): Boolean {
+        val body = text.trim()
+        if (body.isEmpty()) { toast("请填写状态文字"); return false }
+        if (recipients.isEmpty()) { toast("请至少选择一个状态接收联系人"); return false }
+        if (state.phase != "connected" || !initialized) { toast("尚未连接 WhatsApp，状态未发布"); return false }
+        if (pendingStatusPost) { toast("正在等待 WhatsApp 确认上一条状态"); return false }
+        pendingStatusPost = true
+        val requestId = "status-send-${System.currentTimeMillis()}-${System.nanoTime()}"
+        val recipientsText = recipients.distinct().joinToString(",")
+        scope.launch {
+            val dispatched = chatPort.sendStatusText(requestId, body, backgroundArgb, recipientsText)
+            if (!dispatched) main.post {
+                if (pendingStatusPost) {
+                    pendingStatusPost = false
+                    toast("无法发布状态，请确认已连接")
+                }
+            }
+        }
+        return true
     }
 
     fun sendText(chatJid: String, raw: String): Boolean {

@@ -511,10 +511,15 @@ private fun UpdatesTab(store: ChatDeskStore) {
     val context = LocalContext.current
     val manager = remember(context) { ChatDeskBridgeManager.get(context.applicationContext) }
     var openStatusId by remember { mutableStateOf<String?>(null) }
+    var showPublishStatus by remember { mutableStateOf(false) }
+    var statusDraft by remember { mutableStateOf("") }
+    var selectedStatusRecipients by remember { mutableStateOf<Set<String>>(emptySet()) }
     Column(
         Modifier.fillMaxSize().background(c.bg).verticalScroll(rememberScrollState()).padding(bottom = 38.dp)
     ) {
-        DsTopBar("WhatsApp 状态", onBack = { store.switchTab(TabId.Tools) })
+        DsTopBar("WhatsApp 状态", onBack = { store.switchTab(TabId.Tools) }, actions = {
+            DsIconButton("plus", "发布 WhatsApp 状态", { showPublishStatus = true })
+        })
         DsSectionHeading("WhatsApp 状态", top = 8.dp, bottom = 4.dp)
         if (!manager.state.connected) {
             Text("尚未连接 WhatsApp，状态未读取。", color = c.text2, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp))
@@ -581,6 +586,58 @@ private fun UpdatesTab(store: ChatDeskStore) {
                 }, enabled = replyText.trim().isNotEmpty()) { Text("发送回复") }
             },
             dismissButton = { TextButton({ openStatusId = null }) { Text("关闭") } }
+        )
+    }
+    if (showPublishStatus) {
+        val contacts = manager.cache.threads.filter {
+            (it.jid.endsWith("@s.whatsapp.net") || it.jid.endsWith("@lid")) && it.jid != manager.cache.ownJid
+        }
+        AlertDialog(
+            onDismissRequest = { if (!manager.pendingStatusPost) showPublishStatus = false },
+            title = { Text("发布 WhatsApp 状态") },
+            text = {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    OutlinedTextField(
+                        statusDraft, { statusDraft = it }, modifier = Modifier.fillMaxWidth(),
+                        placeholder = { Text("输入状态文字") }, maxLines = 4, enabled = !manager.pendingStatusPost
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    Text("发送给（从本机已同步的会话选择）", color = c.text, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold)
+                    Text(
+                        "WhatsApp 状态发布需要显式受众。这里不会自动选择全部联系人；仅发送给勾选的联系人。服务器若因隐私设置拒绝会如实提示。",
+                        color = c.text3, fontSize = 11.sp, lineHeight = 16.sp, modifier = Modifier.padding(top = 2.dp)
+                    )
+                    if (contacts.isEmpty()) {
+                        Text("本机还没有可选的私聊联系人；请先同步会话或联系人。", color = c.text3, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp))
+                    }
+                    contacts.take(60).forEach { thread ->
+                        val selected = thread.jid in selectedStatusRecipients
+                        Row(
+                            Modifier.fillMaxWidth().pressClickable(enabled = !manager.pendingStatusPost, scaleDown = 0.985f, onClick = {
+                                selectedStatusRecipients = if (selected) selectedStatusRecipients - thread.jid else selectedStatusRecipients + thread.jid
+                            }).padding(vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(if (selected) "✓" else "○", color = c.accentInk, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                            Spacer(Modifier.width(6.dp))
+                            Text(thread.name.ifBlank { thread.jid.substringBefore('@') }, color = c.text, fontSize = 13.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                    }
+                    if (manager.pendingStatusPost) {
+                        Text("正在等待 WhatsApp 确认…", color = c.text2, fontSize = 11.5.sp, modifier = Modifier.padding(top = 6.dp))
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton({
+                    if (manager.publishStatusText(statusDraft.trim(), 0xFF1F8B7CL, selectedStatusRecipients.toList())) {
+                        statusDraft = ""
+                        selectedStatusRecipients = emptySet()
+                        showPublishStatus = false
+                    }
+                }, enabled = !manager.pendingStatusPost && statusDraft.trim().isNotEmpty() && selectedStatusRecipients.isNotEmpty()) { Text("发布") }
+            },
+            dismissButton = { TextButton({ showPublishStatus = false }, enabled = !manager.pendingStatusPost) { Text("取消") } }
         )
     }
 }

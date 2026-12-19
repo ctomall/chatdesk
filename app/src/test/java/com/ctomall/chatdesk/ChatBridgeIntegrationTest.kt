@@ -48,6 +48,7 @@ class ChatBridgeIntegrationTest {
         val avatarRequests = java.util.concurrent.CopyOnWriteArrayList<String>()
         val statusViews = java.util.concurrent.CopyOnWriteArrayList<String>()
         val statusReactionsSent = java.util.concurrent.CopyOnWriteArrayList<String>()
+        val statusTextPosts = java.util.concurrent.CopyOnWriteArrayList<String>()
         override fun chatAction(requestId: String, chatJid: String, action: String): Boolean { actions += Triple(requestId, chatJid, action); return true }
         override fun blockContact(requestId: String, chatJid: String, block: Boolean): Boolean { actions += Triple(requestId, chatJid, if (block) "block" else "unblock"); return true }
         override fun reportSpam(requestId: String, chatJid: String, messageId: String, senderJid: String, timestampMillis: Long, flow: String): Boolean {
@@ -115,6 +116,10 @@ class ChatBridgeIntegrationTest {
         }
         override fun sendStatusReaction(senderJid: String, messageId: String, emoji: String): Boolean {
             statusReactionsSent += "$senderJid|$messageId|$emoji"
+            return true
+        }
+        override fun sendStatusText(requestId: String, text: String, background: Long, recipientsText: String): Boolean {
+            statusTextPosts += "$requestId|$text|$background|$recipientsText"
             return true
         }
         override fun mediaAvailable(chatJid: String, id: String) = true
@@ -598,6 +603,33 @@ class ChatBridgeIntegrationTest {
 
         assertTrue(manager.replyToStatus(status, "感谢分享"))
         await { manager.cache.messages[author].orEmpty().any { it.text == "感谢分享" && it.fromMe } }
+    }
+
+    @Test fun statusPublishSendsExplicitRecipientsAndAddsOwnStatusOnlyAfterConfirmation() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val port = Port()
+        val manager = ChatDeskBridgeManager.withPort(context, port)
+        manager.start()
+        port.emit("bridge.state", """{"state":"connected","ownJid":"publish-owner@s.whatsapp.net"}""")
+        await { manager.state.connected }
+        val a = "111@s.whatsapp.net"
+        val b = "222@s.whatsapp.net"
+        assertTrue(manager.publishStatusText("今天的状态", 0xFF1F8B7CL, listOf(a, b)))
+        await { port.statusTextPosts.size == 1 }
+        assertTrue(manager.pendingStatusPost)
+        val parts = port.statusTextPosts.single().split("|")
+        assertEquals("今天的状态", parts[1])
+        assertEquals("4280257404", parts[2])
+        assertEquals("$a,$b", parts[3])
+        assertTrue(manager.statusUpdates.none { it.text == "今天的状态" }) // nothing added before receipt
+        port.emit("status.sent", """{"requestId":"${parts[0]}","id":"st-own-1","text":"今天的状态","ok":true,"message":"WhatsApp 已确认发布状态（2 位接收人）"}""")
+        await { !manager.pendingStatusPost }
+        val own = manager.statusUpdates.firstOrNull { it.id == "st-own-1" }
+        assertNotNull(own)
+        assertEquals("我", own!!.senderName)
+        assertEquals("今天的状态", own.text)
+        assertFalse(manager.publishStatusText("另一条", 0xFF1F8B7CL, emptyList<Nothing>())) // no recipients -> rejected locally
+        assertFalse(manager.publishStatusText("   ", 0xFF1F8B7CL, listOf(a)))
     }
     @Test fun realManagerUsesInjectedPortAndAppliesServerReceiptWithoutWritingLocalWorkspace() {
         val context = ApplicationProvider.getApplicationContext<Context>()

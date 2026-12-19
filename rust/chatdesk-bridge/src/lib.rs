@@ -2240,6 +2240,59 @@ fn privacy_value_text(value: &whatsapp_rust::wacore::iq::privacy::PrivacyValue) 
 }
 
 #[unsafe(no_mangle)]
+pub extern "system" fn Java_com_ctomall_chatdesk_bridge_ChatDeskNativeBridge_nativeSendStatusText(
+    mut env: JNIEnv,
+    _this: JObject,
+    request_id: JString,
+    text: JString,
+    background: jlong,
+    recipients_text: JString,
+) -> jboolean {
+    let request_id = jstring_to_rust(&mut env, &request_id).unwrap_or_default().trim().to_string();
+    let body = jstring_to_rust(&mut env, &text).unwrap_or_default().trim().to_string();
+    let recipients_raw = jstring_to_rust(&mut env, &recipients_text).unwrap_or_default();
+    let background_argb = background as u32;
+    let fail = |message: String| {
+        emit("status.sent", json!({"requestId": request_id, "id": "", "text": body, "ok": false, "message": message}));
+        JNI_FALSE
+    };
+    if request_id.is_empty() { return fail("缺少请求标识".to_string()); }
+    if body.is_empty() { return fail("请填写状态文字".to_string()); }
+    let mut recipients: Vec<Jid> = Vec::new();
+    for part in recipients_raw.split(|c| c == ',' || c == ';' || c == '\n' || c == '\r') {
+        let raw = part.trim();
+        if raw.is_empty() { continue; }
+        match raw.parse::<Jid>() {
+            Ok(jid) => { if !recipients.contains(&jid) { recipients.push(jid); } }
+            Err(e) => return fail(format!("状态接收人标识无效：{e}")),
+        }
+    }
+    if recipients.is_empty() { return fail("请至少选择一个状态接收联系人；不会自动发送给全部联系人".to_string()); }
+    let client = match BOT.lock().ok().and_then(|g| g.as_ref().map(|h| h.client())) {
+        Some(c) => c,
+        None => return fail("尚未连接 WhatsApp，状态未发布".to_string()),
+    };
+    let font = wa::message::extended_text_message::FontType::SYSTEM;
+    match runtime().block_on(async {
+        client.status().send_text(&body, background_argb, font, &recipients, whatsapp_rust::StatusSendOptions::default()).await
+    }) {
+        Ok(sent) => {
+            let sent_id = sent.message_id.to_string();
+            emit("status.sent", json!({
+                "requestId": request_id, "id": sent_id, "text": body, "ok": true,
+                "recipients": recipients.len(),
+                "message": format!("WhatsApp 已确认发布状态（{} 位接收人）", recipients.len()),
+            }));
+            JNI_TRUE
+        }
+        Err(e) => {
+            emit("status.sent", json!({"requestId": request_id, "id": "", "text": body, "ok": false, "message": format!("WhatsApp 未确认状态发布：{e}")}));
+            JNI_TRUE
+        }
+    }
+}
+
+#[unsafe(no_mangle)]
 pub extern "system" fn Java_com_ctomall_chatdesk_bridge_ChatDeskNativeBridge_nativeMarkStatusViewed(
     mut env: JNIEnv,
     _this: JObject,
