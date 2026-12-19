@@ -248,4 +248,6 @@
 - JNI 导出 **51 个**；单元回归 **98 项通过**；双 ABI 桥库随 **v4.52.0 / 4052000** 发布。
 - 未做：Last/Profile/Status/GroupAdd 编辑 UI、链接预览开关、消失消息（默认/群组）、状态/动态、真实头像下载等。
 
+  **v4.52.0 发布后核对（2026-12-19）**：GitHub Actions run `50484003713` attempt 1 成功；GitHub Release `v4.52.0` 非草稿、非预发布，资产 `chatdesk-v4.52.0.apk` 60,356,082 bytes、SHA-256 `5e0fadc37b92018d32db2067f61e551f908e1d09ca0722fb6c36426ede5c32b5`（与 update.json 一致），V3 签名证书与旧版一致。模拟器 4.51.0 正式版（等待更新检查完成后）工具页实际发现「发现新版本 v4.52.0」；随后用线上 4.52.0 APK 覆盖安装成功（versionCode 4052000）。证据：`docs/evidence/v4.52.0-release/01-update-found.png|xml`。
+
 注：以上“已接通”指前端入口 → Manager → 新增 JNI → `whatsapp-rust` 调用 → 事件回执路径已实现并通过可控桥测试；**没有真实已登录账号做网络验收**，真实服务器是否接受由真机校准。
