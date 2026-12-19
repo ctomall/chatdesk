@@ -160,6 +160,8 @@
 - **投票与票数（M1/M2）已完成**：`nativeVotePoll`；Rust 内存保存 poll creation 元数据与 message secret（收到与自己创建都保存）；入站 `poll_update_message` 解密并 `aggregate_votes` → `poll.updated`；`poll.vote_result` 成功回执；`ChatDeskLine.pollVoteCounts/pollMyVotes`；气泡选项可点（单选直接投，多选弹选择框，显示票数/已选/自己的票）；发送中防重复。
 - 本批与前面的聊天锁定/举报/保存联系人一起作为 **v4.43.0** 发布（versionCode 4043000，92 项单元测试通过，含 1 次 run 的投票集成回放）；发布方式与 4.42.0 相同：GitHub Release + 在线更新。
 
+  **发布后核对（2026-12-19）**：GitHub Actions run `50474587690` attempt 1 成功；GitHub Release `v4.43.0` 非草稿、非预发布，资产 `chatdesk-v4.43.0.apk` 58,225,006 bytes、SHA-256 `601557a171179035a7ae5f1e800e10159777f82904bd4ea465ada7806b99f0ad`（与 update.json 一致），V3 签名证书与旧版一致。模拟器 4.42.0 正式版工具页实际发现「发现新版本 v4.43.0」；随后用线上 4.43.0 APK 覆盖安装成功（versionCode 4043000）。截图与层级：`docs/evidence/v4.43.0-release/01-update-found.png|xml`。
+
 ### 下一步（按序）
 
 1. 群组（G1–G6）与标签（P4）、头像/在线/签名（P8）、presence/chatstate（P10）。
