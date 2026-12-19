@@ -462,6 +462,8 @@ fun ChatDeskBridgeStyledChatDetailScreen(store: ChatDeskStore, chatJid: String) 
     var editText by remember { mutableStateOf("") }
     var revokeTargetId by remember { mutableStateOf<String?>(null) }
     var showMenu by remember { mutableStateOf(false) }
+    var showAttachmentPanel by remember { mutableStateOf(false) }
+    var pendingAttachment by remember { mutableStateOf<ChatDeskPendingAttachment?>(null) }
     var showPollDialog by remember { mutableStateOf(false) }
     var pollQuestion by remember { mutableStateOf("") }
     var pollOptionsText by remember { mutableStateOf("") }
@@ -493,7 +495,8 @@ fun ChatDeskBridgeStyledChatDetailScreen(store: ChatDeskStore, chatJid: String) 
             val mime = context.contentResolver.getType(uri) ?: "image/jpeg"
             scope.launch {
                 val file = withContext(Dispatchers.IO) { runCatching { visualPrepareImage(context, uri) }.getOrNull() }
-                if (file == null) store.showToast("无法读取所选图片") else { manager.sendImage(chatJid, file.absolutePath, caption, mime); draft = "" }
+                if (file == null) store.showToast("无法读取所选图片，尚未发送")
+                else pendingAttachment = ChatDeskPendingAttachment.Media("IMAGE", file.absolutePath, file.name, mime, file.length(), 0, caption)
             }
         }
     }
@@ -502,14 +505,21 @@ fun ChatDeskBridgeStyledChatDetailScreen(store: ChatDeskStore, chatJid: String) 
             val caption = draft.trim()
             scope.launch {
                 val picked = withContext(Dispatchers.IO) { runCatching { visualPrepareDocument(context, uri) }.getOrNull() }
-                if (picked == null) store.showToast("无法读取所选文件")
-                else if (picked.mime.startsWith("video/", ignoreCase = true)) {
-                    val duration = withContext(Dispatchers.IO) { visualVideoDurationSeconds(picked.file) }
-                    manager.sendVideo(chatJid, picked.file.absolutePath, caption, picked.mime, duration)
-                    draft = ""
+                if (picked == null) store.showToast("无法读取所选文件，尚未发送")
+                else pendingAttachment = ChatDeskPendingAttachment.Media("DOCUMENT", picked.file.absolutePath, picked.name, picked.mime, picked.file.length(), 0, caption)
+            }
+        }
+    }
+    val videoPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            val caption = draft.trim()
+            scope.launch {
+                val picked = withContext(Dispatchers.IO) { runCatching { visualPrepareDocument(context, uri) }.getOrNull() }
+                if (picked == null) {
+                    store.showToast("无法读取所选视频，尚未发送")
                 } else {
-                    manager.sendDocument(chatJid, picked.file.absolutePath, picked.name, picked.mime, caption)
-                    draft = ""
+                    val duration = withContext(Dispatchers.IO) { visualVideoDurationSeconds(picked.file) }
+                    pendingAttachment = ChatDeskPendingAttachment.Media("VIDEO", picked.file.absolutePath, picked.name, picked.mime, picked.file.length(), duration, caption)
                 }
             }
         }
@@ -527,16 +537,13 @@ fun ChatDeskBridgeStyledChatDetailScreen(store: ChatDeskStore, chatJid: String) 
             scope.launch {
                 val picked = withContext(Dispatchers.IO) { runCatching { readPickedContact(context, uri) }.getOrNull() }
                 if (picked == null) store.showToast("无法读取所选联系人，未发送名片")
-                else {
-                    manager.sendContact(chatJid, picked.name, picked.phone)
-                    if (picked.phone.isBlank()) store.showToast("已读取联系人姓名，未读取到电话号码")
-                }
+                else pendingAttachment = ChatDeskPendingAttachment.Contact(picked.name, picked.phone)
             }
         }
     }
     val finishLocation: (Location?) -> Unit = { loc ->
         if (loc == null) store.showToast("暂时无法获取当前位置，请确认系统定位已开启并稍后重试")
-        else manager.sendLocation(chatJid, loc.latitude, loc.longitude, "我的位置")
+        else pendingAttachment = ChatDeskPendingAttachment.Location(loc.latitude, loc.longitude, loc.time, if (loc.hasAccuracy()) loc.accuracy.toDouble() else null)
     }
     val requestCurrentLocation: () -> Unit = {
         try {
@@ -573,6 +580,46 @@ fun ChatDeskBridgeStyledChatDetailScreen(store: ChatDeskStore, chatJid: String) 
         val coarse = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
         if (fine || coarse) requestCurrentLocation()
         else locationPermissionLauncher.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
+    }
+    val onAttachAction: (BridgeAttachAction) -> Unit = { action ->
+        showAttachmentPanel = false
+        when (action) {
+            BridgeAttachAction.Image -> runCatching { imagePicker.launch(arrayOf("image/*")) }.onFailure { store.showToast("无法打开图片选择器") }
+            BridgeAttachAction.Video -> runCatching { videoPicker.launch(arrayOf("video/*")) }.onFailure { store.showToast("无法打开视频选择器") }
+            BridgeAttachAction.File -> runCatching { documentPicker.launch(arrayOf("*/*")) }.onFailure { store.showToast("无法打开文件选择器") }
+            BridgeAttachAction.Location -> sendCurrentLocation()
+            BridgeAttachAction.Contact -> runCatching { contactPicker.launch(null) }.onFailure { store.showToast("无法打开系统联系人选择器") }
+            BridgeAttachAction.Poll -> showPollDialog = true
+        }
+    }
+    val confirmPendingAttachment: () -> Unit = {
+        val pending = pendingAttachment
+        if (pending != null) {
+            val reason = ChatDeskAttachmentPolicy.blockReason(pending, connected)
+            if (reason != null) {
+                store.showToast(reason)
+            } else {
+                pendingAttachment = null
+                when (pending) {
+                    is ChatDeskPendingAttachment.Media -> {
+                        when (pending.kind.uppercase()) {
+                            "IMAGE" -> manager.sendImage(chatJid, pending.path, pending.caption, pending.mimeType)
+                            "VIDEO" -> manager.sendVideo(chatJid, pending.path, pending.caption, pending.mimeType, pending.durationSeconds)
+                            else -> manager.sendDocument(chatJid, pending.path, pending.name, pending.mimeType, pending.caption)
+                        }
+                        draft = ""
+                    }
+                    is ChatDeskPendingAttachment.Contact -> {
+                        manager.sendContact(chatJid, pending.name, pending.phone)
+                        if (pending.phone.isBlank()) store.showToast("已读取联系人姓名，未读取到电话号码")
+                    }
+                    is ChatDeskPendingAttachment.Location -> manager.sendLocation(chatJid, pending.latitude, pending.longitude, "我的位置")
+                }
+            }
+        }
+    }
+    LaunchedEffect(connected) {
+        if (!connected) { showAttachmentPanel = false; pendingAttachment = null }
     }
     fun submit() {
         val active = recording
@@ -658,7 +705,7 @@ fun ChatDeskBridgeStyledChatDetailScreen(store: ChatDeskStore, chatJid: String) 
                             keyboardActions = KeyboardActions(onSend = { submit() }), modifier = Modifier.fillMaxWidth()
                         )
                     }
-                    DsIconButton("paperclip", "发送文件", { runCatching { documentPicker.launch(arrayOf("*/*")) }.onFailure { store.showToast("无法打开文件选择器") } }, size = 38.dp, iconSize = 23.dp, tint = c.text2)
+                    DsIconButton("paperclip", "发送附件：图片、视频、文件、位置、联系人、投票", { showAttachmentPanel = true }, size = 38.dp, iconSize = 23.dp, tint = c.text2)
                 }
                 Spacer(Modifier.width(5.dp))
                 Box(
@@ -761,11 +808,11 @@ fun ChatDeskBridgeStyledChatDetailScreen(store: ChatDeskStore, chatJid: String) 
                 Column {
                     DsButton("连接状态", { showMenu = false; store.navigate(Screen.Link) }, kind = ButtonKind.Soft, icon = "link")
                     Spacer(Modifier.height(8.dp))
-                    DsButton("发送联系人名片", { showMenu = false; runCatching { contactPicker.launch(null) }.onFailure { store.showToast("无法打开系统联系人选择器") } }, kind = ButtonKind.Soft, icon = "person")
+                    DsButton("发送联系人名片", { showMenu = false; onAttachAction(BridgeAttachAction.Contact) }, kind = ButtonKind.Soft, icon = "person")
                     Spacer(Modifier.height(8.dp))
-                    DsButton("创建投票", { showMenu = false; showPollDialog = true }, kind = ButtonKind.Soft, icon = "poll")
+                    DsButton("创建投票", { showMenu = false; onAttachAction(BridgeAttachAction.Poll) }, kind = ButtonKind.Soft, icon = "poll")
                     Spacer(Modifier.height(8.dp))
-                    DsButton("发送当前位置", { showMenu = false; sendCurrentLocation() }, kind = ButtonKind.Soft, icon = "pin")
+                    DsButton("发送当前位置", { showMenu = false; onAttachAction(BridgeAttachAction.Location) }, kind = ButtonKind.Soft, icon = "pin")
                     Text("联系人名片通过系统联系人选择器选择，只读取所选联系人的姓名/号码。发送位置需要定位权限，可在系统设置中关闭。", color = c.text3, fontSize = 11.5.sp, lineHeight = 17.sp, modifier = Modifier.padding(top = 9.dp))
                 }
             },
@@ -793,14 +840,27 @@ fun ChatDeskBridgeStyledChatDetailScreen(store: ChatDeskStore, chatJid: String) 
             },
             confirmButton = {
                 TextButton({
-                    manager.sendPoll(chatJid, pollQuestion, pollOptionsText.lines(), if (pollMultiple) 2 else 1)
-                    showPollDialog = false
-                    pollQuestion = ""
-                    pollOptionsText = ""
-                    pollMultiple = false
+                    if (manager.state.phase != "connected") {
+                        store.showToast("尚未连接 WhatsApp，投票未发送")
+                    } else {
+                        manager.sendPoll(chatJid, pollQuestion, pollOptionsText.lines(), if (pollMultiple) 2 else 1)
+                        showPollDialog = false
+                        pollQuestion = ""
+                        pollOptionsText = ""
+                        pollMultiple = false
+                    }
                 }, enabled = pollQuestion.trim().isNotEmpty() && optionCount >= 2) { Text("发送投票") }
             },
             dismissButton = { TextButton({ showPollDialog = false }) { Text("取消") } }
+        )
+    }
+    if (showAttachmentPanel && connected) {
+        BridgeAttachmentPanel(recipientName = name, onDismiss = { showAttachmentPanel = false }, onAction = onAttachAction)
+    }
+    pendingAttachment?.let { pending ->
+        BridgeSendConfirmDialog(
+            recipientName = name, pending = pending,
+            onDismiss = { pendingAttachment = null }, onConfirm = confirmPendingAttachment
         )
     }
 }

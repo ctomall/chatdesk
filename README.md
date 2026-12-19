@@ -1,10 +1,17 @@
-# ChatDesk 4.31.0 · 功能入口改造：首页“＋”区分 WhatsApp 私聊与本机记录
+# ChatDesk 4.32.0 · 功能入口改造②：聊天页统一附件面板（六项可见）
 
 > v4.0.0 是方向纠正后的第一个 ChatDesk 自有协议桥版本：使用 ChatDesk 自己的 Rust crate（基于 MIT `whatsapp-rust`）、自有 JNI 与自有事件信封，移除 Wupp 预编译库、JNI 包、Wupp 前端文件与资产。当前自有桥范围：连接、二维码/配对码与文本收发；更多能力在后续版本逐项迁移。详见 [自有 Rust 桥改造说明](docs/OWN_BRIDGE_PIVOT.md)。
 
-[GitHub Releases](https://github.com/ctomall/chatdesk/releases/latest) · [v4.31.0 更新说明](release-notes/v4.31.0.md) · [自有桥改造说明](docs/OWN_BRIDGE_PIVOT.md) · [功能入口设计方案](docs/CHATDESK_FEATURE_ACCESS_PLAN.md)
+[GitHub Releases](https://github.com/ctomall/chatdesk/releases/latest) · [v4.32.0 更新说明](release-notes/v4.32.0.md) · [自有桥改造说明](docs/OWN_BRIDGE_PIVOT.md) · [功能入口设计方案](docs/CHATDESK_FEATURE_ACCESS_PLAN.md)
 
-Android 8.0 及以上 · 包名 `com.ctomall.chatdesk` · versionCode `4031000`。**v4.31.0 已发布（功能入口改造第一步）：** 官方 APK 56,053,710 bytes，SHA-256 `c9b70bd6af03eaaf274c9a0a29e12917b98b13b4e5e953dfb40e3078497cfbfe`；Actions run `50421085719` 成功；v4.30.0 免 API 更新器实测发现 v4.31.0。首页“＋”/空态主按钮打开新的“新建会话”面板，区分“发 WhatsApp 消息”和“仅记在本机”；断开时引导连接，连接后可搜索已有会话/已同步联系人，或输入国际手机号→核验→确认→开始聊天（不自动发送）。Rust 新 JNI `nativeResolvePhone(requestId, rawPhone)` 单号码核验并回 `contact.resolved`；移除同名自动合并，仅显式 PN↔LID 映射；不同账号切换清空旧缓存。全套 45 项测试通过；纯自有库，无 Wupp 条目。模拟器验收截图见 `docs/evidence/v4.31.0/`。
+Android 8.0 及以上 · 包名 `com.ctomall.chatdesk` · versionCode `4032000`。**v4.32.0（功能入口改造第二步）：** WhatsApp 聊天页点回形针打开六项统一附件面板（图片/视频/文件/位置/联系人/投票，均带标签）；视频与文件选择分开，文件不再被自动改成视频；图片/视频/文件/位置/联系人发送前显示收件人与内容摘要确认，取消或拒绝权限不发送、保留草稿；投票确认补离线保护。原图片快捷键与“会话选项”旧入口保留并复用同一动作。Rust 未改（仍 29 JNI）；全套 51 项测试通过。限制：已连接面板本环境以 Robolectric 验证，真实选图/发送待本人手机确认。
+
+## 4.32.0 · 统一附件面板（不改整体视觉）
+
+- 新 `BridgeAttachmentPanel`（底部面板，2×3 带标签磁贴）、`BridgeSendConfirmDialog`、`ChatDeskAttachmentPolicy`（摘要/定位新旧/阻止原因）。
+- 输入栏回形针→面板；图片快捷键保留、旧菜单保留复用动作；新增 `videoPicker`（video/*→sendVideo），documentPicker 永远 sendDocument；图片/视频/文件/联系人/位置先进入 `pendingAttachment`，确认“发送”才调用现有 manager 发送方法，取消/拒绝/返回不发送且不清草稿。
+- 定位确认显示坐标、时间、精度；超过 10 分钟标为“上次已知位置，可能不是当前位置”，时间未知明确提示；投票确认离线不丢表单。
+- 测试：51 项通过（新增 AttachmentPolicy 4、AttachmentUi 2）。限制：已连接面板不在本环境模拟器验收范围；真实发送待真机。
 
 ## 4.31.0 · 首页“＋”找对会话（不改整体视觉）
 

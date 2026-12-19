@@ -307,3 +307,11 @@
 - 身份/账号：删除 `reconcileSameNameDirectThreads` 及调用；`applyOwnJid` 同账号保留、首次补写、不同非空账号重置全部界面缓存；State 与 ingest 使用；测试改为同名 PN/LID 保持分离直到显式映射；新增账号切换清空测试；文案更新（真实会话空态/设置原生桥说明/帮助/主列表空态）。
 - 测试：全套45项通过（Contract4/Cache33/SessionAccess2/FullWorkspace6）。限制：真实 `is_on_whatsapp` 核验与主动发出第一条消息待本人在已配对账号验证；本轮未做附件面板/媒体直接操作（v4.32/v4.33）；非官方风险提示不变。
 - **v4.31.0 正式发布**：Actions run `50421085719` attempt 1 成功；官方 APK 56,053,710 bytes，SHA-256 `c9b70bd6af03eaaf274c9a0a29e12917b98b13b4e5e953dfb40e3078497cfbfe`（本地构建 `99a3b356…`，56,053,710 bytes）；v2/v3 签名、zipalign 通过；官方 APK lib 仅含新版自有 `libchatdesk_bridge.so`（arm64 20,343,072 / x86_64 24,125,872），`wupp|whatsbridge` 命名条目 0；v4.30.0 免 API 更新器实测发现 v4.31.0。模拟器（emulator-5554）安装启动实测：空态点“新建会话”→新面板显示“发 WhatsApp 消息/尚未连接/去连接 WhatsApp/仅记在本机/新建本机记录”；真实坐标点击“新建本机记录”进入原本机联系人面板（截图/UI dump 存 `docs/evidence/v4.31.0/`）。已连接/号码核验状态面板未在模拟器实测（无测试账号）。
+
+## v4.32.0：功能入口可见性改造②——统一附件面板（不改整体视觉）
+
+- 新增 `ChatDeskAttachPolicy.kt`：`ChatDeskPendingAttachment.Media/Contact/Location`；摘要（图片/视频/文件、名片、位置时间/精度/超过10分钟标“上次已知位置”/未知时间）；`blockReason`（离线/空名/空路径/无坐标）。
+- 新增 `ChatDeskBridgeAttachUi.kt`：`BridgeAttachAction`（Image/Video/File/Location/Contact/Poll）；`BridgeAttachmentPanel`（ModalBottomSheet 同原样式，2×3 文字+图标磁贴，收件人姓名，取消/拒绝提示）；`BridgeSendConfirmDialog`（收件人+摘要+取消/发送）。
+- VisualChat：状态 `showAttachmentPanel`/`pendingAttachment`；回形针→`showAttachmentPanel=true`，描述改为“发送附件：图片、视频、文件、位置、联系人、投票”；图片快捷键保持；新增 videoPicker（`video/*`→Read duration→pending VIDEO）；documentPicker 永远 pending DOCUMENT（不再按 MIME 自动变视频）；contact→pending Contact；finishLocation→pending Location（lat/lng/time/accuracy）；`onAttachAction` 统一六动作并供原会话选项三旧入口复用；`confirmPendingAttachment` 只在确认后调 manager.send* 并在媒体发送后清 draft；投票确认补离线检查；`LaunchedEffect(connected)` 断开时关面板并丢待发；草稿在取消/拒绝选择器时保留。
+- 测试：AttachmentPolicy 4项（摘要/路由/名片/定位新旧/阻止原因）+ AttachmentUi 2项（六标签与逐项 OnClick 路由、确认框取消不触发 confirm/发送触发 confirm）全过；全套 51 项。Rust 未改（仍29 JNI）。
+- 限制：面板仅在已连接 WhatsApp 聊天页显示；emulator-5554 无已登录测试账号，未取得已连接面板模拟器截图；真实选图/选视频/联系人读取/定位确认/发送待本人手机验证；文字与语音发送没有新增加确认。
