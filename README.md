@@ -4,7 +4,7 @@
 
 [GitHub Releases](https://github.com/ctomall/chatdesk/releases/latest) · [v4.39.0 更新说明](release-notes/v4.39.0.md) · [自有桥改造说明](docs/OWN_BRIDGE_PIVOT.md) · [功能入口设计方案](docs/CHATDESK_FEATURE_ACCESS_PLAN.md)
 
-Android 8.0 及以上 · 包名 `com.ctomall.chatdesk` · versionCode `4039000`。**v4.39.0（日常可用②）：** 底部导航只保留“聊天 / 工具”，通话与本机近况收进“工具 → 本机工作台（非 WhatsApp）”；聊天页移除本机近况相机入口，空态改为“还没有 WhatsApp 会话”，本机记录前增加“仅保存在本机，不会发送”分隔标题。原外观样式与消息能力不变，Rust 未改（35 JNI）；72 项测试通过。
+Android 8.0 及以上 · 包名 `com.ctomall.chatdesk` · versionCode `4039000`。**v4.39.0 已发布（日常可用②）：** 官方 APK 57,834,226 bytes，SHA-256 `4857fa800590de208f42dc31c464d16a15a3c799e49f6e2161fe8e577302cbdd`；Actions run `50455320789` 成功；v4.38.0 免 API 更新器实测发现 v4.39.0。底部导航只保留“聊天 / 工具”，本机近况与本机通话记录收进“工具 → 本机工作台（非 WhatsApp）”；聊天页移除本机近况相机入口，空态改为“还没有 WhatsApp 会话”，本机记录前增加“仅保存在本机，不会发送”分隔标题。原外观样式与消息能力不变，Rust 未改（35 JNI）；72 项测试通过；模拟器已截图验证两 Tab 首页与工具页本机分区。
 
 ## 4.39.0 · 主页聚焦 WhatsApp（只收拢入口，不加功能）
 

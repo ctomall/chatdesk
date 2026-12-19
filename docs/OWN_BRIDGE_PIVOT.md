@@ -372,3 +372,4 @@
 - `ToolsTab` 新增分组“本机工作台（非 WhatsApp）”：本机近况→switchTab(Updates)、本机通话记录→switchTab(Calls)，明确副标题。
 - `ChatsTab` 移除顶部 camera/StatusComposer 本机近况入口；空态“还没有 WhatsApp 会话”+新说明；列表本机记录前加“本机记录 · 仅保存在本机，不会发送”/搜索时“本机记录搜索结果 · 仅在本机，不会发送”标题；WhatsApp 线程位于本机记录之前；原卡片/行样式不变。
 - Guide 更新底部入口说明与不支持项；FullWorkspaceTest 更新空态文字并新增底部导航（工具存在、通话/更新不存在）与 Tools 本机工作台检查；全套72项通过。Rust 未改（35 JNI）。限制：真机视觉/使用待用户确认；本机记录仍在主列表带分隔标题；WhatsApp 通话与 Status/动态仍未支持。
+- **v4.39.0 正式发布**：Actions run `50455320789` attempt 1 成功；官方 APK 57,834,226 bytes，SHA-256 `4857fa800590de208f42dc31c464d16a15a3c799e49f6e2161fe8e577302cbdd`（本地构建 `990e1b64…`）；v2/v3 签名、zipalign 通过；APK lib 与 v4.38 相同（arm64 21,302,688 / x86_64 24,890,544），`wupp|whatsbridge` 命名条目 0；v4.38.0 免 API 更新器实测发现 v4.39.0。emulator-5554 实测：首页底部两 Tab“聊天/工具”、空态“还没有 WhatsApp 会话”；Tools 下滑看到“本机工作台（非 WhatsApp）”及本机近况/本机通话记录（截图 `docs/evidence/v4.39.0/01-home-two-tabs.png`、`02-tools-local-workspace.png`）。待用户本人真机验收主流程。
