@@ -268,6 +268,14 @@ private fun BridgeThreadRow(manager: ChatDeskBridgeManager, thread: ChatDeskThre
                     AppIcon("users", size = 14.dp, tint = c.text3)
                     Spacer(Modifier.width(4.dp))
                 }
+                if (thread.pinned > 0) {
+                    Text("置顶", color = c.accentInk, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                    Spacer(Modifier.width(4.dp))
+                }
+                if (thread.muted) {
+                    AppIcon("bell-off", size = 13.dp, tint = c.text3)
+                    Spacer(Modifier.width(4.dp))
+                }
                 Text(
                     draftPreview ?: thread.lastText.ifBlank { "等待消息…" },
                     color = if (draftPreview != null) c.accentInk else c.text2,

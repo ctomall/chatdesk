@@ -1,10 +1,16 @@
-# ChatDesk 4.34.0 · 功能入口改造④：草稿预览、真实归档与说明一致性（任务收尾）
+# ChatDesk 4.35.0 · 前端功能接协议桥①：真实归档、置顶、静音（whatsapp-rust chat_actions）
 
 > v4.0.0 是方向纠正后的第一个 ChatDesk 自有协议桥版本：使用 ChatDesk 自己的 Rust crate（基于 MIT `whatsapp-rust`）、自有 JNI 与自有事件信封，移除 Wupp 预编译库、JNI 包、Wupp 前端文件与资产。当前自有桥范围：连接、二维码/配对码与文本收发；更多能力在后续版本逐项迁移。详见 [自有 Rust 桥改造说明](docs/OWN_BRIDGE_PIVOT.md)。
 
-[GitHub Releases](https://github.com/ctomall/chatdesk/releases/latest) · [v4.34.0 更新说明](release-notes/v4.34.0.md) · [自有桥改造说明](docs/OWN_BRIDGE_PIVOT.md) · [功能入口设计方案](docs/CHATDESK_FEATURE_ACCESS_PLAN.md)
+[GitHub Releases](https://github.com/ctomall/chatdesk/releases/latest) · [v4.35.0 更新说明](release-notes/v4.35.0.md) · [自有桥改造说明](docs/OWN_BRIDGE_PIVOT.md) · [功能入口设计方案](docs/CHATDESK_FEATURE_ACCESS_PLAN.md)
 
-Android 8.0 及以上 · 包名 `com.ctomall.chatdesk` · versionCode `4034000`。**v4.34.0 已发布（功能入口改造第四步）：** 官方 APK 55,772,146 bytes，SHA-256 `8dcaa3d335cc6507783f78bba84cbc5cf029d14a319f0e5bb1562009a4b90dac`；Actions run `50424805281` 成功；v4.33.0 免 API 更新器实测发现 v4.34.0。会话列表预览位显示“草稿：…”，不改变消息时间，清空恢复上一条；已归档行可进入真实 archived 视图并有数量/空态/返回；聊天头像不再以绿点暗示对方在线；菜单改为“本机记录全部标为已读”；隐私偏好标明仅本机、不改 WhatsApp 设置；删除新建群组/限时消息等假入口；工具页新增“功能与用法”指南，说明真实入口、状态与暂不支持项。Rust 未改（仍 30 JNI）；全套 60 项测试通过。模拟器验收截图见 `docs/evidence/v4.34.0/`。
+Android 8.0 及以上 · 包名 `com.ctomall.chatdesk` · versionCode `4035000`。**v4.35.0（前端功能接协议桥①）：** 聊天页“会话选项”新增真实会话管理按钮：归档/取消归档、置顶/取消置顶、静音/取消静音，调用 Rust `chat_actions` 后端，经 `chat.action_result` 回执更新线程；等待期间禁用按钮并显示等待确认，失败 Toast 原因且保持原状态；列表显示“置顶”/静音图标并按置顶优先排序；Rust 新 JNI `nativeChatAction`（31 JNI）；全套 64 项测试通过。
+
+## 4.35.0 · 会话归档/置顶/静音接入真实协议桥
+
+- Rust `nativeChatAction(requestId, chatJid, action)` → `chat_actions().archive_chat/unarchive_chat/pin_chat/unpin_chat/mute_chat/unmute_chat`；事件 `chat.action_result {requestId, chatJid, action, ok, message}`，不误置桥断开。
+- Contract `ChatActionResult`；`ChatDeskThread.muted`；`applyChatAction` 仅由 Manager 在 ok=true 后调用；`pendingChatActions` requestId→canonical jid 去重；账号切换清空 pending；列表排序置顶优先。
+- UI：会话选项“会话管理（WhatsApp）”三按钮动态文案/启用状态；列表行显示置顶/静音；指南更新。测试 64 项通过（新增 ActionPolicy2、Cache chat action、Contract chat.action_result）。限制：真实后端收发待真机；静音无限期；历史静音状态未投射；无超时取消。
 
 ## 4.34.0 · 草稿预览、真实归档与说明一致性（不改整体视觉）
 

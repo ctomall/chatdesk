@@ -18,6 +18,8 @@ import android.provider.ContactsContract
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
@@ -840,9 +842,24 @@ fun ChatDeskBridgeStyledChatDetailScreen(store: ChatDeskStore, chatJid: String) 
             onDismissRequest = { showMenu = false },
             title = { Text("会话选项") },
             text = {
-                Column {
+                val chatThread = cache.threads.firstOrNull { it.jid == chatKey }
+                val actionBusy = manager.pendingChatActions.values.any { it == chatKey }
+                Column(Modifier.verticalScroll(rememberScrollState())) {
                     DsButton("连接状态", { showMenu = false; store.navigate(Screen.Link) }, kind = ButtonKind.Soft, icon = "link")
                     Spacer(Modifier.height(8.dp))
+                    Text("会话管理（WhatsApp）", color = c.text, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(bottom = 5.dp))
+                    ChatDeskActionPolicy.options(chatThread).forEach { option ->
+                        DsButton(option.label, {
+                            showMenu = false
+                            manager.performChatAction(chatKey, option.action)
+                        }, kind = ButtonKind.Soft, icon = option.icon, enabled = !actionBusy)
+                        Spacer(Modifier.height(8.dp))
+                    }
+                    if (actionBusy) {
+                        Text("正在等待 WhatsApp 确认…", color = c.text2, fontSize = 11.5.sp, modifier = Modifier.padding(bottom = 6.dp))
+                    }
+                    Text("归档、置顶、静音由 WhatsApp 处理，收到成功回执后才更新本机显示；失败时保持原状态并提示原因。", color = c.text3, fontSize = 11.5.sp, lineHeight = 17.sp, modifier = Modifier.padding(bottom = 9.dp))
+                    Text("发送内容", color = c.text, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(bottom = 6.dp))
                     DsButton("发送联系人名片", { showMenu = false; onAttachAction(BridgeAttachAction.Contact) }, kind = ButtonKind.Soft, icon = "person")
                     Spacer(Modifier.height(8.dp))
                     DsButton("创建投票", { showMenu = false; onAttachAction(BridgeAttachAction.Poll) }, kind = ButtonKind.Soft, icon = "poll")

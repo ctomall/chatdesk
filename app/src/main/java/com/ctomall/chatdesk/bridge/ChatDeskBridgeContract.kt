@@ -73,6 +73,7 @@ sealed interface ChatDeskBridgeEvent {
 data class MediaDownloaded(val chatJid: String, val messageId: String, val localPath: String, val fileSize: Long) : ChatDeskBridgeEvent
 data class ContactResolved(val resolution: ChatDeskContactResolution) : ChatDeskBridgeEvent
 data class MediaFailed(val chatJid: String, val messageId: String, val kind: String, val reason: String, val message: String) : ChatDeskBridgeEvent
+data class ChatActionResult(val requestId: String, val chatJid: String, val action: String, val ok: Boolean, val message: String) : ChatDeskBridgeEvent
 data class Failure(val message: String) : ChatDeskBridgeEvent
 }
 
@@ -187,6 +188,9 @@ message = p.optString("message")
 "media.failed" -> ChatDeskBridgeEvent.MediaFailed(
 p.optString("chatJid"), p.optString("messageId"), p.optString("kind"), p.optString("reason"), p.optString("message")
 )
+"chat.action_result" -> ChatDeskBridgeEvent.ChatActionResult(
+p.optString("requestId"), p.optString("chatJid"), p.optString("action"), p.optBoolean("ok", false), p.optString("message")
+)
 "bridge.error" -> ChatDeskBridgeEvent.Failure(p.optString("message", "协议桥错误"))
             else -> ChatDeskBridgeEvent.Failure("未知事件：$type")
         }
@@ -219,6 +223,7 @@ p.optString("chatJid"), p.optString("messageId"), p.optString("kind"), p.optStri
 is ChatDeskBridgeEvent.MediaDownloaded -> current.copy(lastEventType = "media.downloaded")
 is ChatDeskBridgeEvent.ContactResolved -> current.copy(lastEventType = "contact.resolved")
 is ChatDeskBridgeEvent.MediaFailed -> current.copy(lastEventType = "media.failed")
+is ChatDeskBridgeEvent.ChatActionResult -> current.copy(lastEventType = "chat.action_result")
 is ChatDeskBridgeEvent.Failure -> current.copy(phase = "error", message = event.message, connected = false, lastEventType = "bridge.error")
     }
 }

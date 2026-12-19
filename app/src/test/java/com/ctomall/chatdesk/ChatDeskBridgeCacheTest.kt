@@ -774,4 +774,42 @@ class ChatDeskBridgeCacheTest {
         assertEquals(listOf("456@s.whatsapp.net"), resetByEvent.threads.map { it.jid })
         assertTrue(resetByEvent.drafts.isEmpty() && resetByEvent.contactNames.isEmpty())
     }
+
+    @Test fun confirmedChatActionsUpdateProjectionOrderAndPreserveOtherThreadData() {
+        val a = "111@s.whatsapp.net"
+        val b = "222@s.whatsapp.net"
+        var cache = ChatDeskBridgeCache(ownJid = "999@s.whatsapp.net")
+        cache = ChatDeskBridgeCacheOps.ingest(cache, incoming("a1", a, "A 消息", 1000L))
+        cache = ChatDeskBridgeCacheOps.ingest(cache, incoming("b1", b, "B 消息", 2000L))
+        cache = ChatDeskBridgeCacheOps.setDraft(cache, a, "给 A 的草稿")
+        val originalA = cache.threads.first { it.jid == a }
+        assertEquals(listOf(b, a), ChatDeskThreadListPolicy.visibleThreads(cache, "", { it }, archivedOnly = false).map { it.jid })
+        var next = ChatDeskBridgeCacheOps.applyChatAction(cache, a, "pin")
+        assertEquals(listOf(a, b), ChatDeskThreadListPolicy.visibleThreads(next, "", { it }, archivedOnly = false).map { it.jid })
+        assertEquals(1, next.threads.first { it.jid == a }.pinned)
+        assertEquals("给 A 的草稿", next.drafts[a])
+        assertEquals(cache.messages, next.messages)
+        next = ChatDeskBridgeCacheOps.applyChatAction(next, a, "MUTE")
+        assertTrue(next.threads.first { it.jid == a }.muted)
+        assertEquals(1, next.threads.first { it.jid == a }.pinned)
+        next = ChatDeskBridgeCacheOps.applyChatAction(next, a, "archive")
+        assertTrue(next.threads.first { it.jid == a }.archived)
+        assertEquals(listOf(b), ChatDeskThreadListPolicy.visibleThreads(next, "", { it }, archivedOnly = false).map { it.jid })
+        assertEquals(listOf(a), ChatDeskThreadListPolicy.visibleThreads(next, "", { it }, archivedOnly = true).map { it.jid })
+        next = ChatDeskBridgeCacheOps.applyChatAction(next, a, "unarchive")
+        assertTrue(!next.threads.first { it.jid == a }.archived)
+        next = ChatDeskBridgeCacheOps.applyChatAction(next, a, "unmute")
+        assertTrue(!next.threads.first { it.jid == a }.muted)
+        next = ChatDeskBridgeCacheOps.applyChatAction(next, a, "unpin")
+        val restoredA = next.threads.first { it.jid == a }
+        assertEquals(0, restoredA.pinned)
+        assertEquals(originalA.lastText, restoredA.lastText)
+        assertEquals(originalA.lastTimestamp, restoredA.lastTimestamp)
+        assertEquals(originalA.unread, restoredA.unread)
+        assertEquals(listOf(b, a), ChatDeskThreadListPolicy.visibleThreads(next, "", { it }, archivedOnly = false).map { it.jid })
+        // Unknown actions, missing threads and already-satisfied states are no-ops; never optimistically mutate.
+        assertEquals(next, ChatDeskBridgeCacheOps.applyChatAction(next, a, "delete-everything"))
+        assertEquals(next, ChatDeskBridgeCacheOps.applyChatAction(next, "404@s.whatsapp.net", "archive"))
+        assertEquals(next, ChatDeskBridgeCacheOps.applyChatAction(next, a, "unpin"))
+    }
 }

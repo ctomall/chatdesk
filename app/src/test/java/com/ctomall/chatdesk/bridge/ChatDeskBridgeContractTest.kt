@@ -174,4 +174,25 @@ class ChatDeskBridgeContractTest {
         ) as ChatDeskBridgeEvent.MediaFailed
         assertEquals("error", retryable.reason)
     }
+
+    @Test fun chatActionResultCarriesRequestOutcomeAndNeverFakesBridgeError() {
+        val ok = ChatDeskEventEnvelope.parse(
+            "chat.action_result",
+            envelope("chat.action_result", """{"requestId":"action-1","chatJid":"123@s.whatsapp.net","action":"pin","ok":true,"message":""}""")
+        ) as ChatDeskBridgeEvent.ChatActionResult
+        assertEquals("action-1", ok.requestId)
+        assertEquals("123@s.whatsapp.net", ok.chatJid)
+        assertEquals("pin", ok.action)
+        assertTrue(ok.ok)
+        val failed = ChatDeskEventEnvelope.parse(
+            "chat.action_result",
+            envelope("chat.action_result", """{"requestId":"action-2","chatJid":"123@s.whatsapp.net","action":"archive","ok":false,"message":"WhatsApp 未确认此操作"}""")
+        ) as ChatDeskBridgeEvent.ChatActionResult
+        assertFalse(failed.ok)
+        assertEquals("WhatsApp 未确认此操作", failed.message)
+        val connected = ChatDeskEventEnvelope.reduce(ChatDeskBridgeSnapshot(phase = "connected", connected = true, loggedIn = true), failed)
+        assertEquals("chat.action_result", connected.lastEventType)
+        assertTrue(connected.connected)
+        assertEquals("connected", connected.phase)
+    }
 }

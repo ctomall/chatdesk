@@ -1554,6 +1554,62 @@ pub extern "system" fn Java_com_ctomall_chatdesk_bridge_ChatDeskNativeBridge_nat
     if lookup_media_message(&chat, &msg_id).is_some() { JNI_TRUE } else { JNI_FALSE }
 }
 
+/// Performs a real WhatsApp chat action through the public chat_actions API and emits `chat.action_result`.
+/// Supported actions: archive / unarchive / pin / unpin / mute / unmute. The cache is only changed by the UI after ok=true.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_ctomall_chatdesk_bridge_ChatDeskNativeBridge_nativeChatAction(
+    mut env: JNIEnv,
+    _this: JObject,
+    request_id: JString,
+    chat_jid: JString,
+    action: JString,
+) -> jboolean {
+    let request_id = jstring_to_rust(&mut env, &request_id).unwrap_or_default().trim().to_string();
+    let chat = jstring_to_rust(&mut env, &chat_jid).unwrap_or_default().trim().to_string();
+    let action = jstring_to_rust(&mut env, &action).unwrap_or_default().trim().to_ascii_lowercase();
+    let known = matches!(action.as_str(), "archive" | "unarchive" | "pin" | "unpin" | "mute" | "unmute");
+    if request_id.is_empty() || chat.is_empty() || !known || chat == "status@broadcast" {
+        emit("chat.action_result", json!({"requestId": request_id, "chatJid": chat, "action": action, "ok": false, "message": "不支持的会话操作或参数无效"}));
+        return JNI_FALSE;
+    }
+    let client = match BOT.lock().ok().and_then(|g| g.as_ref().map(|h| h.client())) {
+        Some(c) => c,
+        None => {
+            emit("chat.action_result", json!({"requestId": request_id, "chatJid": chat, "action": action, "ok": false, "message": "尚未连接 WhatsApp，操作未执行"}));
+            return JNI_FALSE;
+        }
+    };
+    let jid: Jid = match chat.parse() {
+        Ok(j) => j,
+        Err(e) => {
+            emit("chat.action_result", json!({"requestId": request_id, "chatJid": chat, "action": action, "ok": false, "message": format!("会话标识无效：{e}")}));
+            return JNI_FALSE;
+        }
+    };
+    let result = runtime().block_on(async {
+        let actions = client.chat_actions();
+        match action.as_str() {
+            "archive" => actions.archive_chat(&jid, None).await,
+            "unarchive" => actions.unarchive_chat(&jid, None).await,
+            "pin" => actions.pin_chat(&jid).await,
+            "unpin" => actions.unpin_chat(&jid).await,
+            "mute" => actions.mute_chat(&jid).await,
+            "unmute" => actions.unmute_chat(&jid).await,
+            _ => unreachable!(),
+        }
+    });
+    match result {
+        Ok(()) => {
+            emit("chat.action_result", json!({"requestId": request_id, "chatJid": chat, "action": action, "ok": true, "message": ""}));
+            JNI_TRUE
+        }
+        Err(e) => {
+            emit("chat.action_result", json!({"requestId": request_id, "chatJid": chat, "action": action, "ok": false, "message": format!("WhatsApp 未确认此操作：{e}")}));
+            JNI_TRUE
+        }
+    }
+}
+
 /// Keep the callback class descriptor referenced in Rust so a future event router cannot
 /// silently drift from the Kotlin interface package.
 #[allow(dead_code)]

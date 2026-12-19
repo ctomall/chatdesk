@@ -27,6 +27,6 @@ object ChatDeskThreadListPolicy {
                         draft.lowercase().contains(q) || thread.jid.lowercase().contains(q)
                 }
             }
-            .sortedByDescending { it.lastTimestamp }
+            .sortedWith(compareByDescending<ChatDeskThread> { it.pinned > 0 }.thenByDescending { it.lastTimestamp })
     }
 }

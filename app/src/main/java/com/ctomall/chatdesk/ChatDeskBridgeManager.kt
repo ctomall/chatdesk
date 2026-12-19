@@ -41,6 +41,8 @@ var historyProgress by mutableStateOf("")
 private set
 var contactResolution by mutableStateOf<ChatDeskContactResolution?>(null)
 private set
+var pendingChatActions by mutableStateOf<Map<String, String>>(emptyMap())
+    private set
 
     val isNativeLoaded: Boolean get() = ChatDeskNativeBridge.isLoaded
     val nativeError: String get() = ChatDeskNativeBridge.loadError?.message.orEmpty()
@@ -124,6 +126,26 @@ messages = raw.messages.mapValues { (_, lines) -> lines.map { line -> if (line.t
     }
 
     fun clearContactResolution() { contactResolution = null }
+
+    /** Performs a real WhatsApp chat action; the local thread changes only after a matching ok=true result arrives. */
+    fun performChatAction(chatJid: String, action: String) {
+        val cleanAction = action.trim().lowercase()
+        if (cleanAction !in ChatDeskActionPolicy.ACTIONS) { toast("不支持的会话操作"); return }
+        if (state.phase != "connected" || !initialized) { toast("尚未连接 WhatsApp，操作未执行"); return }
+        val key = ChatDeskBridgeCacheOps.canonical(cache, chatJid)
+        if (pendingChatActions.values.any { it == key }) return
+        val requestId = "action-${System.currentTimeMillis()}-${System.nanoTime()}"
+        pendingChatActions = pendingChatActions + (requestId to key)
+        scope.launch {
+            val dispatched = ChatDeskNativeBridge.chatAction(requestId, key, cleanAction)
+            if (!dispatched) main.post {
+                if (pendingChatActions[requestId] == key) {
+                    pendingChatActions = pendingChatActions - requestId
+                    toast("无法执行该会话操作，请确认已连接")
+                }
+            }
+        }
+    }
 
     /**
      * Opens the verified PN conversation, applying only the explicit PN/LID mapping returned by the verification.
@@ -210,6 +232,7 @@ messages = raw.messages.mapValues { (_, lines) -> lines.map { line -> if (line.t
                 if (previousOwn.isNotBlank() && next.ownJid != previousOwn) {
                     activeChatJid = null; contactResolution = null
                     mediaTasks = emptyMap(); mediaAvailability = emptyMap()
+                    pendingChatActions = emptyMap()
                 }
                 save()
             }
@@ -268,6 +291,20 @@ messages = raw.messages.mapValues { (_, lines) -> lines.map { line -> if (line.t
                 }
                 mediaTasks = mediaTasks + (taskKey to BridgeMediaTask("FAILED", message, unavailable))
                 if (unavailable) mediaAvailability = mediaAvailability + (taskKey to false)
+            }
+            is ChatDeskBridgeEvent.ChatActionResult -> {
+                val key = ChatDeskBridgeCacheOps.canonical(cache, event.chatJid)
+                val pendingKey = pendingChatActions[event.requestId]
+                if (pendingKey != null) {
+                    pendingChatActions = pendingChatActions - event.requestId
+                    if (event.ok && pendingKey == key) {
+                        val next = ChatDeskBridgeCacheOps.applyChatAction(cache, key, event.action)
+                        if (next != cache) { cache = next; save() }
+                        toast(ChatDeskActionPolicy.successMessage(event.action))
+                    } else if (!event.ok) {
+                        toast(event.message.ifBlank { "WhatsApp 未确认此操作，会话状态未更改" })
+                    }
+                }
             }
             is ChatDeskBridgeEvent.Failure -> toast(event.message)
             else -> Unit

@@ -52,6 +52,7 @@ object ChatDeskNativeBridge {
     private external fun nativeMarkPlayed(chatJid: String, messageId: String, senderJid: String): Boolean
     private external fun nativeResolvePhone(requestId: String, rawPhone: String): Boolean
     private external fun nativeMediaAvailable(chatJid: String, messageId: String): Boolean
+    private external fun nativeChatAction(requestId: String, chatJid: String, action: String): Boolean
 
     fun version(): String = if (isLoaded) runCatching { nativeVersion() }.getOrDefault("") else ""
     fun init(filesDir: String, listener: BridgeEventListener): Boolean =
@@ -105,4 +106,6 @@ object ChatDeskNativeBridge {
         isLoaded && requestId.isNotBlank() && runCatching { nativeResolvePhone(requestId, rawPhone) }.getOrDefault(false)
     fun mediaAvailable(chatJid: String, messageId: String): Boolean =
         isLoaded && chatJid.isNotBlank() && messageId.isNotBlank() && runCatching { nativeMediaAvailable(chatJid, messageId) }.getOrDefault(false)
+    fun chatAction(requestId: String, chatJid: String, action: String): Boolean =
+        isLoaded && requestId.isNotBlank() && chatJid.isNotBlank() && action.isNotBlank() && runCatching { nativeChatAction(requestId, chatJid, action) }.getOrDefault(false)
 }
