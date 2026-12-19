@@ -112,6 +112,8 @@ data class PeerPictureChanged(val jid: String, val removed: Boolean, val picture
 data class LabelsResult(val requestId: String, val ok: Boolean, val message: String, val labels: List<ChatDeskLabel>, val memberships: List<ChatDeskLabelMembership>, val synced: Boolean = false) : ChatDeskBridgeEvent
 data class LabelActionResult(val requestId: String, val action: String, val labelId: String, val chatJid: String, val ok: Boolean, val message: String) : ChatDeskBridgeEvent
 data class LabelsChanged(val kind: String) : ChatDeskBridgeEvent
+data class StarResult(val requestId: String, val chatJid: String, val messageId: String, val starred: Boolean, val ok: Boolean, val message: String) : ChatDeskBridgeEvent
+data class StarUpdated(val chatJid: String, val messageId: String, val starred: Boolean, val fromMe: Boolean) : ChatDeskBridgeEvent
 data class Failure(val message: String) : ChatDeskBridgeEvent
 }
 
@@ -330,6 +332,13 @@ p.optString("requestId"), p.optBoolean("ok", false), p.optBoolean("cleared", fal
                 p.optString("chatJid"), p.optBoolean("ok", false), p.optString("message")
             )
             "labels.changed" -> ChatDeskBridgeEvent.LabelsChanged(p.optString("kind"))
+            "star.result" -> ChatDeskBridgeEvent.StarResult(
+                p.optString("requestId"), p.optString("chatJid"), p.optString("messageId"),
+                p.optBoolean("starred", false), p.optBoolean("ok", false), p.optString("message")
+            )
+            "message.starred" -> ChatDeskBridgeEvent.StarUpdated(
+                p.optString("chatJid"), p.optString("messageId"), p.optBoolean("starred", false), p.optBoolean("fromMe", false)
+            )
             "bridge.error" -> ChatDeskBridgeEvent.Failure(p.optString("message", "协议桥错误"))
             else -> ChatDeskBridgeEvent.Failure("未知事件：$type")
         }
@@ -384,6 +393,8 @@ is ChatDeskBridgeEvent.PeerPictureChanged -> current.copy(lastEventType = "conta
 is ChatDeskBridgeEvent.LabelsResult -> current.copy(lastEventType = "labels.result")
 is ChatDeskBridgeEvent.LabelActionResult -> current.copy(lastEventType = "label.action_result")
 is ChatDeskBridgeEvent.LabelsChanged -> current.copy(lastEventType = "labels.changed")
+is ChatDeskBridgeEvent.StarResult -> current.copy(lastEventType = "star.result")
+is ChatDeskBridgeEvent.StarUpdated -> current.copy(lastEventType = "message.starred")
 // `bridge.error` is also emitted by ordinary actions (send/edit/download/block/profile failures).
 // It must not masquerade as a transport disconnect; only an explicit `bridge.state` event may change
 // phase/connected/loggedIn. The message is still surfaced for diagnostics and Toast feedback.

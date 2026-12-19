@@ -73,6 +73,8 @@ var labelMemberships by mutableStateOf<Set<String>>(emptySet())
     private set
 var pendingLabelActions by mutableStateOf<Set<String>>(emptySet())
     private set
+var pendingStars by mutableStateOf<Set<String>>(emptySet())
+    private set
 var profileUi by mutableStateOf(ChatDeskProfileUi())
     private set
 
@@ -436,6 +438,7 @@ messages = raw.messages.mapValues { (_, lines) -> lines.map { line -> if (line.t
                         labels = emptyList()
                         labelMemberships = emptySet()
                         pendingLabelActions = emptySet()
+                        pendingStars = emptySet()
                         profileUi = ChatDeskProfileUi()
                     }
                     save()
@@ -504,7 +507,10 @@ messages = raw.messages.mapValues { (_, lines) -> lines.map { line -> if (line.t
                     pendingChatActions = pendingChatActions - event.requestId
                     if (event.ok && pendingKey == key) {
                         val next = ChatDeskBridgeCacheOps.applyChatAction(cache, key, event.action)
-                        if (next != cache) { cache = next; save() }
+                        val next2 = if (event.action.lowercase() == "clear") ChatDeskBridgeCacheOps.applyChatCleared(next, key, false)
+                            else if (event.action.lowercase() == "delete") ChatDeskBridgeCacheOps.applyChatCleared(next, key, true)
+                            else next
+                        if (next2 != cache) { cache = next2; save() }
                         toast(ChatDeskActionPolicy.successMessage(event.action))
                     } else if (!event.ok) {
                         toast(event.message.ifBlank { "WhatsApp 未确认此操作，会话状态未更改" })
@@ -654,6 +660,21 @@ messages = raw.messages.mapValues { (_, lines) -> lines.map { line -> if (line.t
                 if (event.ok) refreshLabels()
             }
             is ChatDeskBridgeEvent.LabelsChanged -> refreshLabels()
+            is ChatDeskBridgeEvent.StarResult -> {
+                val key = ChatDeskBridgeCacheOps.canonical(cache, event.chatJid)
+                pendingStars = pendingStars - "$key|${event.messageId}"
+                if (event.ok) {
+                    val next = ChatDeskBridgeCacheOps.applyStarred(cache, key, event.messageId, event.starred)
+                    if (next != cache) { cache = next; save() }
+                    toast(event.message.ifBlank { if (event.starred) "已标星" else "已取消标星" })
+                } else {
+                    toast(event.message.ifBlank { "WhatsApp 未确认标星" })
+                }
+            }
+            is ChatDeskBridgeEvent.StarUpdated -> {
+                val next = ChatDeskBridgeCacheOps.applyStarred(cache, event.chatJid, event.messageId, event.starred)
+                if (next != cache) { cache = next; save() }
+            }
             is ChatDeskBridgeEvent.Failure -> toast(event.message)
             else -> Unit
         }
@@ -866,6 +887,35 @@ messages = raw.messages.mapValues { (_, lines) -> lines.map { line -> if (line.t
     fun setMediaHidden(chatJid: String, hidden: Boolean) {
         val next = ChatDeskBridgeCacheOps.setMediaHidden(cache, chatJid, hidden)
         if (next != cache) { cache = next; save() }
+    }
+
+    /** Stars/unstars one real WhatsApp message; local state changes only after a matching result. */
+    fun setStarred(chatJid: String, line: ChatDeskLine, starred: Boolean) {
+        if (state.phase != "connected" || !initialized) { toast("尚未连接 WhatsApp，标星未提交"); return }
+        if (line.id.startsWith("local-")) { toast("本机记录不支持 WhatsApp 标星"); return }
+        val key = ChatDeskBridgeCacheOps.canonical(cache, chatJid)
+        val pendingKey = "$key|${line.id}"
+        if (pendingKey in pendingStars) return
+        pendingStars = pendingStars + pendingKey
+        val requestId = "star-${System.currentTimeMillis()}-${System.nanoTime()}"
+        scope.launch {
+            val dispatched = chatPort.starMessage(requestId, key, line.id, line.fromMe, line.senderJid, starred)
+            if (!dispatched) main.post {
+                if (pendingKey in pendingStars) {
+                    pendingStars = pendingStars - pendingKey
+                    toast("无法执行标星，请确认已连接")
+                }
+            }
+        }
+        scope.launch {
+            delay(20_000L)
+            main.post {
+                if (pendingKey in pendingStars) {
+                    pendingStars = pendingStars - pendingKey
+                    toast("等待 WhatsApp 确认标星超时，请稍后重试")
+                }
+            }
+        }
     }
 
     fun sendText(chatJid: String, raw: String): Boolean {

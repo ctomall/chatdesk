@@ -300,6 +300,16 @@ async fn build_and_spawn(pair_phone: Option<String>) -> Result<(), String> {
                 "timestamp": update.timestamp.as_millis(),
             }));
         })
+        .on_event_for(&[EventKind::StarUpdate], |event, _client| async move {
+            if let Event::StarUpdate(update) = &*event {
+                emit("message.starred", json!({
+                    "chatJid": update.chat_jid.to_string(),
+                    "messageId": update.message_id.clone(),
+                    "starred": update.action.starred.unwrap_or(false),
+                    "fromMe": update.from_me,
+                }));
+            }
+        })
         .on_event_for(&[EventKind::GroupUpdate], |event, _client| async move {
             if let Event::GroupUpdate(update) = &*event {
                 emit("group.changed", json!({"groupJid": update.group_jid.to_string()}));
@@ -1746,7 +1756,7 @@ pub extern "system" fn Java_com_ctomall_chatdesk_bridge_ChatDeskNativeBridge_nat
     let request_id = jstring_to_rust(&mut env, &request_id).unwrap_or_default().trim().to_string();
     let chat = jstring_to_rust(&mut env, &chat_jid).unwrap_or_default().trim().to_string();
     let action = jstring_to_rust(&mut env, &action).unwrap_or_default().trim().to_ascii_lowercase();
-    let known = matches!(action.as_str(), "archive" | "unarchive" | "pin" | "unpin" | "mute" | "unmute" | "lock" | "unlock");
+    let known = matches!(action.as_str(), "archive" | "unarchive" | "pin" | "unpin" | "mute" | "unmute" | "lock" | "unlock" | "clear" | "delete");
     if request_id.is_empty() || chat.is_empty() || !known || chat == "status@broadcast" {
         emit("chat.action_result", json!({"requestId": request_id, "chatJid": chat, "action": action, "ok": false, "message": "不支持的会话操作或参数无效"}));
         return JNI_FALSE;
@@ -1776,6 +1786,8 @@ pub extern "system" fn Java_com_ctomall_chatdesk_bridge_ChatDeskNativeBridge_nat
             "unmute" => actions.unmute_chat(&jid).await,
             "lock" => actions.lock_chat(&jid).await,
             "unlock" => actions.unlock_chat(&jid).await,
+            "clear" => actions.clear_chat(&jid, false, false, None).await,
+            "delete" => actions.delete_chat(&jid, false, None).await,
             _ => unreachable!(),
         }
     });
@@ -1786,6 +1798,62 @@ pub extern "system" fn Java_com_ctomall_chatdesk_bridge_ChatDeskNativeBridge_nat
         }
         Err(e) => {
             emit("chat.action_result", json!({"requestId": request_id, "chatJid": chat, "action": action, "ok": false, "message": format!("WhatsApp 未确认此操作：{e}")}));
+            JNI_TRUE
+        }
+    }
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_ctomall_chatdesk_bridge_ChatDeskNativeBridge_nativeStarMessage(
+    mut env: JNIEnv,
+    _this: JObject,
+    request_id: JString,
+    chat_jid: JString,
+    message_id: JString,
+    from_me: jboolean,
+    sender_jid: JString,
+    star: jboolean,
+) -> jboolean {
+    let request_id = jstring_to_rust(&mut env, &request_id).unwrap_or_default().trim().to_string();
+    let chat = jstring_to_rust(&mut env, &chat_jid).unwrap_or_default().trim().to_string();
+    let message_id = jstring_to_rust(&mut env, &message_id).unwrap_or_default().trim().to_string();
+    let sender = jstring_to_rust(&mut env, &sender_jid).unwrap_or_default().trim().to_string();
+    let starred = star != JNI_FALSE;
+    let from_me_bool = from_me != JNI_FALSE;
+    let fail = |message: String| {
+        emit("star.result", json!({"requestId": request_id, "chatJid": chat, "messageId": message_id, "starred": starred, "ok": false, "message": message}));
+        JNI_FALSE
+    };
+    if request_id.is_empty() || chat.is_empty() || message_id.is_empty() { return fail("缺少消息标识".to_string()); }
+    let client = match BOT.lock().ok().and_then(|g| g.as_ref().map(|h| h.client())) {
+        Some(c) => c,
+        None => return fail("尚未连接 WhatsApp，标星未提交".to_string()),
+    };
+    let chat_jid: Jid = match chat.parse() { Ok(j) => j, Err(e) => return fail(format!("会话标识无效：{e}")) };
+    let sender_opt: Option<Jid> = if from_me_bool || !chat.ends_with("@g.us") {
+        None
+    } else {
+        match sender.parse::<Jid>() { Ok(j) => Some(j), Err(_) => return fail("群消息缺少发送者标识".to_string()) }
+    };
+    let mid = match whatsapp_rust::MessageId::new(&message_id) {
+        Ok(id) => id,
+        Err(e) => return fail(format!("消息标识无效：{e}")),
+    };
+    let target = match whatsapp_rust::MessageRef::new(&chat_jid, mid, sender_opt.as_ref(), from_me_bool) {
+        Ok(t) => t,
+        Err(e) => return fail(format!("无法引用该消息：{e}")),
+    };
+    let result = runtime().block_on(async {
+        let actions = client.chat_actions();
+        if starred { actions.star_message(&target).await } else { actions.unstar_message(&target).await }
+    });
+    match result {
+        Ok(()) => {
+            emit("star.result", json!({"requestId": request_id, "chatJid": chat, "messageId": message_id, "starred": starred, "ok": true, "message": if starred { "已标星" } else { "已取消标星" }}));
+            JNI_TRUE
+        }
+        Err(e) => {
+            emit("star.result", json!({"requestId": request_id, "chatJid": chat, "messageId": message_id, "starred": starred, "ok": false, "message": format!("WhatsApp 未确认标星：{e}")}));
             JNI_TRUE
         }
     }

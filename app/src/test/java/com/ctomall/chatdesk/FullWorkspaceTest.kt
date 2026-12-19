@@ -32,8 +32,8 @@ class FullWorkspaceTest {
         assertTrue(store.data.messages.isEmpty())
         assertTrue(store.data.settings.quickReplies.isEmpty())
         assertTrue(store.data.settings.greetingText.isEmpty() && store.data.settings.awayText.isEmpty())
-        assertEquals("4.46.0", BuildConfig.VERSION_NAME)
-        assertEquals(4046000, BuildConfig.VERSION_CODE)
+        assertEquals("4.47.0", BuildConfig.VERSION_NAME)
+        assertEquals(4047000, BuildConfig.VERSION_CODE)
         assertTrue(BuildConfig.VERSION_CODE > 4040000)
     }
 

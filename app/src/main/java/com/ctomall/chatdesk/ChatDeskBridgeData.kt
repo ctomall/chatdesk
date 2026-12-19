@@ -50,6 +50,7 @@ data class ChatDeskLine(
     val pollSelectable: Int = 0,
     val pollVoteCounts: List<Int> = emptyList(),
     val pollMyVotes: List<String> = emptyList(),
+    val starred: Boolean = false,
     val playedSent: Boolean = false
 )
 
@@ -644,6 +645,27 @@ object ChatDeskBridgeCacheOps {
         val key = canonical(cache, chatJid)
         val next = if (hidden) cache.mediaVisibility + (key to true) else cache.mediaVisibility - key
         return if (next == cache.mediaVisibility) cache else cache.copy(mediaVisibility = next)
+    }
+
+    /** Applies a WhatsApp-confirmed star state (or remote StarUpdate) to one message line. */
+    fun applyStarred(cache: ChatDeskBridgeCache, chatJid: String, messageId: String, starred: Boolean): ChatDeskBridgeCache {
+        val key = canonical(cache, chatJid)
+        val lines = cache.messages[key] ?: return cache
+        var changed = false
+        val next = lines.map { line ->
+            if (line.id == messageId && line.starred != starred) { changed = true; line.copy(starred = starred) } else line
+        }
+        if (!changed) return cache
+        return cache.copy(messages = cache.messages + (key to next))
+    }
+
+    /** After WhatsApp confirms clear/delete chat: clear local projection, optionally removing the thread. */
+    fun applyChatCleared(cache: ChatDeskBridgeCache, chatJid: String, deleteThread: Boolean): ChatDeskBridgeCache {
+        val key = canonical(cache, chatJid)
+        val messages = if (cache.messages.containsKey(key)) cache.messages - key else cache.messages
+        val threads = if (deleteThread) cache.threads.filterNot { it.jid == key }
+            else cache.threads.map { if (it.jid == key) it.copy(lastText = "", lastTimestamp = 0L, unread = 0, unreadIds = emptyList()) else it }
+        return cache.copy(threads = threads, messages = messages)
     }
 
     fun applyContactNames(cache: ChatDeskBridgeCache, names: List<ChatDeskBridgeEvent.ContactName>): ChatDeskBridgeCache {

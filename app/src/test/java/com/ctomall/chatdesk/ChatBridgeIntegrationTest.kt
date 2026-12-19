@@ -38,6 +38,7 @@ class ChatBridgeIntegrationTest {
         val chatStatesSent = java.util.concurrent.CopyOnWriteArrayList<String>()
         val labelsViews = java.util.concurrent.CopyOnWriteArrayList<String>()
         val labelActions = java.util.concurrent.CopyOnWriteArrayList<String>()
+        val starRequests = java.util.concurrent.CopyOnWriteArrayList<String>()
         override fun chatAction(requestId: String, chatJid: String, action: String): Boolean { actions += Triple(requestId, chatJid, action); return true }
         override fun blockContact(requestId: String, chatJid: String, block: Boolean): Boolean { actions += Triple(requestId, chatJid, if (block) "block" else "unblock"); return true }
         override fun reportSpam(requestId: String, chatJid: String, messageId: String, senderJid: String, timestampMillis: Long, flow: String): Boolean {
@@ -68,6 +69,10 @@ class ChatBridgeIntegrationTest {
         override fun labelsView(requestId: String): Boolean { labelsViews += requestId; return true }
         override fun labelAction(requestId: String, action: String, labelId: String, chatJid: String, name: String): Boolean {
             labelActions += listOf(requestId, action, labelId, chatJid, name).joinToString("|")
+            return true
+        }
+        override fun starMessage(requestId: String, chatJid: String, messageId: String, fromMe: Boolean, senderJid: String, star: Boolean): Boolean {
+            starRequests += listOf(requestId, chatJid, messageId, fromMe.toString(), senderJid, star.toString()).joinToString("|")
             return true
         }
         override fun mediaAvailable(chatJid: String, id: String) = true
@@ -353,6 +358,44 @@ class ChatBridgeIntegrationTest {
         assertEquals(true, manager.cache.mediaVisibility[jid])
         manager.setMediaHidden(jid, false)
         assertNull(manager.cache.mediaVisibility[jid])
+    }
+
+    @Test fun starAndClearDeleteChatOnlyChangeLocalProjectionAfterMatchingWhatsAppResult() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val port = Port()
+        val manager = ChatDeskBridgeManager.withPort(context, port)
+        manager.start()
+        port.emit("bridge.state", """{"state":"connected","ownJid":"star-owner@s.whatsapp.net"}""")
+        await { manager.state.connected }
+        val jid = "star-target@s.whatsapp.net"
+        port.emit("message.received", """{"id":"star-1","chatJid":"$jid","senderJid":"$jid","fromMe":false,"timestamp":1000,"text":"星标这条","msgType":"TEXT","ownJid":"star-owner@s.whatsapp.net"}""")
+        await { manager.cache.messages[jid].orEmpty().any { it.id == "star-1" } }
+        val line = manager.cache.messages[jid]!!.first { it.id == "star-1" }
+        assertFalse(line.starred)
+        manager.setStarred(jid, line, true)
+        await { port.starRequests.size == 1 }
+        assertTrue("$jid|star-1" in manager.pendingStars)
+        assertFalse(manager.cache.messages[jid]!!.first { it.id == "star-1" }.starred)
+        val starId = port.starRequests.single().substringBefore('|')
+        port.emit("star.result", """{"requestId":"$starId","chatJid":"$jid","messageId":"star-1","starred":true,"ok":true,"message":"已标星"}""")
+        await { manager.cache.messages[jid]!!.first { it.id == "star-1" }.starred }
+        assertTrue(manager.pendingStars.isEmpty())
+        port.emit("message.starred", """{"chatJid":"$jid","messageId":"star-1","starred":false,"fromMe":false}""")
+        await { !manager.cache.messages[jid]!!.first { it.id == "star-1" }.starred }
+
+        manager.performChatAction(jid, "clear")
+        await { port.actions.any { it.third == "clear" } }
+        assertTrue(manager.cache.messages[jid].orEmpty().isNotEmpty())
+        val clearId = port.actions.first { it.third == "clear" }.first
+        port.emit("chat.action_result", """{"requestId":"$clearId","chatJid":"$jid","action":"clear","ok":true}""")
+        await { manager.cache.messages[jid].isNullOrEmpty() }
+        assertTrue(manager.cache.threads.any { it.jid == jid })
+
+        manager.performChatAction(jid, "delete")
+        await { port.actions.any { it.third == "delete" } }
+        val deleteId = port.actions.first { it.third == "delete" }.first
+        port.emit("chat.action_result", """{"requestId":"$deleteId","chatJid":"$jid","action":"delete","ok":true}""")
+        await { manager.cache.threads.none { it.jid == jid } }
     }
     @Test fun realManagerUsesInjectedPortAndAppliesServerReceiptWithoutWritingLocalWorkspace() {
         val context = ApplicationProvider.getApplicationContext<Context>()

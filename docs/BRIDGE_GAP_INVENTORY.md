@@ -197,4 +197,11 @@
 
   **v4.46.0 发布后核对（2026-12-19）**：GitHub Actions run `50477694374` attempt 1 成功；GitHub Release `v4.46.0` 非草稿、非预发布，资产 `chatdesk-v4.46.0.apk` 60,073,070 bytes、SHA-256 `148aafd9bfa458f775c1a8247e1672cea4ef61448b8280a978b77f2939652bf2`（与 update.json 一致），V3 签名证书与旧版一致。模拟器 4.45.0 正式版工具页实际发现「发现新版本 v4.46.0」；随后用线上 4.46.0 APK 覆盖安装成功（versionCode 4046000）。证据：`docs/evidence/v4.46.0-release/01-update-found.png|xml`。
 
+### v4.47.0 进展（2026-12-19）
+
+- **消息星标**：`nativeStarMessage` → `chat_actions().star_message/unstar_message`；`star.result` + `message.starred`（StarUpdate）；`ChatDeskLine.starred`；消息操作对话框新增「标星 / 取消星标」，等待回执才更新。
+- **清空/删除聊天**：`nativeChatAction` 增加 `clear` / `delete`；「会话选项 → 更多」新增「清空聊天记录」「删除聊天」并带确认框；成功回执后清空本机消息缓存（保留会话）或删除本机会话+消息缓存。
+- 单元测试 **96 项通过**；双 ABI 桥库随 **v4.47.0 / 4047000** 发布。
+- 未做：引用回复、状态/动态、已读隐私/消失消息/链接预览、群成员管理独立 UI、头像下载显示、输入中状态展示等。
+
 注：以上“已接通”指前端入口 → Manager → 新增 JNI → `whatsapp-rust` 调用 → 事件回执路径已实现并通过可控桥测试；**没有真实已登录账号做网络验收**，真实服务器是否接受由真机校准。

@@ -531,6 +531,7 @@ fun ChatDeskBridgeStyledChatDetailScreen(store: ChatDeskStore, chatJid: String, 
     var pollVoteTargetId by remember { mutableStateOf<String?>(null) }
     var pollVoteSelected by remember { mutableStateOf<Set<String>>(emptySet()) }
     var showCreateGroupDialog by remember { mutableStateOf(false) }
+    var confirmChatClear by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(showMenu, chatKey, connected) {
         if (showMenu && connected) manager.refreshBlockState(chatKey)
     }
@@ -914,6 +915,13 @@ fun ChatDeskBridgeStyledChatDetailScreen(store: ChatDeskStore, chatJid: String, 
                             Spacer(Modifier.height(9.dp))
                             DsButton("重发", { manager.retryMessage(chatJid, target); actionTargetId = null }, kind = ButtonKind.Soft, icon = "send", small = true)
                         }
+                        Spacer(Modifier.height(9.dp))
+                        DsButton(
+                            if (target.starred) "取消星标" else "标星",
+                            { manager.setStarred(chatJid, target, !target.starred); actionTargetId = null },
+                            kind = ButtonKind.Soft, icon = "check", small = true,
+                            enabled = connected && !target.deleted && "$chatKey|${target.id}" !in manager.pendingStars
+                        )
                         if (target.fromMe) {
                             Spacer(Modifier.height(9.dp))
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -987,6 +995,11 @@ fun ChatDeskBridgeStyledChatDetailScreen(store: ChatDeskStore, chatJid: String, 
                         }, kind = ButtonKind.Soft, icon = option.icon, enabled = connected && !actionBusy)
                         Spacer(Modifier.height(8.dp))
                     }
+                    Text("清空与删除（WhatsApp）", color = c.text, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(bottom = 5.dp))
+                    DsButton("清空聊天记录", { showMenu = false; confirmChatClear = "clear" }, kind = ButtonKind.Soft, icon = "delete", enabled = connected && !actionBusy)
+                    Spacer(Modifier.height(8.dp))
+                    DsButton("删除聊天", { showMenu = false; confirmChatClear = "delete" }, kind = ButtonKind.Soft, icon = "delete", enabled = connected && !actionBusy)
+                    Spacer(Modifier.height(8.dp))
                     if (actionBusy) {
                         Text("正在等待 WhatsApp 确认…", color = c.text2, fontSize = 11.5.sp, modifier = Modifier.padding(bottom = 6.dp))
                     }
@@ -1103,6 +1116,15 @@ fun ChatDeskBridgeStyledChatDetailScreen(store: ChatDeskStore, chatJid: String, 
     }
     if (showCreateGroupDialog) {
         GroupCreateDialog(manager, "", onDismiss = { showCreateGroupDialog = false })
+    }
+    confirmChatClear?.let { action ->
+        AlertDialog(
+            onDismissRequest = { confirmChatClear = null },
+            title = { Text(if (action == "clear") "清空聊天记录？" else "删除聊天？") },
+            text = { Text(if (action == "clear") "会向 WhatsApp 提交清空此聊天的操作；成功回执后才清除本机显示，不会删除设备上的其他文件。" else "会向 WhatsApp 提交删除此聊天的操作；成功后本机列表移除该会话与缓存消息。") },
+            confirmButton = { TextButton({ val target = action; confirmChatClear = null; manager.performChatAction(chatKey, target) }) { Text(if (action == "clear") "清空" else "删除", color = c.danger) } },
+            dismissButton = { TextButton({ confirmChatClear = null }) { Text("取消") } }
+        )
     }
     pendingAttachment?.let { pending ->
         BridgeSendConfirmDialog(
