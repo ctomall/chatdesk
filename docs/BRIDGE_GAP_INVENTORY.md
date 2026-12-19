@@ -1,0 +1,135 @@
+# ChatDesk × 自有 WhatsApp Rust 桥 · 缺口盘点与接入清单
+
+日期：2026-12-19。基线：ChatDesk 原生 4.42.0（前端视觉基准 v1.0.2）+ 自有桥 `rust/chatdesk-bridge`，上游 `whatsapp-rust` 固定 rev `3aedaaaa5e5bb8e3963ee31d3e0f7930bbe755a0`。
+
+> 本文件只做盘点与设计，不改前端样式。本文中的“Rust 可用”均为对本地 Cargo checkout（`whatsapp-rust` rev `3aedaaa`）公开 API 的只读核对；**没有真机联网验证过的条目都不得写成已验收**。
+
+## 0. 实际工程位置（用户占位符对应的真实路径）
+
+| 角色 | 真实位置 |
+|---|---|
+| 前端工程（Kotlin + Compose 原生） | `C:\Users\sdkmgj\Documents\deepseek-harness\default-workspace\chatdesk-native\app` |
+| 前端视觉基准（v1.0.2 发布于 `chatdesk-prototype`） | `C:\Users\sdkmgj\Documents\deepseek-harness\default-workspace\chatdesk-prototype` |
+| Rust 桥接工程（ChatDesk 自有 crate） | `C:\Users\sdkmgj\Documents\deepseek-harness\default-workspace\chatdesk-native\rust\chatdesk-bridge`（`src/lib.rs`，单文件 JNI） |
+| 上游协议库源码（核对用） | `C:\Users\sdkmgj\.cargo\git\checkouts\whatsapp-rust-bb461fd7d44a13f6\3aedaaa`（依赖 rev 同上） |
+| 本仓库 | `C:\Users\sdkmgj\Documents\deepseek-harness\default-workspace\chatdesk-native` |
+
+## 1. 已接通（现状；35 个 JNI 导出）
+
+| 能力组 | 已实现 | 桥接口 / 事件 |
+|---|---|---|
+| 连接 / 配对 | 初始化、二维码、手机号配对码、连接/断开/登出、自有 JID | `nativeInit/Connect/RequestPairCode/Disconnect/Shutdown/IsConnected/IsLoggedIn/OwnJid`；`bridge.state/pairing.qr/pairing.code` |
+| 收发核心 | 文本；图片、视频、文件、音频发送；已保存消息/历史同步；联系人姓名回填；LID↔PN 映射 | `nativeSendTextMessage/SendImage/SendVideo/SendDocument/SendAudio`；`message.received/sent/contacts.names/identity.mappings/history.progress/chat.history` |
+| 附加发送 | 位置、联系人名片、创建投票；表情反应、编辑、撤回、发送失败重发、单条取消/请求安全边界 | `nativeSendLocation/SendContact/SendPoll/SendReaction/EditMessage/RevokeMessage` |
+| 回执 | 私聊已读、群聊逐条已读、语音已播放、发送结果 | `nativeMarkRead/MarkGroupRead/MarkPlayed`；`message.receipt` |
+| 入站媒体 | 图片、语音、视频、文件、贴纸的按需下载 → 本地路径 → 预览/播放/外部打开/重试 | `nativeMediaAvailable/DownloadImage/DownloadAudio/DownloadDocument/DownloadVideo/DownloadSticker`；`media.downloaded/media.failed` |
+| 会话操作 | 归档/取消归档、置顶/取消置顶、静音/取消静音；私聊拉黑/解除拉黑与状态查询 | `nativeChatAction/BlockContact/BlockingState`；`chat.action_result/contact.block_result/contact.block_state` |
+| 本人资料 | 推送名称、About 文本更新/清除 | `nativeSetPushName/SetAboutText`；`profile.push_name_result/profile.about_result` |
+| 号码核验 | 新建会话时核验显式输入的国际号码是否为 WhatsApp 用户 | `nativeResolvePhone`；`contact.resolved` |
+| 本机数据 | 草稿、常用语、本机记录、本机近况、本机通话记录、本机联系人均为本地工作台数据（不是 WhatsApp） | 无网络接口；不要把它们冒充为 WhatsApp 能力 |
+
+已有自动化：90 项 JVM/Robolectric 测试、2 项模拟器设备交互测试（可控测试桥回放，非真实账号网络）。
+
+## 2. 仍显示「未接入 / 暂不支持」的入口（完整清单）
+
+行号对应当前工作树（2026-12-19）。`✱` = 需先确认需求范围（见 §4）。
+
+### 2.1 群组 / 社区
+
+| ID | 前端入口（当前行为） | Rust 侧可用 API（已核对） | 需要补的桥接口 / 事件 | 范围 |
+|---|---|---|---|---|
+| G1 | 聊天页右上「会话选项 → 更多 → 新建群组」：提示「新建群组尚未接入，未创建群组」；`ChatDeskBridgeVisualChat.kt:775` | `groups().create_group(GroupCreateOptions)` | `nativeCreateGroup(requestId, subject, participantJidsText)` → `group.action_result {action:"create", ok, groupJid, message}` | 清楚，可直接做 |
+| G2 | 资料页「群成员与群资料尚未接入」`WhatsAppPeerScreen.kt:143`；群聊目前只显示「群组 · 点击查看资料」 | `groups().fetch_metadata(jid)`, `fetch_overviews`, `list_participating` | `nativeGroupInfo(requestId, groupJid)` → `group.info_result {subject, description, participants:[{jid, phone, name, role/isAdmin}], announce, locked, ephemeral, inviteLink}`；`group.updated` 实时刷新 | 清楚，可直接做 |
+| G3 | 资料页「与 <name> 建立群组」`WhatsAppPeerScreen.kt:147`：提示未接入 | `create_group`（把当前联系人作为 participants） | 复用 G1：用当前会话 JID 预填参与者 → `nativeCreateGroup` | 清楚，可直接做 |
+| G4 | 资料页「添加到群组」`WhatsAppPeerScreen.kt:148`：提示未接入 | `groups().add_participants(group, participants)`；`fetch_overviews` 选择目标群 | 先 `group.list` → 选择目标群 → `nativeGroupAction(requestId, groupJid, "addParticipants", payload)` | 清楚，可直接做 |
+| G5 | 群资料/群管理（改名、描述、公告、成员加入/移除/升管理员/降级/退出、邀请链接、入群审批、申请加入）——当前没有完整 UI，但协议 API 齐全 | `set_subject/set_description/set_announce/set_locked/set_ephemeral/set_membership_approval/set_member_add_mode/...`, `remove_participants/promote_participants/demote_participants/get_invite_link/get_invite_info/join_with_invite_code/leave` | 统一 `nativeGroupAction(requestId, groupJid, action, payload)` + `group.action_result`；事件 `group.updated` | UI 落点需对齐 v1.0.2 原版（不能新增样式） |
+| G6 | 群成员点击后的有限资料、群内成员名/头像 | `fetch_metadata` participants、`pictures`；现有 `contact.names` 可复用 | `group.member`/`contact.info` 查询，头像下载见 P8 | 依赖 G2/P8 |
+
+### 2.2 隐私 / 联系人 / 资料
+
+| ID | 前端入口（当前行为） | Rust 侧可用 API（已核对） | 需要补的桥接口 / 事件 | 范围 |
+|---|---|---|---|---|
+| P1 | 资料页「聊天锁定」`WhatsAppPeerScreen.kt:135`：提示「本机聊天锁尚未接入」 | `chat_actions().lock_chat(jid)` / `unlock_chat(jid)`；事件 `EventKind::LockChatUpdate`；app-state schema `LOCK_CHAT` | 扩展 `nativeChatAction` 的 action：`lock` / `unlock`；前端 `ChatDeskThread` 增加 `locked` 字段、`LockChatUpdate` → `chat.locked` 事件 | 清楚，可直接做 |
+| P2 | 聊天菜单「举报」`ChatDeskBridgeVisualChat.kt:772`、资料页「举报」`WhatsAppPeerScreen.kt:155`：目前只 toast | `client.send_spam_report(SpamReportRequest{message_id, message_timestamp, from_jid, group_jid, participant_jid, group_subject, spam_flow, raw_message,...})` | `nativeReportSpam(requestId, chatJid, messageId, senderJid, timestamp, raw?)` → `report.result {requestId, ok, reportId, message}` | 需确认：按“某条消息”举报还是“联系人/群”举报（协议实际需要消息） |
+| P3 | 聊天菜单「添加到联系人」`ChatDeskBridgeVisualChat.kt:770`、资料页「添加到联系人」`WhatsAppPeerScreen.kt:131`：提示「系统通讯录写入尚未接入」 | `chat_actions().save_contact(jid, full_name, first_name, save_on_primary_addressbook)`、`remove_contact(jid)`；`EventKind::ContactUpdate` 同步事件 | `nativeSaveContact(requestId, jid, fullName, firstName)` → `contact.action_result`；并监听 `ContactUpdate` 更新 `blocked/saved` 状态 | 需确认：写 WhatsApp 联系人（app-state）还是写 Android 系统通讯录（后者需 `WRITE_CONTACTS` 权限与系统 UI） |
+| P4 | 资料页「添加到列表」`WhatsAppPeerScreen.kt:128`、原版菜单「添加到列表」`MenuAndDialogs.kt:88`、设置「管理列表」`SettingsScreens.kt:203`：提示未接入 | `labels().view()`, `create_label(name)`, `add_chat_label(jid,labelId)`, `remove_chat_label`, `delete_label`；事件 `LabelEditUpdate/LabelAssociationUpdate` | `nativeLabelsView(requestId)` → `labels.result {labels:[{id,name,color?}]}`；`nativeLabelAction(requestId, action, chatJid, labelId, name)` → `label.action_result`；接收 `label.updated` | 需确认「列表」= WhatsApp Labels（推荐），不是自建本地标签 |
+| P5 | 资料页「通知」`WhatsAppPeerScreen.kt:133`：提示「通知设置尚未接入」 | `chat_actions().mute_chat/unmute_chat` 已有；没有单独“每聊天通知开关”高层 API | 已有 mute/unmute 直接落到资料页这一行（显示静音状态），不需要新 JNI；系统通知权限仍需另做 | 需确认是“每会话静音”还是 Android 系统通知设置 |
+| P6 | 资料页「影音内容可见度」`WhatsAppPeerScreen.kt:134`：提示未接入 | **未在 rev 3aedaaa 公开 API / EventKind 中找到 `media visibility` 的高层接口或事件**。不能确认单靠现成 API 可实现 | 若必须做：研究 WhatsApp app-state 的 `media_visibility` 原始 schema 并加低层调用（风险/收益需评估）；否则按 §4 选项处理 | ✱ 需确认（当前无现成协议 API） |
+| P7 | 资料页「添加备注」`WhatsAppPeerScreen.kt:129`：提示未接入 | **未在 rev 3aedaaa 公开 API 中找到 contact note/notes 的写入接口** | 不太可能“真接 WhatsApp”；可作为**本机备注**真正落盘并显示在资料页（不冒充 WhatsApp） | ✱ 需确认（本地备注 vs 不做） |
+| P8 | 资料页底部「头像为占位。在线状态、个性签名及认证尚未读取」`WhatsAppPeerScreen.kt:157`；列表/聊天头像全部是色块占位 | `pictures().lookup(...)`（头像/缩略图）、`presence().subscribe(jid)`/`unsubscribe`、`presence().set_available/unavailable`、`get_user_info(jid)`（Business/verified 名称等）；事件 `PictureUpdate/Presence/ChatPresence/UserAboutUpdate/ContactUpdated`；`profile().set_profile_picture/remove_profile_picture` | `nativeFetchProfilePicture(requestId,jid,kind)` + `profile.picture_result`（下载本地路径）；`nativeSubscribePresence(jid)` + `presence.updated {jid,state,lastSeen}`；`nativeFetchPeerInfo(requestId,jid)` → `contact.info_result {about, pushName, businessName, verifiedName, ...}`；`nativeSetProfilePicture(path,mime)` → `profile.picture_upload_result` | 清楚的部分可直接做；认证认证名依赖商务资料；隐私范围需确认（仅当前聊天订阅，不批量扫） |
+| P9 | 资料页「群成员/群资料」与「共同群组」「拉黑群组」`WhatsAppPeerScreen.kt:143,150`：提示未接入；群组拉黑被 `isPrivateBlockTarget` 拒绝 | 成员：见 G2；共同群组：可用 `fetch_overviews/list_participating` + 元数据 participants 交集推导（无独立 `sharedGroups` API）；群拉黑：`blocking()` 只支持私聊（当前限制） | G2 的 `group.info_result`；共同群组可在 G2 之后做本地推导；群拉黑需要先确认协议是否允许（不建议伪造） | 共同群组清楚；群拉黑需确认 |
+| P10 | 群聊/联系人「在线状态、最后上线」与输入中状态 | `presence` + `ChatPresence` 事件；`chatstate().send_composing/send_recording/send_paused`（出站） | `nativeSubscribePresence` + `nativeSendChatState(chatJid,state)`；事件 `presence.updated/chatstate.updated` | 需确认是否只对当前开放会话订阅（隐私/限流） |
+
+### 2.3 消息内互动 / 内容
+
+| ID | 前端入口（当前行为） | Rust 侧可用 API（已核对） | 需要补的桥接口 / 事件 | 范围 |
+|---|---|---|---|---|
+| M1 | 投票气泡底部 `ChatDeskBridgeVisualChat.kt:999`「投票仅展示问题与选项；本版本暂不支持在 ChatDesk 内投票」；指南 `ChatDeskBridgeGuide.kt:32` | `polls().vote(&PollRef, &[String])`, `vote_raw`, `aggregate_votes`, `decrypt_vote`；要保留投票创建消息的 `messageSecret` | `nativeVotePoll(requestId, chatJid, pollMessageId, senderJid, optionNamesText)` → `poll.vote_result {requestId, ok, message}`；入站 `poll_update` 聚合 → `poll.updated {chatJid, messageId, votes:[{voter,votedOptions}], tallies}`；Rust 需要像 `MEDIA_MESSAGES` 一样保留 poll 原始消息/secret | 清楚，可直接做（需谨慎处理 secret 与测试） |
+| M2 | 投票参与/票数（同上） | 同上 + `polls().create()` 的 `CreatedPoll` 有 `poll_ref()` | 前端 `ChatDeskLine` 增加 `pollVotes` / `pollSelectable` / 选择状态；选项可点选，多选按 `selectableCount` 限制 | 清楚，可直接做 |
+| M3 | 本机聊天的「语音输入」`ChatScreens.kt:310`：toast「语音输入尚未接入」；本机 câmera 提示 `ChatScreens.kt:317` | 不属于 WhatsApp 协议：Android `SpeechRecognizer` / 系统相机 | 与 Rust 桥无关；若纳入，走 Android 系统能力与权限 | ✱ 需确认是否属于“完全打通”范围 |
+| M4 | 指南 `ChatDeskBridgeGuide.kt:52`列出的未支持消息类型：OGG/Opus 原生语音条、视频内置播放器/转码、View Once、消失消息等；`ChatDeskBridgeData.kt:711` 的 `UNSUPPORTED` 占位 | 上游消息结构有 audio/video/contextInfo/viewOnce 等；是否可做取决于解码/播放器；`whatsapp-rust` 可解析 message；没有现成“转码”能力 | 需要逐项：原生 Opus 播放、ExoPlayer/Media3 视频、view-once 显示/销毁、disappearing timer 处理等 | ✱ 其中转码/内置播放器会改前端实现，需确认是否要求本轮包含（不改视觉的前提下可以用系统播放器打开） |
+| M5 | 指南未提但协议已有、当前 UI 未接的：引用回复、消息星标、清除/删除聊天、输入状态、已读隐私、链接预览开关、定时/消失消息等 | `chat_actions().star_message/unstar_message/delete_chat/clear_chat`、`SendRequest` 通用发送、`chatstate`、`set_link_previews_disabled`、`set_ephemeral` 等 | 视范围补：`nativeStarMessage` → `star.result`；`nativeDeleteChat/clearChat` 加入 chat action；`nativeSendTextMessage` 可加可选 quotedMessageId；`nativeSendChatState`；等等 | ✱ 需要确认是否必须做（用户当前未标注为「未接入」，但属于“完全打通”） |
+
+### 2.4 附件面板与业务目录
+
+| ID | 前端入口（当前行为） | Rust 侧可用 API（已核对） | 需要补的桥接口 / 事件 | 范围 |
+|---|---|---|---|---|
+| C1 | 聊天输入栏附件「目录」`ChatDeskBridgeVisualChat.kt:692`：toast「商品目录尚未接入，不会发送示例商品」；设置/工具「目录」`SettingsScreens.kt:360` 也提示未接入 | `business().get_catalog(jid, CatalogOptions)`, `get_collections`, `get_order`；`business().update_profile` 等；**未核对到高层“发送商品卡片”API**（可用通用 `SendRequest` 构造 product message，需要验证） | `nativeCatalogGet(requestId, jid)` → `catalog.result {products:[{id,title,description,price,currency,image?,...}]}`；`nativeCatalogSendProduct(requestId, chatJid, businessJid, productId)`（若通用发送可行）；还有 collections / product detail | ✱ 需确认：只看/发送某个 WhatsApp Business 账号的目录？自己必须是 Business 账号并有商品；没有商品时只能如实空态 |
+| C2 | 本机「推广」「常用语」「问候消息」「离开消息」`SettingsScreens.kt` 等 | 这些当前是本机文案/工具，属于本地功能；WhatsApp 自动回复/群发不在协议 API 里 | 不需要桥接口；保持本机（不要用它们冒充 WhatsApp 自动化）；如要“自动回复”是产品新能力 | 明确不要伪造 |
+
+### 2.5 状态 / 更新
+
+| ID | 前端入口（当前行为） | Rust 侧可用 API（已核对） | 需要补的桥接口 / 事件 | 范围 |
+|---|---|---|---|---|
+| S1 | 工具「更新/本机近况」只有本地近况；指南说「WhatsApp 状态/动态」暂不支持；`CallAndStories.kt:125` 近况仅本机展示 | `status().send_text(text, background_argb, font, recipients, StatusSendOptions)`, `send_image`, `send_video`, `revoke`；入站状态可作为 `status@broadcast` 的 `Messages` 到达（当前桥 `message_kind` 未处理 status 专属字段）；无独立 `StatusUpdate` EventKind | `nativeSendStatusText/SendStatusMedia` + `status.send_result`；入站 `message.received` 扩展 `status@broadcast` → `status.updated`；`nativeStatusRevoke(messageId)`；`status.viewed`（`message.receipt` 在 own status 上） | ✱ 需确认：状态发布走协议还是调起官方 WhatsApp 分享；「更新」页是否改为 WhatsApp 状态（会与现有「本机近况」文案/入口冲突） |
+| S2 | 状态查看/点赞/回复/查看者列表：无入口（当前无状态数据） | `status` API；回复/反应可用通用 send（需要验证引用/ reaction 结构）；Wupp v1.1.2 用 `nativeSendStatusReply/Reaction` 实现过 | `nativeSendStatusReply(...)`, `nativeSendStatusReaction(...)`, `nativeStatusViewers(...)`；事件 `status.reacted/updated` | ✱ 与 S1 一并确认范围与 UI 落点 |
+
+### 2.6 通话
+
+| ID | 前端入口（当前行为） | Rust 侧可用 API（已核对） | 需要补的桥接口 / 事件 | 范围 |
+|---|---|---|---|---|
+| V1 | 聊天页右上摄像头按钮 `ChatDeskBridgeVisualChat.kt:765,767`：toast「WhatsApp 通话尚未接入，不会拨打系统电话」；底部「本机通话」是系统拨号记录 | `client.voip()`：`call(peer)`, `accept(incoming)`, `reject`, `terminate`, `set_muted?`, `set_video_enabled?`, `group_call`, call link 等；事件 `EventKind::IncomingCall/MissedCall/CallEndedElsewhere`；`voip` 模块含媒体与 relay 支持（whatsapp-rust 需要相应 features/transport） | `nativeCallStart(requestId, chatJid, video)`、`nativeCallAccept/Reject/Terminate`、`nativeSetCallMute/Video` → `call.incoming/call.state/call.ended`；Kotlin 还需前台服务、音频/视频采集与播放、Telecom/通知、权限（麦克风/相机/蓝牙/音频焦点） | ✱ **必须确认**：完整语音+视频实时通话是一个独立的硬工程（且只能真机/真账号验证），工作量远大于其余条目；是否本期做、是否只做信令/通话记录、是否允许新增通话界面 |
+
+## 3. 需要新增 / 补齐的桥接口（按批次）
+
+### 批 1（不用等范围确认，先做）
+1. `nativeChatAction`：`lock` / `unlock`（已有 `chat_actions().lock_chat/unlock_chat`）；`chat.action_result` 复用；新增 `chat.locked` 事件（`LockChatUpdate`）与 `ChatDeskThread.locked`。
+2. `nativeVotePoll(requestId, chatJid, messageId, creatorJid, optionsText)` + `poll.vote_result` + `poll.updated` 聚合事件；Rust 端保留 poll message secret；Kotlin `ChatDeskLine` 增加票数/自己的投票。
+3. `nativeReportSpam(requestId, chatJid, messageId, senderJid, timestampMs, groupJid?)` + `report.result`；前端聊天/资料「举报」接上（选择消息场景需要确认，先支持最新一条收到的消息为举报对象）。
+4. `nativeLabelsView` + `nativeLabelAction`（`view/create/addChat/removeChat/delete`），事件 `labels.result`/`label.action_result`/`label.updated`；接资料页「添加到列表」与设置「管理列表」。
+5. `nativeSaveContact`（+ `removeContact`）→ `contact.action_result`；接「添加到联系人」（WhatsApp app-state）。
+6. `nativeFetchProfilePicture`、`nativeSubscribePresence`、`nativeFetchPeerInfo`、`nativeSendChatState` + 对应事件；接真实头像、在线/签名/认证、输入状态。
+7. `nativeGroupInfo`、`nativeCreateGroup`、`nativeGroupAction`（add/remove/promote/demote/leave/subject/description/announce/locked/inviteLink/...）+ `group.info_result` / `group.action_result` / `group.updated`；接群资料/成员/建群/加群/退群等。
+8. `nativeStarMessage`/`nativeUnstarMessage`、`nativeDeleteChat`/`nativeClearChat`（复用既有 chat_actions）以及可选引用回复参数（`quotedMessageId`）。
+9. 事件补全：`GroupUpdate`、`LabelEditUpdate`、`LabelAssociationUpdate`、`LockChatUpdate`、`StarUpdate`、`DeleteChatUpdate`、`ClearChatUpdate`、`Presence`、`ChatPresence`、`PictureUpdate`、`UserAboutUpdate`、`ContactUpdate`。
+
+### 批 2（按确认结果）
+- 状态：`nativeSendStatusText/SendStatusMedia/StatusRevoke`，入站 `status@broadcast` 归一化为 `status.updated`，`status.viewed` 事件；回复/反应用通用发送构造（需先做最小验证）。
+- 通话：`nativeCall*` + Kotlin 通话管线（仅当用户确认）。
+- 业务目录：`nativeCatalogGet/Collections/GetOrder` + 商品发送（验证通用发送）；仅当用户确认并具备 Business 目录。
+- 没有协议 API 的条目：`添加备注` → 本机真备注或不做；`影音内容可见度` → 继续研究 app-state 或不做；`语音输入` → Android SpeechRecognizer（如纳入）。
+
+## 4. 必须先由用户确认的范围（否则不应擅自开工或假装接通）
+
+| 编号 | 问题 | 选项 / 建议 |
+|---|---|---|
+| Q1 | **VoIP 语音/视频通话**做到什么程度？ | A 推荐：先不做实时媒体，仅保留入口并等单独立项；B 只做信令/通话记录；C 完整语音+视频通话（独立大工程，必须真机验证）。原按钮位置不能改。 |
+| Q2 | **WhatsApp 状态/动态**的范围与落点？ | A 协议直接发布+查看+回复/反应，并在「更新」页替换本机近况入口；B 只在 ChatDesk 查看/回复，发布仍分享给官方 WhatsApp；C 仅查看。注意现有「更新」页是「本机近况」，直接替换涉及文案/入口改动。 |
+| Q3 | **没有现成协议 API 的「添加备注」「影音内容可见度」**怎么处理？ | A 推荐：做成真正的本机功能并明确标注（不冒充 WhatsApp）；B 保持明确不支持提示；C 要求继续研究 WhatsApp app-state 原始 schema 后再做。 |
+| Q4 | **目录 / 商业能力**是否纳入？ | A 只读取并展示某个 Business 账号的目录；B 还要在聊天里发送商品卡片；C 本轮不做。需要用户本人账号是 WhatsApp Business 且有目录数据。 |
+| Q5 | **「添加到联系人」的目标**？ | A 推荐：WhatsApp app-state `save_contact`（协议联系人）；B 同时写 Android 系统通讯录（要 `WRITE_CONTACTS` 权限与系统确认）；C 只做系统通讯录。 |
+| Q6 | **未标注但协议可做的能力**是否要在本轮纳入？包括引用回复、消息星标、清空/删除聊天、输入状态、已读隐私开关、消失消息、链接预览开关等。 | A 推荐：纳入“完全打通”清单，按协议能力逐项；B 只做目前显示「未接入」的条目，其余另列。 |
+| Q7 | **语音输入**（本机聊天里的 toast）是否要接 Android SpeechRecognizer？它不属于 WhatsApp 协议。 | A 纳入；B 不在本轮（推荐先专注协议桥）。 |
+
+**未确认前的默认做法**：只推进 §3 批 1 中标注“清楚”的条目（不改视觉与文案布局，新增的只是原入口背后的真实执行与状态展示）；Q1–Q7 涉及的实现不会提前硬塞；不会为任何未确认项编造假成功或假按钮。
+
+## 5. 推进顺序（建议）
+
+1. **批 1a**：chat lock、举报、投票（+票数）——小接口闭环，先验证新增 JNI/事件/前端接入模式。
+2. **批 1b**：群组资料/成员、建群/加群/群管理；标签/列表；保存联系人；头像/在线/签名；star/clear/delete/quote 等按 Q6。
+3. **批 1c**：事件补全与全部新增入口的集成测试（不可用测试桥回放冒充真实账号网络验证）。
+4. **批 2**：按 Q1–Q7 的答复做状态、通话、目录、无协议 API 项。
+5. 全部完成后：双 ABI 构建、签名校验、设备证据、验看 APK，更新 `V102_PREVIEW_DELIVERY.md` 与功能清单；每批不擅自发正式版本。
+
+---
+范围确认后，本文件会随实施更新状态（未接入 → 已接通 / 仅本机 / 不做）。
