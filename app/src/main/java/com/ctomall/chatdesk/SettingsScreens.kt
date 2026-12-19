@@ -172,7 +172,7 @@ private fun DevicesDetail(store: ChatDeskStore) {
 private fun AccountDetail(store: ChatDeskStore) {
     val c = dsColors
     Column(Modifier.fillMaxWidth().padding(top = 10.dp)) {
-        DsInfoNote("本地账户", "当前为 ChatDesk 本机模式。联系人、记录、设置只保存在这台设备，不会连接 WhatsApp 账号或上传到服务器。")
+        DsInfoNote("本地账户", "这里管理的是 ChatDesk 本机工作台资料（联系人、记录、偏好），只保存在这台设备，不会上传服务器。若要关联或更新本人 WhatsApp 账号资料，请到「已关联的设备」连接自有 Rust 协议桥；或在「个人资料」的 WhatsApp 资料区提交推送名称/个性签名。")
         Spacer(Modifier.height(12.dp))
         DsSettingsRow("person", "个人资料", "本机用户", { store.openSheet(SheetKind.Profile) })
         Spacer(Modifier.height(6.dp))

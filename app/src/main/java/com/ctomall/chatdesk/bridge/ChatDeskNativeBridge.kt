@@ -55,6 +55,8 @@ object ChatDeskNativeBridge {
     private external fun nativeChatAction(requestId: String, chatJid: String, action: String): Boolean
     private external fun nativeBlockContact(requestId: String, chatJid: String, block: Boolean): Boolean
     private external fun nativeBlockingState(requestId: String, chatJid: String): Boolean
+    private external fun nativeSetPushName(requestId: String, name: String): Boolean
+    private external fun nativeSetAboutText(requestId: String, text: String): Boolean
 
     fun version(): String = if (isLoaded) runCatching { nativeVersion() }.getOrDefault("") else ""
     fun init(filesDir: String, listener: BridgeEventListener): Boolean =
@@ -114,4 +116,8 @@ object ChatDeskNativeBridge {
         isLoaded && requestId.isNotBlank() && chatJid.isNotBlank() && runCatching { nativeBlockContact(requestId, chatJid, block) }.getOrDefault(false)
     fun blockingState(requestId: String, chatJid: String): Boolean =
         isLoaded && requestId.isNotBlank() && chatJid.isNotBlank() && runCatching { nativeBlockingState(requestId, chatJid) }.getOrDefault(false)
+    fun setPushName(requestId: String, name: String): Boolean =
+        isLoaded && requestId.isNotBlank() && name.isNotBlank() && runCatching { nativeSetPushName(requestId, name) }.getOrDefault(false)
+    fun setAboutText(requestId: String, text: String): Boolean =
+        isLoaded && requestId.isNotBlank() && runCatching { nativeSetAboutText(requestId, text) }.getOrDefault(false)
 }

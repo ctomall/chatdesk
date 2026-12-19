@@ -233,4 +233,50 @@ class ChatDeskBridgeContractTest {
             assertTrue(next.lastEventType == "contact.block_result" || next.lastEventType == "contact.block_state")
         }
     }
+
+    @Test fun profileResultsParseSyncPendingAndNeverMarkBridgeDisconnected() {
+        val connected = ChatDeskBridgeSnapshot(phase = "connected", connected = true, loggedIn = true)
+        val synced = ChatDeskEventEnvelope.parse(
+            "profile.push_name_result",
+            envelope("profile.push_name_result", """{"requestId":"pn-1","name":"小林","ok":true,"syncPending":false,"message":"WhatsApp 推送名称已更新并同步"}""")
+        ) as ChatDeskBridgeEvent.PushNameResult
+        assertEquals("pn-1", synced.requestId)
+        assertEquals("小林", synced.name)
+        assertTrue(synced.ok)
+        assertFalse(synced.syncPending)
+        val pending = ChatDeskEventEnvelope.parse(
+            "profile.push_name_result",
+            envelope("profile.push_name_result", """{"requestId":"pn-2","name":"小林","ok":true,"syncPending":true,"message":"推送名称已生效，但同步到其他设备尚未完成"}""")
+        ) as ChatDeskBridgeEvent.PushNameResult
+        assertTrue(pending.ok)
+        assertTrue(pending.syncPending)
+        val failed = ChatDeskEventEnvelope.parse(
+            "profile.push_name_result",
+            envelope("profile.push_name_result", """{"requestId":"pn-3","name":"小林","ok":false,"syncPending":false,"message":"WhatsApp 未确认资料更新"}""")
+        ) as ChatDeskBridgeEvent.PushNameResult
+        assertFalse(failed.ok)
+        val about = ChatDeskEventEnvelope.parse(
+            "profile.about_result",
+            envelope("profile.about_result", """{"requestId":"ab-1","ok":true,"cleared":false,"message":"WhatsApp 个性签名已更新"}""")
+        ) as ChatDeskBridgeEvent.AboutResult
+        assertEquals("ab-1", about.requestId)
+        assertTrue(about.ok)
+        assertFalse(about.cleared)
+        val cleared = ChatDeskEventEnvelope.parse(
+            "profile.about_result",
+            envelope("profile.about_result", """{"requestId":"ab-2","ok":true,"cleared":true,"message":"已清除 WhatsApp 个性签名"}""")
+        ) as ChatDeskBridgeEvent.AboutResult
+        assertTrue(cleared.cleared)
+        val aboutFailed = ChatDeskEventEnvelope.parse(
+            "profile.about_result",
+            envelope("profile.about_result", """{"requestId":"ab-3","ok":false,"cleared":false,"message":"尚未连接 WhatsApp，资料未更新"}""")
+        ) as ChatDeskBridgeEvent.AboutResult
+        assertFalse(aboutFailed.ok)
+        for (event in listOf<ChatDeskBridgeEvent>(synced, pending, failed, about, cleared, aboutFailed)) {
+            val next = ChatDeskEventEnvelope.reduce(connected, event)
+            assertTrue(next.connected)
+            assertEquals("connected", next.phase)
+            assertTrue(next.lastEventType == "profile.push_name_result" || next.lastEventType == "profile.about_result")
+        }
+    }
 }

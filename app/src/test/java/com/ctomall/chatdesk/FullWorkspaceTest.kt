@@ -32,9 +32,9 @@ class FullWorkspaceTest {
         assertTrue(store.data.messages.isEmpty())
         assertTrue(store.data.settings.quickReplies.isEmpty())
         assertTrue(store.data.settings.greetingText.isEmpty() && store.data.settings.awayText.isEmpty())
-        assertEquals("4.36.0", BuildConfig.VERSION_NAME)
-        assertEquals(4036000, BuildConfig.VERSION_CODE)
-        assertTrue(BuildConfig.VERSION_CODE > 4035000)
+        assertEquals("4.37.0", BuildConfig.VERSION_NAME)
+        assertEquals(4037000, BuildConfig.VERSION_CODE)
+        assertTrue(BuildConfig.VERSION_CODE > 4036000)
     }
 
     @Test fun localContactRecordFavoriteAndDialerAreRealLocalActions() {
@@ -150,6 +150,13 @@ class FullWorkspaceTest {
         compose.onNodeWithText("草稿、归档、未读与状态").assertExists()
         compose.onNodeWithText("去聊天列表").assertExists()
         compose.runOnIdle { store.goBack() }
+        compose.waitForIdle()
+        compose.runOnIdle { store.openSheet(SheetKind.Profile) }
+        compose.waitForIdle()
+        compose.onNodeWithText("WhatsApp 资料（真实后端）").assertExists()
+        compose.onNodeWithText("更新 WhatsApp 推送名称").assertExists()
+        compose.onNodeWithText("清除 WhatsApp 个性签名").assertExists()
+        compose.runOnIdle { store.dismissTransientOverlays() }
         compose.waitForIdle()
         val id = store.addLocalContact("本机联系人","67890")!!
         compose.runOnIdle { store.openChat(id) }

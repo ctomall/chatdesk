@@ -45,6 +45,8 @@ var pendingChatActions by mutableStateOf<Map<String, String>>(emptyMap())
     private set
 var pendingBlockRequests by mutableStateOf<Map<String, PendingBlockRequest>>(emptyMap())
     private set
+var profileUi by mutableStateOf(ChatDeskProfileUi())
+    private set
 
     val isNativeLoaded: Boolean get() = ChatDeskNativeBridge.isLoaded
     val nativeError: String get() = ChatDeskNativeBridge.loadError?.message.orEmpty()
@@ -189,6 +191,56 @@ messages = raw.messages.mapValues { (_, lines) -> lines.map { line -> if (line.t
         }
     }
 
+    /** Submits a real WhatsApp push-name update; result arrives via `profile.push_name_result`. */
+    fun setPushName(raw: String) {
+        val name = ChatDeskProfilePolicy.pushNameInput(raw)
+        if (name == null) {
+            val message = ChatDeskProfilePolicy.pushNameValidationError(raw).orEmpty()
+            profileUi = profileUi.copy(pushNamePending = false, pushNameMessage = message, pushNameOk = false)
+            toast(message)
+            return
+        }
+        if (state.phase != "connected" || !initialized) {
+            val message = "尚未连接 WhatsApp，资料未更新"
+            profileUi = profileUi.copy(pushNamePending = false, pushNameMessage = message, pushNameOk = false)
+            toast(message)
+            return
+        }
+        if (profileUi.pushNamePending) return
+        val requestId = "pushname-${System.currentTimeMillis()}-${System.nanoTime()}"
+        profileUi = profileUi.copy(pushNameRequestId = requestId, pushNamePending = true, pushNameMessage = "", pushNameOk = null)
+        scope.launch {
+            val dispatched = ChatDeskNativeBridge.setPushName(requestId, name)
+            if (!dispatched) main.post {
+                if (profileUi.pushNameRequestId == requestId && profileUi.pushNamePending) {
+                    profileUi = profileUi.copy(pushNamePending = false, pushNameOk = false, pushNameMessage = "无法提交推送名称，请确认已连接")
+                }
+            }
+        }
+    }
+
+    /** Sets (non-blank) or clears (blank) the real WhatsApp About via permanent text status. */
+    fun setAboutText(raw: String) {
+        val text = ChatDeskProfilePolicy.aboutInput(raw)
+        if (state.phase != "connected" || !initialized) {
+            val message = "尚未连接 WhatsApp，资料未更新"
+            profileUi = profileUi.copy(aboutPending = false, aboutMessage = message, aboutOk = false)
+            toast(message)
+            return
+        }
+        if (profileUi.aboutPending) return
+        val requestId = "about-${System.currentTimeMillis()}-${System.nanoTime()}"
+        profileUi = profileUi.copy(aboutRequestId = requestId, aboutPending = true, aboutMessage = "", aboutOk = null)
+        scope.launch {
+            val dispatched = ChatDeskNativeBridge.setAboutText(requestId, text)
+            if (!dispatched) main.post {
+                if (profileUi.aboutRequestId == requestId && profileUi.aboutPending) {
+                    profileUi = profileUi.copy(aboutPending = false, aboutOk = false, aboutMessage = "无法提交个性签名，请确认已连接")
+                }
+            }
+        }
+    }
+
     /**
      * Opens the verified PN conversation, applying only the explicit PN/LID mapping returned by the verification.
      * No thread or pending message is created until the user actually sends something.
@@ -276,6 +328,7 @@ messages = raw.messages.mapValues { (_, lines) -> lines.map { line -> if (line.t
                     mediaTasks = emptyMap(); mediaAvailability = emptyMap()
                     pendingChatActions = emptyMap()
                     pendingBlockRequests = emptyMap()
+                    profileUi = ChatDeskProfileUi()
                 }
                 save()
             }
@@ -374,6 +427,20 @@ messages = raw.messages.mapValues { (_, lines) -> lines.map { line -> if (line.t
                     } else if (!event.ok) {
                         toast(event.message.ifBlank { "无法确认 WhatsApp 拉黑状态" })
                     }
+                }
+            }
+            is ChatDeskBridgeEvent.PushNameResult -> {
+                if (profileUi.pushNamePending && profileUi.pushNameRequestId == event.requestId) {
+                    val message = ChatDeskProfilePolicy.pushNameResultMessage(event.ok, event.syncPending, event.message)
+                    profileUi = profileUi.copy(pushNamePending = false, pushNameOk = event.ok, pushNameMessage = message)
+                    toast(message)
+                }
+            }
+            is ChatDeskBridgeEvent.AboutResult -> {
+                if (profileUi.aboutPending && profileUi.aboutRequestId == event.requestId) {
+                    val message = ChatDeskProfilePolicy.aboutResultMessage(event.ok, event.cleared, event.message)
+                    profileUi = profileUi.copy(aboutPending = false, aboutOk = event.ok, aboutMessage = message)
+                    toast(message)
                 }
             }
             is ChatDeskBridgeEvent.Failure -> toast(event.message)

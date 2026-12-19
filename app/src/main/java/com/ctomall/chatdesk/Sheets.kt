@@ -590,6 +590,12 @@ private fun StatusComposerSheet(store: ChatDeskStore) {
 @Composable
 private fun ProfileSheet(store: ChatDeskStore) {
     val c = dsColors
+    val context = LocalContext.current
+    val bridge = remember(context) { ChatDeskBridgeManager.get(context.applicationContext) }
+    val bridgeConnected = bridge.state.phase == "connected" && bridge.state.connected
+    val profile = bridge.profileUi
+    var pushName by rememberSaveable { mutableStateOf("") }
+    var aboutText by rememberSaveable { mutableStateOf("") }
     SheetHeader("个人资料")
     Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
         DsAvatar("ink", initials = "C", size = 86.dp)
@@ -601,7 +607,34 @@ private fun ProfileSheet(store: ChatDeskStore) {
             DsChip("Android")
         }
     }
-    Spacer(Modifier.height(12.dp))
+    Spacer(Modifier.height(14.dp))
+    Text("WhatsApp 资料（真实后端）", color = c.text, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+    Text("通过 whatsapp-rust 更新本人账号的推送名称与文本个性签名。输入框不会读取当前值，也不会修改上方本机资料。", color = c.text2, fontSize = 12.sp, lineHeight = 17.sp, modifier = Modifier.padding(top = 3.dp, bottom = 8.dp))
+    DsTextArea(pushName, { pushName = it }, "输入新的 WhatsApp 推送名称", minHeight = 54)
+    Spacer(Modifier.height(6.dp))
+    DsButton(
+        if (profile.pushNamePending) "正在提交推送名称…" else "更新 WhatsApp 推送名称",
+        { bridge.setPushName(pushName) }, Modifier.fillMaxWidth(), kind = ButtonKind.Soft, icon = "person",
+        enabled = bridgeConnected && !profile.pushNamePending && pushName.isNotBlank()
+    )
+    if (profile.pushNameMessage.isNotBlank()) {
+        Text(profile.pushNameMessage, color = if (profile.pushNameOk == false) c.danger else c.text2, fontSize = 12.sp, lineHeight = 17.sp, modifier = Modifier.padding(top = 5.dp))
+    }
+    Spacer(Modifier.height(10.dp))
+    DsTextArea(aboutText, { aboutText = it }, "输入新的个性签名；留空提交将清除", minHeight = 54)
+    Spacer(Modifier.height(6.dp))
+    DsButton(
+        if (profile.aboutPending) "正在提交个性签名…" else ChatDeskProfilePolicy.aboutActionLabel(aboutText),
+        { bridge.setAboutText(aboutText) }, Modifier.fillMaxWidth(), kind = ButtonKind.Soft, icon = "info",
+        enabled = bridgeConnected && !profile.aboutPending
+    )
+    if (profile.aboutMessage.isNotBlank()) {
+        Text(profile.aboutMessage, color = if (profile.aboutOk == false) c.danger else c.text2, fontSize = 12.sp, lineHeight = 17.sp, modifier = Modifier.padding(top = 5.dp))
+    }
+    if (!bridgeConnected) {
+        Text("连接 WhatsApp 后才能提交这些资料；本机资料不受影响。", color = c.text3, fontSize = 11.5.sp, lineHeight = 16.sp, modifier = Modifier.padding(top = 6.dp))
+    }
+    Spacer(Modifier.height(14.dp))
     DsSettingsRow("info", "关于 ChatDesk", "v${BuildConfig.VERSION_NAME} · 本机工作台", { store.navigate(Screen.About) })
     Spacer(Modifier.height(9.dp))
     DsButton("管理账户", { store.dismissTransientOverlays(); store.navigate(Screen.Settings) }, Modifier.fillMaxWidth(), kind = ButtonKind.Soft, icon = "settings")

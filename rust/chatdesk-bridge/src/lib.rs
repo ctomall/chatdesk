@@ -16,6 +16,7 @@ use jni::{JNIEnv, JavaVM};
 use serde_json::{Value, json};
 use tokio::runtime::Runtime;
 use whatsapp_rust::pair_code::PairCodeOptions;
+use whatsapp_rust::{PushNameOutcome, TextStatusExpiry};
 use whatsapp_rust::prelude::*;
 use whatsapp_rust::types::events::{Event, EventKind};
 
@@ -1698,6 +1699,88 @@ pub extern "system" fn Java_com_ctomall_chatdesk_bridge_ChatDeskNativeBridge_nat
         }
     });
     JNI_TRUE
+}
+
+/// Updates the account's real WhatsApp push name through the public profile API and emits
+/// `profile.push_name_result`. SyncPending means the presence update succeeded but app-state sync did not finish.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_ctomall_chatdesk_bridge_ChatDeskNativeBridge_nativeSetPushName(
+    mut env: JNIEnv,
+    _this: JObject,
+    request_id: JString,
+    name: JString,
+) -> jboolean {
+    let request_id = jstring_to_rust(&mut env, &request_id).unwrap_or_default().trim().to_string();
+    let name = jstring_to_rust(&mut env, &name).unwrap_or_default().trim().to_string();
+    if request_id.is_empty() || name.is_empty() {
+        emit("profile.push_name_result", json!({"requestId": request_id, "name": name, "ok": false, "syncPending": false, "message": "请输入非空的 WhatsApp 推送名称"}));
+        return JNI_FALSE;
+    }
+    let client = match BOT.lock().ok().and_then(|g| g.as_ref().map(|h| h.client())) {
+        Some(c) => c,
+        None => {
+            emit("profile.push_name_result", json!({"requestId": request_id, "name": name, "ok": false, "syncPending": false, "message": "尚未连接 WhatsApp，资料未更新"}));
+            return JNI_FALSE;
+        }
+    };
+    let result = runtime().block_on(async { client.profile().set_push_name(&name).await });
+    match result {
+        Ok(PushNameOutcome::Synced) => {
+            emit("profile.push_name_result", json!({"requestId": request_id, "name": name, "ok": true, "syncPending": false, "message": "WhatsApp 推送名称已更新并同步"}));
+            JNI_TRUE
+        }
+        Ok(PushNameOutcome::SyncPending { .. }) => {
+            emit("profile.push_name_result", json!({"requestId": request_id, "name": name, "ok": true, "syncPending": true, "message": "推送名称已生效，但同步到其他设备尚未完成；稍后可重新提交以重试同步"}));
+            JNI_TRUE
+        }
+        Ok(_) => {
+            emit("profile.push_name_result", json!({"requestId": request_id, "name": name, "ok": true, "syncPending": true, "message": "推送名称已提交，但同步结果未确认；稍后可重新提交"}));
+            JNI_TRUE
+        }
+        Err(e) => {
+            emit("profile.push_name_result", json!({"requestId": request_id, "name": name, "ok": false, "syncPending": false, "message": format!("WhatsApp 未确认资料更新：{e}")}));
+            JNI_TRUE
+        }
+    }
+}
+
+/// Updates (or clears, when text is blank) the account's real WhatsApp About / text status through the
+/// profile API using the permanent TextStatusExpiry::Never. Emits `profile.about_result`.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_ctomall_chatdesk_bridge_ChatDeskNativeBridge_nativeSetAboutText(
+    mut env: JNIEnv,
+    _this: JObject,
+    request_id: JString,
+    text: JString,
+) -> jboolean {
+    let request_id = jstring_to_rust(&mut env, &request_id).unwrap_or_default().trim().to_string();
+    let text = jstring_to_rust(&mut env, &text).unwrap_or_default().trim().to_string();
+    if request_id.is_empty() {
+        emit("profile.about_result", json!({"requestId": request_id, "ok": false, "cleared": false, "message": "缺少请求标识，个性签名未更新"}));
+        return JNI_FALSE;
+    }
+    let client = match BOT.lock().ok().and_then(|g| g.as_ref().map(|h| h.client())) {
+        Some(c) => c,
+        None => {
+            emit("profile.about_result", json!({"requestId": request_id, "ok": false, "cleared": false, "message": "尚未连接 WhatsApp，资料未更新"}));
+            return JNI_FALSE;
+        }
+    };
+    let cleared = text.is_empty();
+    let result = runtime().block_on(async {
+        let profile = client.profile();
+        if cleared { profile.clear_text_status().await } else { profile.set_text_status(&text, None, TextStatusExpiry::Never).await }
+    });
+    match result {
+        Ok(()) => {
+            emit("profile.about_result", json!({"requestId": request_id, "ok": true, "cleared": cleared, "message": if cleared { "已清除 WhatsApp 个性签名" } else { "WhatsApp 个性签名已更新" }}));
+            JNI_TRUE
+        }
+        Err(e) => {
+            emit("profile.about_result", json!({"requestId": request_id, "ok": false, "cleared": false, "message": format!("WhatsApp 未确认个性签名更新：{e}")}));
+            JNI_TRUE
+        }
+    }
 }
 
 /// Keep the callback class descriptor referenced in Rust so a future event router cannot

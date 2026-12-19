@@ -43,8 +43,13 @@ fun BridgeGuideFeature(store: ChatDeskStore) {
     )
     Spacer(Modifier.height(10.dp))
     GuideBlock(
+        "WhatsApp 资料与个性签名",
+        "设置页顶部头像或“账户 → 个人资料”可打开“个人资料”面板。上半部分是本机工作台资料；下方“WhatsApp 资料（真实后端）”可提交本人账号的推送名称（对方可见的名称）和文本个性签名（About，留空提交表示清除）。提交通过自有协议桥调用 whatsapp-rust profile 接口：需要已连接，提交中按钮显示进度，成功、同步未完成或失败都会显示原因；同步未完成时名称已生效，可稍后重新提交。输入框不会读取 WhatsApp 当前值，也不会修改本机资料；头像/资料图片暂未接入。"
+    )
+    Spacer(Modifier.height(10.dp))
+    GuideBlock(
         "本机记录与暂不支持",
-        "“仅记在本机”的新建记录只保存在这台设备，本机页的“添加内容”只通过其他应用分享，不会进入 WhatsApp 外发。当前暂不支持：新建/管理群组、状态/动态、语音/视频通话、参加投票或查看票数、OGG/Opus 原生语音条、头像/资料页、视频内置播放器或转码，以及找回 WhatsApp 未下发的历史媒体。"
+        "“仅记在本机”的新建记录只保存在这台设备，本机页的“添加内容”只通过其他应用分享，不会进入 WhatsApp 外发；本机“近况”和联系人拉黑标记也仅保存在本机。当前暂不支持：新建/管理群组、WhatsApp 状态/动态、语音/视频通话、参加投票或查看票数、OGG/Opus 原生语音条、头像/资料图片与联系人资料详情页、视频内置播放器或转码，以及找回 WhatsApp 未下发的历史媒体。"
     )
     Spacer(Modifier.height(14.dp))
     DsButton("去聊天列表", { store.navigate(Screen.Tab(TabId.Chats)) }, Modifier.fillMaxWidth(), kind = ButtonKind.Primary, icon = "chat")
