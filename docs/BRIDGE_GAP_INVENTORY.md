@@ -133,3 +133,34 @@
 
 ---
 范围确认后，本文件会随实施更新状态（未接入 → 已接通 / 仅本机 / 不做）。
+
+## 6. 范围确认结果（2026-12-19）
+
+| 问题 | 用户确认 |
+|---|---|
+| Q1 VoIP | 本轮先不做实时通话，单独立项；原通话入口位置不变，仍明确未接入 |
+| Q2 状态/动态 | 协议直连：查看/回复/反应 + 自己发布；「更新」页用于 WhatsApp 状态，现有本机近况入口挪到工具 |
+| Q3 无协议 API 的备注/可见度 | 做成真正的本机功能，并明确标注非 WhatsApp（不冒充协议写入） |
+| Q4 目录 | 本轮暂不做 |
+| Q5 添加到联系人 | 写 WhatsApp 联系人（app-state `save_contact`），不写 Android 系统通讯录 |
+| Q6 其他协议能力 | 全部纳入「完全打通」清单：引用回复、星标、清空/删除聊天、输入状态、已读隐私、消失消息、链接预览等 |
+| Q7 语音输入 | 本轮不做，专注协议桥 |
+
+## 7. 实施进展
+
+### 已完成（2026-12-19，提交 `33eee35`）
+
+- **聊天锁定**：`nativeChatAction` 增加 `lock` / `unlock`；监听 `LockChatUpdate` → `chat.lock_updated`；`ChatDeskThread.locked`；资料页「聊天锁定」行据真实状态切换（`未锁定 → 取消聊天锁定`），成功回执才改本机。
+- **举报**：新增 `nativeReportSpam(requestId, chatJid, messageId, senderJid, timestampMillis, flow)` → `report.result`；调用 `client.send_spam_report(SpamReportRequest)`（MessageMenu / ContactInfo / GroupInfoReport 等 flow）。聊天菜单与资料页「举报」改用当前会话最新一条入站消息提交；没有入站消息时明确提示，不伪造成功。
+- **添加到联系人**：新增 `nativeSaveContact(requestId, jid, fullName, firstName)` → `contact.action_result`；调用 `chat_actions().save_contact(...)`（WhatsApp app-state）。聊天菜单与资料页入口接通；仅接受 `@s.whatsapp.net`，LID-only 明确提示需等待号码映射。
+- 桥接端口 `ChatBridgePort` / `ChatBridgeNativeBridge` / contract 解析 / Manager 事件处理同步更新；新增集成测试覆盖「锁定等待成功回执 → 成功 → 远端 unlock 事件」「举报发起参数」「保存 WhatsApp 联系人」「LID 不外发」。单元测试 **91 项通过（原 90 + 新增 1）**，debug 构建成功；x86_64 与 arm64-v8a 桥库重新编译并写入 jniLibs。
+
+### 下一步（按序）
+
+1. 投票互动与票数（M1/M2）：保留 poll creation message secret → `nativeVotePoll` → 聚合 `poll.updated` → 前端选项可点。
+2. 群组（G1–G6）与标签（P4）、头像/在线/签名（P8）、presence/chatstate（P10）。
+3. 其他协议能力（Q6）：引用回复、星标、清空/删除聊天、已读隐私/消失消息/链接预览等。
+4. 状态/动态（S1/S2，协议直连）；备注/媒体可见度本机功能（P6/P7）。
+5. 剩余测试、设备证据与验看版。
+
+注：以上“已接通”指前端入口 → Manager → 新增 JNI → `whatsapp-rust` 调用 → 事件回执路径已实现并通过可控桥测试；**没有真实已登录账号做网络验收**，真实服务器是否接受由真机校准。
