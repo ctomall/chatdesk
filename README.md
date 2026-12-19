@@ -1,10 +1,16 @@
-# ChatDesk 4.35.0 · 前端功能接协议桥①：真实归档、置顶、静音（whatsapp-rust chat_actions）
+# ChatDesk 4.36.0 · 前端功能接协议桥②：真实私聊拉黑/解除（whatsapp-rust blocking）
 
 > v4.0.0 是方向纠正后的第一个 ChatDesk 自有协议桥版本：使用 ChatDesk 自己的 Rust crate（基于 MIT `whatsapp-rust`）、自有 JNI 与自有事件信封，移除 Wupp 预编译库、JNI 包、Wupp 前端文件与资产。当前自有桥范围：连接、二维码/配对码与文本收发；更多能力在后续版本逐项迁移。详见 [自有 Rust 桥改造说明](docs/OWN_BRIDGE_PIVOT.md)。
 
-[GitHub Releases](https://github.com/ctomall/chatdesk/releases/latest) · [v4.35.0 更新说明](release-notes/v4.35.0.md) · [自有桥改造说明](docs/OWN_BRIDGE_PIVOT.md) · [功能入口设计方案](docs/CHATDESK_FEATURE_ACCESS_PLAN.md)
+[GitHub Releases](https://github.com/ctomall/chatdesk/releases/latest) · [v4.36.0 更新说明](release-notes/v4.36.0.md) · [自有桥改造说明](docs/OWN_BRIDGE_PIVOT.md) · [功能入口设计方案](docs/CHATDESK_FEATURE_ACCESS_PLAN.md)
 
-Android 8.0 及以上 · 包名 `com.ctomall.chatdesk` · versionCode `4035000`。**v4.35.0 已发布（前端功能接协议桥①）：** 官方 APK 57,759,986 bytes，SHA-256 `b114607ee085417dc48567b2bcd38dad4c4a2f9821a3693ba98eaaa6cbb77177`；Actions run `50447045737` 成功；v4.34.0 免 API 更新器实测发现 v4.35.0。聊天页“会话选项”新增真实会话管理按钮：归档/取消归档、置顶/取消置顶、静音/取消静音，调用 Rust `chat_actions` 后端，经 `chat.action_result` 回执更新线程；等待期间禁用按钮并显示等待确认，失败 Toast 原因且保持原状态；列表显示“置顶”/静音图标并按置顶优先排序；Rust 新 JNI `nativeChatAction`（31 JNI）；全套 64 项测试通过。
+Android 8.0 及以上 · 包名 `com.ctomall.chatdesk` · versionCode `4036000`。**v4.36.0（前端功能接协议桥②）：** 会话选项“隐私（WhatsApp）”对私聊新增真实“拉黑此会话/解除拉黑”，打开菜单先查询 `is_blocked` 真实状态，操作调 `blocking().block/unblock`，仅成功回执后更新列表“已拉黑”标记；等待禁用，失败保持原状态并 Toast；Rust 新增 `nativeBlockContact`/`nativeBlockingState`（33 JNI）与 `contact.block_result`/`contact.block_state` 事件；全套 67 项测试通过。
+
+## 4.36.0 · 真实私聊拉黑/解除接入 blocking API
+
+- Rust：`nativeBlockContact` → `blocking().block/unblock`；`nativeBlockingState` → `blocking().is_blocked`；仅私聊 PN/LID；事件 `contact.block_result`/`contact.block_state`，不误置桥断开；共 33 JNI。
+- 前端：Contract `BlockResult`/`BlockState`；`ChatDeskThread.blocked`；`applyBlockState`；Manager `pendingBlockRequests` / `refreshBlockState` / `performBlockAction`；会话选项“隐私（WhatsApp）”动态按钮与查询/等待文案；列表“已拉黑”标记；指南更新并区隔本机标记。
+- 测试：67 项通过（新增 Contract block events、blockOption、applyBlockState）。限制：真实 blocking 待已配对真机；仅私聊；is_blocked 查询失败保持本地已知状态并提示。
 
 ## 4.35.0 · 会话归档/置顶/静音接入真实协议桥
 

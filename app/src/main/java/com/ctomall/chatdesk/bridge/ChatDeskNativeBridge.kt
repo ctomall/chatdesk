@@ -53,6 +53,8 @@ object ChatDeskNativeBridge {
     private external fun nativeResolvePhone(requestId: String, rawPhone: String): Boolean
     private external fun nativeMediaAvailable(chatJid: String, messageId: String): Boolean
     private external fun nativeChatAction(requestId: String, chatJid: String, action: String): Boolean
+    private external fun nativeBlockContact(requestId: String, chatJid: String, block: Boolean): Boolean
+    private external fun nativeBlockingState(requestId: String, chatJid: String): Boolean
 
     fun version(): String = if (isLoaded) runCatching { nativeVersion() }.getOrDefault("") else ""
     fun init(filesDir: String, listener: BridgeEventListener): Boolean =
@@ -108,4 +110,8 @@ object ChatDeskNativeBridge {
         isLoaded && chatJid.isNotBlank() && messageId.isNotBlank() && runCatching { nativeMediaAvailable(chatJid, messageId) }.getOrDefault(false)
     fun chatAction(requestId: String, chatJid: String, action: String): Boolean =
         isLoaded && requestId.isNotBlank() && chatJid.isNotBlank() && action.isNotBlank() && runCatching { nativeChatAction(requestId, chatJid, action) }.getOrDefault(false)
+    fun blockContact(requestId: String, chatJid: String, block: Boolean): Boolean =
+        isLoaded && requestId.isNotBlank() && chatJid.isNotBlank() && runCatching { nativeBlockContact(requestId, chatJid, block) }.getOrDefault(false)
+    fun blockingState(requestId: String, chatJid: String): Boolean =
+        isLoaded && requestId.isNotBlank() && chatJid.isNotBlank() && runCatching { nativeBlockingState(requestId, chatJid) }.getOrDefault(false)
 }

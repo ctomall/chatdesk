@@ -499,6 +499,9 @@ fun ChatDeskBridgeStyledChatDetailScreen(store: ChatDeskStore, chatJid: String) 
     var pollQuestion by remember { mutableStateOf("") }
     var pollOptionsText by remember { mutableStateOf("") }
     var pollMultiple by remember { mutableStateOf(false) }
+    LaunchedEffect(showMenu, chatKey, connected) {
+        if (showMenu && connected) manager.refreshBlockState(chatKey)
+    }
     var recording by remember { mutableStateOf<VoiceRecording?>(null) }
     val activeRecording by rememberUpdatedState(recording)
     val latestDraft by rememberUpdatedState(draft)
@@ -852,13 +855,32 @@ fun ChatDeskBridgeStyledChatDetailScreen(store: ChatDeskStore, chatJid: String) 
                         DsButton(option.label, {
                             showMenu = false
                             manager.performChatAction(chatKey, option.action)
-                        }, kind = ButtonKind.Soft, icon = option.icon, enabled = !actionBusy)
+                        }, kind = ButtonKind.Soft, icon = option.icon, enabled = connected && !actionBusy)
                         Spacer(Modifier.height(8.dp))
                     }
                     if (actionBusy) {
                         Text("正在等待 WhatsApp 确认…", color = c.text2, fontSize = 11.5.sp, modifier = Modifier.padding(bottom = 6.dp))
                     }
+                    if (!connected) {
+                        Text("尚未连接 WhatsApp，会话管理与发送操作暂不可用。", color = c.text2, fontSize = 11.5.sp, modifier = Modifier.padding(bottom = 6.dp))
+                    }
                     Text("归档、置顶、静音由 WhatsApp 处理，收到成功回执后才更新本机显示；失败时保持原状态并提示原因。", color = c.text3, fontSize = 11.5.sp, lineHeight = 17.sp, modifier = Modifier.padding(bottom = 9.dp))
+                    if (chatThread != null && (chatKey.endsWith("@s.whatsapp.net") || chatKey.endsWith("@lid"))) {
+                        val blockPending = manager.pendingBlockRequests.values.lastOrNull { it.chatJid == chatKey }
+                        val blockOption = ChatDeskActionPolicy.blockOption(chatThread)
+                        Text("隐私（WhatsApp）", color = c.text, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(bottom = 5.dp))
+                        DsButton(blockOption.label, {
+                            showMenu = false
+                            manager.performBlockAction(chatKey, blockOption.block)
+                        }, kind = ButtonKind.Soft, icon = blockOption.icon, enabled = connected && !actionBusy && blockPending == null)
+                        if (blockPending != null) {
+                            Text(
+                                if (blockPending.action == "query") "正在向 WhatsApp 确认拉黑状态…" else "正在等待 WhatsApp 确认…",
+                                color = c.text2, fontSize = 11.5.sp, modifier = Modifier.padding(top = 6.dp)
+                            )
+                        }
+                        Text("拉黑/解除由 WhatsApp 处理，成功回执后才更新本机；仅支持私聊会话。本机联系人页的拉黑标记不会提交到 WhatsApp。", color = c.text3, fontSize = 11.5.sp, lineHeight = 17.sp, modifier = Modifier.padding(top = 6.dp, bottom = 9.dp))
+                    }
                     Text("发送内容", color = c.text, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(bottom = 6.dp))
                     DsButton("发送联系人名片", { showMenu = false; onAttachAction(BridgeAttachAction.Contact) }, kind = ButtonKind.Soft, icon = "person")
                     Spacer(Modifier.height(8.dp))

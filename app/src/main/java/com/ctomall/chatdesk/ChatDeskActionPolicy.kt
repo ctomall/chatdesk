@@ -1,6 +1,8 @@
 package com.ctomall.chatdesk
 
 data class ChatDeskChatActionOption(val action: String, val label: String, val icon: String)
+data class ChatDeskBlockOption(val block: Boolean, val label: String, val icon: String, val successMessage: String)
+data class PendingBlockRequest(val chatJid: String, val action: String)
 
 /** Real WhatsApp chat-management actions exposed in the conversation options dialog. */
 object ChatDeskActionPolicy {
@@ -24,4 +26,8 @@ object ChatDeskActionPolicy {
         "unmute" -> "已取消静音"
         else -> "会话状态已更新"
     }
+
+    fun blockOption(thread: ChatDeskThread?): ChatDeskBlockOption =
+        if (thread?.blocked == true) ChatDeskBlockOption(false, "解除拉黑", "block", "已解除拉黑")
+        else ChatDeskBlockOption(true, "拉黑此会话", "block", "已拉黑该 WhatsApp 会话")
 }

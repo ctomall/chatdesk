@@ -74,6 +74,8 @@ data class MediaDownloaded(val chatJid: String, val messageId: String, val local
 data class ContactResolved(val resolution: ChatDeskContactResolution) : ChatDeskBridgeEvent
 data class MediaFailed(val chatJid: String, val messageId: String, val kind: String, val reason: String, val message: String) : ChatDeskBridgeEvent
 data class ChatActionResult(val requestId: String, val chatJid: String, val action: String, val ok: Boolean, val message: String) : ChatDeskBridgeEvent
+data class BlockResult(val requestId: String, val chatJid: String, val action: String, val ok: Boolean, val message: String) : ChatDeskBridgeEvent
+data class BlockState(val requestId: String, val chatJid: String, val blocked: Boolean, val ok: Boolean, val message: String) : ChatDeskBridgeEvent
 data class Failure(val message: String) : ChatDeskBridgeEvent
 }
 
@@ -191,6 +193,12 @@ p.optString("chatJid"), p.optString("messageId"), p.optString("kind"), p.optStri
 "chat.action_result" -> ChatDeskBridgeEvent.ChatActionResult(
 p.optString("requestId"), p.optString("chatJid"), p.optString("action"), p.optBoolean("ok", false), p.optString("message")
 )
+"contact.block_result" -> ChatDeskBridgeEvent.BlockResult(
+p.optString("requestId"), p.optString("chatJid"), p.optString("action"), p.optBoolean("ok", false), p.optString("message")
+)
+"contact.block_state" -> ChatDeskBridgeEvent.BlockState(
+p.optString("requestId"), p.optString("chatJid"), p.optBoolean("blocked", false), p.optBoolean("ok", false), p.optString("message")
+)
 "bridge.error" -> ChatDeskBridgeEvent.Failure(p.optString("message", "协议桥错误"))
             else -> ChatDeskBridgeEvent.Failure("未知事件：$type")
         }
@@ -224,6 +232,8 @@ is ChatDeskBridgeEvent.MediaDownloaded -> current.copy(lastEventType = "media.do
 is ChatDeskBridgeEvent.ContactResolved -> current.copy(lastEventType = "contact.resolved")
 is ChatDeskBridgeEvent.MediaFailed -> current.copy(lastEventType = "media.failed")
 is ChatDeskBridgeEvent.ChatActionResult -> current.copy(lastEventType = "chat.action_result")
+is ChatDeskBridgeEvent.BlockResult -> current.copy(lastEventType = "contact.block_result")
+is ChatDeskBridgeEvent.BlockState -> current.copy(lastEventType = "contact.block_state")
 is ChatDeskBridgeEvent.Failure -> current.copy(phase = "error", message = event.message, connected = false, lastEventType = "bridge.error")
     }
 }

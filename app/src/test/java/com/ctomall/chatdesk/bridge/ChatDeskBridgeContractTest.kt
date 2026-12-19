@@ -195,4 +195,42 @@ class ChatDeskBridgeContractTest {
         assertTrue(connected.connected)
         assertEquals("connected", connected.phase)
     }
+
+    @Test fun blockResultAndBlockStateParseAndNeverMarkBridgeDisconnected() {
+        val connected = ChatDeskBridgeSnapshot(phase = "connected", connected = true, loggedIn = true)
+        val blocked = ChatDeskEventEnvelope.parse(
+            "contact.block_result",
+            envelope("contact.block_result", """{"requestId":"block-1","chatJid":"123@s.whatsapp.net","action":"block","ok":true,"message":""}""")
+        ) as ChatDeskBridgeEvent.BlockResult
+        assertEquals("block-1", blocked.requestId)
+        assertEquals("123@s.whatsapp.net", blocked.chatJid)
+        assertEquals("block", blocked.action)
+        assertTrue(blocked.ok)
+        val failed = ChatDeskEventEnvelope.parse(
+            "contact.block_result",
+            envelope("contact.block_result", """{"requestId":"block-2","chatJid":"123@s.whatsapp.net","action":"unblock","ok":false,"message":"WhatsApp 未确认此操作"}""")
+        ) as ChatDeskBridgeEvent.BlockResult
+        assertEquals("unblock", failed.action)
+        assertFalse(failed.ok)
+        val state = ChatDeskEventEnvelope.parse(
+            "contact.block_state",
+            envelope("contact.block_state", """{"requestId":"query-1","chatJid":"70760223740145@lid","blocked":true,"ok":true,"message":""}""")
+        ) as ChatDeskBridgeEvent.BlockState
+        assertEquals("query-1", state.requestId)
+        assertEquals("70760223740145@lid", state.chatJid)
+        assertTrue(state.blocked)
+        assertTrue(state.ok)
+        val stateFailed = ChatDeskEventEnvelope.parse(
+            "contact.block_state",
+            envelope("contact.block_state", """{"requestId":"query-2","chatJid":"123@s.whatsapp.net","blocked":false,"ok":false,"message":"无法确认拉黑状态"}""")
+        ) as ChatDeskBridgeEvent.BlockState
+        assertFalse(stateFailed.ok)
+        assertFalse(stateFailed.blocked)
+        for (event in listOf(blocked, failed, state, stateFailed)) {
+            val next = ChatDeskEventEnvelope.reduce(connected, event)
+            assertTrue(next.connected)
+            assertEquals("connected", next.phase)
+            assertTrue(next.lastEventType == "contact.block_result" || next.lastEventType == "contact.block_state")
+        }
+    }
 }

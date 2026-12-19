@@ -43,6 +43,8 @@ var contactResolution by mutableStateOf<ChatDeskContactResolution?>(null)
 private set
 var pendingChatActions by mutableStateOf<Map<String, String>>(emptyMap())
     private set
+var pendingBlockRequests by mutableStateOf<Map<String, PendingBlockRequest>>(emptyMap())
+    private set
 
     val isNativeLoaded: Boolean get() = ChatDeskNativeBridge.isLoaded
     val nativeError: String get() = ChatDeskNativeBridge.loadError?.message.orEmpty()
@@ -147,6 +149,46 @@ messages = raw.messages.mapValues { (_, lines) -> lines.map { line -> if (line.t
         }
     }
 
+    private fun isPrivateBlockJid(jid: String): Boolean = jid.endsWith("@s.whatsapp.net") || jid.endsWith("@lid")
+
+    /** Asks WhatsApp (not the local cache) whether this private conversation is currently blocked. */
+    fun refreshBlockState(chatJid: String) {
+        val key = ChatDeskBridgeCacheOps.canonical(cache, chatJid)
+        if (!isPrivateBlockJid(key) || state.phase != "connected" || !initialized) return
+        if (pendingBlockRequests.values.any { it.chatJid == key }) return
+        val requestId = "block-q-${System.currentTimeMillis()}-${System.nanoTime()}"
+        pendingBlockRequests = pendingBlockRequests + (requestId to PendingBlockRequest(key, "query"))
+        scope.launch {
+            val dispatched = ChatDeskNativeBridge.blockingState(requestId, key)
+            if (!dispatched) main.post {
+                if (pendingBlockRequests[requestId]?.chatJid == key) {
+                    pendingBlockRequests = pendingBlockRequests - requestId
+                    toast("无法查询 WhatsApp 拉黑状态")
+                }
+            }
+        }
+    }
+
+    /** Performs real block/unblock through whatsapp-rust blocking; local state changes only after ok=true. */
+    fun performBlockAction(chatJid: String, block: Boolean) {
+        val key = ChatDeskBridgeCacheOps.canonical(cache, chatJid)
+        if (!isPrivateBlockJid(key)) { toast("拉黑/解除拉黑仅支持 WhatsApp 私聊会话"); return }
+        if (state.phase != "connected" || !initialized) { toast("尚未连接 WhatsApp，操作未执行"); return }
+        if (pendingBlockRequests.values.any { it.chatJid == key }) return
+        val action = if (block) "block" else "unblock"
+        val requestId = "block-a-${System.currentTimeMillis()}-${System.nanoTime()}"
+        pendingBlockRequests = pendingBlockRequests + (requestId to PendingBlockRequest(key, action))
+        scope.launch {
+            val dispatched = ChatDeskNativeBridge.blockContact(requestId, key, block)
+            if (!dispatched) main.post {
+                if (pendingBlockRequests[requestId]?.chatJid == key) {
+                    pendingBlockRequests = pendingBlockRequests - requestId
+                    toast("无法执行该操作，请确认已连接")
+                }
+            }
+        }
+    }
+
     /**
      * Opens the verified PN conversation, applying only the explicit PN/LID mapping returned by the verification.
      * No thread or pending message is created until the user actually sends something.
@@ -233,6 +275,7 @@ messages = raw.messages.mapValues { (_, lines) -> lines.map { line -> if (line.t
                     activeChatJid = null; contactResolution = null
                     mediaTasks = emptyMap(); mediaAvailability = emptyMap()
                     pendingChatActions = emptyMap()
+                    pendingBlockRequests = emptyMap()
                 }
                 save()
             }
@@ -303,6 +346,33 @@ messages = raw.messages.mapValues { (_, lines) -> lines.map { line -> if (line.t
                         toast(ChatDeskActionPolicy.successMessage(event.action))
                     } else if (!event.ok) {
                         toast(event.message.ifBlank { "WhatsApp 未确认此操作，会话状态未更改" })
+                    }
+                }
+            }
+            is ChatDeskBridgeEvent.BlockResult -> {
+                val key = ChatDeskBridgeCacheOps.canonical(cache, event.chatJid)
+                val pending = pendingBlockRequests[event.requestId]
+                if (pending != null && pending.action != "query") {
+                    pendingBlockRequests = pendingBlockRequests - event.requestId
+                    if (event.ok && pending.chatJid == key) {
+                        val next = ChatDeskBridgeCacheOps.applyBlockState(cache, key, event.action == "block")
+                        if (next != cache) { cache = next; save() }
+                        toast(if (event.action == "block") "已拉黑该 WhatsApp 会话" else "已解除拉黑")
+                    } else if (!event.ok) {
+                        toast(event.message.ifBlank { "WhatsApp 未确认此操作，拉黑状态未更改" })
+                    }
+                }
+            }
+            is ChatDeskBridgeEvent.BlockState -> {
+                val key = ChatDeskBridgeCacheOps.canonical(cache, event.chatJid)
+                val pending = pendingBlockRequests[event.requestId]
+                if (pending != null && pending.action == "query") {
+                    pendingBlockRequests = pendingBlockRequests - event.requestId
+                    if (event.ok && pending.chatJid == key) {
+                        val next = ChatDeskBridgeCacheOps.applyBlockState(cache, key, event.blocked)
+                        if (next != cache) { cache = next; save() }
+                    } else if (!event.ok) {
+                        toast(event.message.ifBlank { "无法确认 WhatsApp 拉黑状态" })
                     }
                 }
             }

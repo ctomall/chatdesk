@@ -1610,6 +1610,96 @@ pub extern "system" fn Java_com_ctomall_chatdesk_bridge_ChatDeskNativeBridge_nat
     }
 }
 
+fn is_private_block_target(chat: &str) -> bool {
+    (chat.ends_with("@s.whatsapp.net") || chat.ends_with("@lid")) && !chat.starts_with('@')
+}
+
+/// Real WhatsApp block/unblock through the public blocking API. Only private PN/LID chats are accepted.
+/// Emits `contact.block_result {requestId, chatJid, action, ok, message}`; local state changes only after ok=true.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_ctomall_chatdesk_bridge_ChatDeskNativeBridge_nativeBlockContact(
+    mut env: JNIEnv,
+    _this: JObject,
+    request_id: JString,
+    chat_jid: JString,
+    block: jboolean,
+) -> jboolean {
+    let request_id = jstring_to_rust(&mut env, &request_id).unwrap_or_default().trim().to_string();
+    let chat = jstring_to_rust(&mut env, &chat_jid).unwrap_or_default().trim().to_string();
+    let should_block = block != 0;
+    let action = if should_block { "block" } else { "unblock" };
+    if request_id.is_empty() || !is_private_block_target(&chat) {
+        emit("contact.block_result", json!({"requestId": request_id, "chatJid": chat, "action": action, "ok": false, "message": "拉黑/解除拉黑仅支持私聊 WhatsApp 会话"}));
+        return JNI_FALSE;
+    }
+    let client = match BOT.lock().ok().and_then(|g| g.as_ref().map(|h| h.client())) {
+        Some(c) => c,
+        None => {
+            emit("contact.block_result", json!({"requestId": request_id, "chatJid": chat, "action": action, "ok": false, "message": "尚未连接 WhatsApp，操作未执行"}));
+            return JNI_FALSE;
+        }
+    };
+    let jid: Jid = match chat.parse() {
+        Ok(j) => j,
+        Err(e) => {
+            emit("contact.block_result", json!({"requestId": request_id, "chatJid": chat, "action": action, "ok": false, "message": format!("会话标识无效：{e}")}));
+            return JNI_FALSE;
+        }
+    };
+    let result = runtime().block_on(async {
+        let blocking = client.blocking();
+        if should_block { blocking.block(&jid).await } else { blocking.unblock(&jid).await }
+    });
+    match result {
+        Ok(()) => {
+            emit("contact.block_result", json!({"requestId": request_id, "chatJid": chat, "action": action, "ok": true, "message": ""}));
+            JNI_TRUE
+        }
+        Err(e) => {
+            emit("contact.block_result", json!({"requestId": request_id, "chatJid": chat, "action": action, "ok": false, "message": format!("WhatsApp 未确认此操作：{e}")}));
+            JNI_TRUE
+        }
+    }
+}
+
+/// Queries WhatsApp for the current blocked state of a private conversation. Emits
+/// `contact.block_state {requestId, chatJid, blocked, ok, message}`. Never guesses from local state.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_ctomall_chatdesk_bridge_ChatDeskNativeBridge_nativeBlockingState(
+    mut env: JNIEnv,
+    _this: JObject,
+    request_id: JString,
+    chat_jid: JString,
+) -> jboolean {
+    let request_id = jstring_to_rust(&mut env, &request_id).unwrap_or_default().trim().to_string();
+    let chat = jstring_to_rust(&mut env, &chat_jid).unwrap_or_default().trim().to_string();
+    if request_id.is_empty() || !is_private_block_target(&chat) {
+        emit("contact.block_state", json!({"requestId": request_id, "chatJid": chat, "blocked": false, "ok": false, "message": "拉黑状态仅支持查询私聊会话"}));
+        return JNI_FALSE;
+    }
+    let client = match BOT.lock().ok().and_then(|g| g.as_ref().map(|h| h.client())) {
+        Some(c) => c,
+        None => {
+            emit("contact.block_state", json!({"requestId": request_id, "chatJid": chat, "blocked": false, "ok": false, "message": "尚未连接 WhatsApp，无法查询拉黑状态"}));
+            return JNI_FALSE;
+        }
+    };
+    let jid: Jid = match chat.parse() {
+        Ok(j) => j,
+        Err(e) => {
+            emit("contact.block_state", json!({"requestId": request_id, "chatJid": chat, "blocked": false, "ok": false, "message": format!("会话标识无效：{e}")}));
+            return JNI_FALSE;
+        }
+    };
+    runtime().spawn(async move {
+        match client.blocking().is_blocked(&jid).await {
+            Ok(blocked) => emit("contact.block_state", json!({"requestId": request_id, "chatJid": chat, "blocked": blocked, "ok": true, "message": ""})),
+            Err(e) => emit("contact.block_state", json!({"requestId": request_id, "chatJid": chat, "blocked": false, "ok": false, "message": format!("无法确认拉黑状态：{e}")})),
+        }
+    });
+    JNI_TRUE
+}
+
 /// Keep the callback class descriptor referenced in Rust so a future event router cannot
 /// silently drift from the Kotlin interface package.
 #[allow(dead_code)]

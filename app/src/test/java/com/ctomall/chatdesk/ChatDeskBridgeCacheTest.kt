@@ -812,4 +812,34 @@ class ChatDeskBridgeCacheTest {
         assertEquals(next, ChatDeskBridgeCacheOps.applyChatAction(next, "404@s.whatsapp.net", "archive"))
         assertEquals(next, ChatDeskBridgeCacheOps.applyChatAction(next, a, "unpin"))
     }
+
+    @Test fun confirmedBlockStateUpdatesOnlyTargetThreadAndPreservesEverythingElse() {
+        val pn = "111@s.whatsapp.net"
+        val other = "222@s.whatsapp.net"
+        var cache = ChatDeskBridgeCache(ownJid = "999@s.whatsapp.net")
+        cache = ChatDeskBridgeCacheOps.ingest(cache, incoming("b1", pn, "你好", 1000L))
+        cache = ChatDeskBridgeCacheOps.ingest(cache, incoming("b2", other, "别的会话", 2000L))
+        cache = ChatDeskBridgeCacheOps.setDraft(cache, pn, "草稿保留")
+        val before = cache.threads.first { it.jid == pn }
+        assertFalse(before.blocked)
+        val blocked = ChatDeskBridgeCacheOps.applyBlockState(cache, pn, true)
+        assertTrue(blocked.threads.first { it.jid == pn }.blocked)
+        assertFalse(blocked.threads.first { it.jid == other }.blocked)
+        val after = blocked.threads.first { it.jid == pn }
+        assertEquals(before.lastText, after.lastText)
+        assertEquals(before.lastTimestamp, after.lastTimestamp)
+        assertEquals(before.unread, after.unread)
+        assertEquals(before.pinned, after.pinned)
+        assertEquals(before.archived, after.archived)
+        assertEquals(before.muted, after.muted)
+        assertEquals("草稿保留", blocked.drafts[pn])
+        assertEquals(cache.messages, blocked.messages)
+        // Same state or unknown chat is a no-op; unblocking only clears blocked.
+        assertEquals(blocked, ChatDeskBridgeCacheOps.applyBlockState(blocked, pn, true))
+        assertEquals(blocked, ChatDeskBridgeCacheOps.applyBlockState(blocked, "404@s.whatsapp.net", true))
+        val unblocked = ChatDeskBridgeCacheOps.applyBlockState(blocked, pn, false)
+        assertFalse(unblocked.threads.first { it.jid == pn }.blocked)
+        assertEquals("草稿保留", unblocked.drafts[pn])
+        assertEquals(blocked.messages, unblocked.messages)
+    }
 }

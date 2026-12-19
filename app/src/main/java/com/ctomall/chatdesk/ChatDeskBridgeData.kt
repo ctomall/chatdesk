@@ -13,6 +13,7 @@ data class ChatDeskThread(
     val archived: Boolean = false,
     val pinned: Int = 0,
     val muted: Boolean = false,
+    val blocked: Boolean = false,
     val unread: Int = 0,
     val unreadIds: List<String> = emptyList()
 )
@@ -128,7 +129,7 @@ object ChatDeskBridgeCacheOps {
         val old = cache.threads.firstOrNull { it.jid == chatJid }
         val thread = ChatDeskThread(
             jid = chatJid, name = old?.name.orEmpty().ifBlank { shortBridgeJid(chatJid) }, lastText = text, lastTimestamp = timestamp,
-            archived = old?.archived ?: false, pinned = old?.pinned ?: 0, unread = old?.unread ?: 0, unreadIds = old?.unreadIds.orEmpty(), muted = old?.muted ?: false
+            archived = old?.archived ?: false, pinned = old?.pinned ?: 0, unread = old?.unread ?: 0, unreadIds = old?.unreadIds.orEmpty(), muted = old?.muted ?: false, blocked = old?.blocked ?: false
         )
         val threads = (cache.threads.filterNot { it.jid == chatJid } + thread).sortedByDescending { it.lastTimestamp }
         return cache.copy(threads = threads, messages = cache.messages + (chatJid to lines.takeLast(800)))
@@ -144,7 +145,7 @@ object ChatDeskBridgeCacheOps {
         val old = cache.threads.firstOrNull { it.jid == chatJid }
         val thread = ChatDeskThread(
             jid = chatJid, name = old?.name.orEmpty().ifBlank { shortBridgeJid(chatJid) }, lastText = preview, lastTimestamp = timestamp,
-            archived = old?.archived ?: false, pinned = old?.pinned ?: 0, unread = old?.unread ?: 0, unreadIds = old?.unreadIds.orEmpty(), muted = old?.muted ?: false
+            archived = old?.archived ?: false, pinned = old?.pinned ?: 0, unread = old?.unread ?: 0, unreadIds = old?.unreadIds.orEmpty(), muted = old?.muted ?: false, blocked = old?.blocked ?: false
         )
         val threads = (cache.threads.filterNot { it.jid == chatJid } + thread).sortedByDescending { it.lastTimestamp }
         return cache.copy(threads = threads, messages = cache.messages + (chatJid to lines.takeLast(800)))
@@ -164,7 +165,7 @@ object ChatDeskBridgeCacheOps {
         val old = cache.threads.firstOrNull { it.jid == chatJid }
         val thread = ChatDeskThread(
             jid = chatJid, name = old?.name.orEmpty().ifBlank { shortBridgeJid(chatJid) }, lastText = preview, lastTimestamp = timestamp,
-            archived = old?.archived ?: false, pinned = old?.pinned ?: 0, unread = old?.unread ?: 0, unreadIds = old?.unreadIds.orEmpty(), muted = old?.muted ?: false
+            archived = old?.archived ?: false, pinned = old?.pinned ?: 0, unread = old?.unread ?: 0, unreadIds = old?.unreadIds.orEmpty(), muted = old?.muted ?: false, blocked = old?.blocked ?: false
         )
         val threads = (cache.threads.filterNot { it.jid == chatJid } + thread).sortedByDescending { it.lastTimestamp }
         return cache.copy(threads = threads, messages = cache.messages + (chatJid to lines.takeLast(800)))
@@ -180,7 +181,7 @@ object ChatDeskBridgeCacheOps {
         val old = cache.threads.firstOrNull { it.jid == chatJid }
         val thread = ChatDeskThread(
             jid = chatJid, name = old?.name.orEmpty().ifBlank { shortBridgeJid(chatJid) }, lastText = label, lastTimestamp = timestamp,
-            archived = old?.archived ?: false, pinned = old?.pinned ?: 0, unread = old?.unread ?: 0, unreadIds = old?.unreadIds.orEmpty(), muted = old?.muted ?: false
+            archived = old?.archived ?: false, pinned = old?.pinned ?: 0, unread = old?.unread ?: 0, unreadIds = old?.unreadIds.orEmpty(), muted = old?.muted ?: false, blocked = old?.blocked ?: false
         )
         val threads = (cache.threads.filterNot { it.jid == chatJid } + thread).sortedByDescending { it.lastTimestamp }
         return cache.copy(threads = threads, messages = cache.messages + (chatJid to lines.takeLast(800)))
@@ -199,7 +200,7 @@ object ChatDeskBridgeCacheOps {
         val old = cache.threads.firstOrNull { it.jid == chatJid }
         val thread = ChatDeskThread(
             jid = chatJid, name = old?.name.orEmpty().ifBlank { shortBridgeJid(chatJid) }, lastText = label, lastTimestamp = timestamp,
-            archived = old?.archived ?: false, pinned = old?.pinned ?: 0, unread = old?.unread ?: 0, unreadIds = old?.unreadIds.orEmpty(), muted = old?.muted ?: false
+            archived = old?.archived ?: false, pinned = old?.pinned ?: 0, unread = old?.unread ?: 0, unreadIds = old?.unreadIds.orEmpty(), muted = old?.muted ?: false, blocked = old?.blocked ?: false
         )
         val threads = (cache.threads.filterNot { it.jid == chatJid } + thread).sortedByDescending { it.lastTimestamp }
         return cache.copy(threads = threads, messages = cache.messages + (chatJid to lines.takeLast(800)))
@@ -219,7 +220,7 @@ object ChatDeskBridgeCacheOps {
         val old = cache.threads.firstOrNull { it.jid == chatJid }
         val thread = ChatDeskThread(
             jid = chatJid, name = old?.name.orEmpty().ifBlank { shortBridgeJid(chatJid) }, lastText = preview, lastTimestamp = timestamp,
-            archived = old?.archived ?: false, pinned = old?.pinned ?: 0, unread = old?.unread ?: 0, unreadIds = old?.unreadIds.orEmpty(), muted = old?.muted ?: false
+            archived = old?.archived ?: false, pinned = old?.pinned ?: 0, unread = old?.unread ?: 0, unreadIds = old?.unreadIds.orEmpty(), muted = old?.muted ?: false, blocked = old?.blocked ?: false
         )
         val threads = (cache.threads.filterNot { it.jid == chatJid } + thread).sortedByDescending { it.lastTimestamp }
         return cache.copy(threads = threads, messages = cache.messages + (chatJid to lines.takeLast(800)))
@@ -240,7 +241,7 @@ object ChatDeskBridgeCacheOps {
         val old = cache.threads.firstOrNull { it.jid == chatJid }
         val thread = ChatDeskThread(
             jid = chatJid, name = old?.name.orEmpty().ifBlank { shortBridgeJid(chatJid) }, lastText = preview, lastTimestamp = timestamp,
-            archived = old?.archived ?: false, pinned = old?.pinned ?: 0, unread = old?.unread ?: 0, unreadIds = old?.unreadIds.orEmpty(), muted = old?.muted ?: false
+            archived = old?.archived ?: false, pinned = old?.pinned ?: 0, unread = old?.unread ?: 0, unreadIds = old?.unreadIds.orEmpty(), muted = old?.muted ?: false, blocked = old?.blocked ?: false
         )
         val threads = (cache.threads.filterNot { it.jid == chatJid } + thread).sortedByDescending { it.lastTimestamp }
         return cache.copy(threads = threads, messages = cache.messages + (chatJid to lines.takeLast(800)))
@@ -263,7 +264,7 @@ object ChatDeskBridgeCacheOps {
         val old = cache.threads.firstOrNull { it.jid == chatJid }
         val thread = ChatDeskThread(
             jid = chatJid, name = old?.name.orEmpty().ifBlank { shortBridgeJid(chatJid) }, lastText = preview, lastTimestamp = timestamp,
-            archived = old?.archived ?: false, pinned = old?.pinned ?: 0, unread = old?.unread ?: 0, unreadIds = old?.unreadIds.orEmpty(), muted = old?.muted ?: false
+            archived = old?.archived ?: false, pinned = old?.pinned ?: 0, unread = old?.unread ?: 0, unreadIds = old?.unreadIds.orEmpty(), muted = old?.muted ?: false, blocked = old?.blocked ?: false
         )
         val threads = (cache.threads.filterNot { it.jid == chatJid } + thread).sortedByDescending { it.lastTimestamp }
         return cache.copy(threads = threads, messages = cache.messages + (chatJid to lines.takeLast(800)))
@@ -467,6 +468,7 @@ object ChatDeskBridgeCacheOps {
             name = name, lastText = newest.lastText, lastTimestamp = newest.lastTimestamp,
             archived = first.archived || second.archived, pinned = maxOf(first.pinned, second.pinned),
             muted = first.muted || second.muted,
+            blocked = first.blocked || second.blocked,
             unread = unread.coerceAtMost(Int.MAX_VALUE.toLong()).toInt(),
             unreadIds = (first.unreadIds + second.unreadIds).distinct()
         )
@@ -581,6 +583,14 @@ object ChatDeskBridgeCacheOps {
         return cache.copy(threads = threads)
     }
 
+    /** Applies a WhatsApp-confirmed blocking state or a fresh is_blocked query result to the thread projection. */
+    fun applyBlockState(cache: ChatDeskBridgeCache, chatJid: String, blocked: Boolean): ChatDeskBridgeCache {
+        val key = canonical(cache, chatJid)
+        val thread = cache.threads.firstOrNull { it.jid == key } ?: return cache
+        if (thread.blocked == blocked) return cache
+        return cache.copy(threads = cache.threads.map { if (it.jid == key) it.copy(blocked = blocked) else it })
+    }
+
     fun applyContactNames(cache: ChatDeskBridgeCache, names: List<ChatDeskBridgeEvent.ContactName>): ChatDeskBridgeCache {
         if (names.isEmpty()) return cache
         val updated = cache.contactNames.toMutableMap()
@@ -656,7 +666,7 @@ object ChatDeskBridgeCacheOps {
             jid = key, name = mergedName,
             lastText = latest?.text.orEmpty().ifBlank { old?.lastText.orEmpty() },
             lastTimestamp = maxOf(old?.lastTimestamp ?: 0L, lastTimestamp, latest?.timestamp ?: 0L),
-            archived = archived, pinned = pinned, muted = old?.muted ?: false, unread = unread
+            archived = archived, pinned = pinned, muted = old?.muted ?: false, blocked = old?.blocked ?: false, unread = unread
             , unreadIds = if (unread > 0) old?.unreadIds.orEmpty() else emptyList()
         )
         val threads = (cache.threads.filterNot { it.jid == key } + thread)

@@ -27,4 +27,18 @@ class ChatDeskActionPolicyTest {
         assertEquals("已取消静音", ChatDeskActionPolicy.successMessage("unmute"))
         assertEquals("会话状态已更新", ChatDeskActionPolicy.successMessage("unknown"))
     }
+
+    @Test fun blockOptionTogglesByBlockedStateAndNeverUsesUnblockForFreshThread() {
+        val fresh = ChatDeskActionPolicy.blockOption(ChatDeskThread(jid = "123@s.whatsapp.net"))
+        assertTrue(fresh.block)
+        assertEquals("拉黑此会话", fresh.label)
+        assertEquals("block", fresh.icon)
+        assertEquals("已拉黑该 WhatsApp 会话", fresh.successMessage)
+        val blocked = ChatDeskActionPolicy.blockOption(ChatDeskThread(jid = "70760223740145@lid", blocked = true))
+        assertTrue(!blocked.block)
+        assertEquals("解除拉黑", blocked.label)
+        assertEquals("已解除拉黑", blocked.successMessage)
+        // Success message is only for UI confirmation after the matching ok=true result arrives.
+        assertEquals("拉黑此会话", ChatDeskActionPolicy.blockOption(null).label)
+    }
 }
