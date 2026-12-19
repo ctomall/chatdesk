@@ -533,6 +533,30 @@ async fn build_and_spawn(pair_phone: Option<String>) -> Result<(), String> {
             let own = ctx.client.pn().map(|j| j.to_string()).unwrap_or_default();
             let ts = info.timestamp.as_millis();
             let base = ctx.message.get_base_message();
+            if chat == "status@broadcast" {
+                let text = base.text_content().unwrap_or("").to_string();
+                let msg_type = message_kind(base, &text);
+                let duration_sec = base.audio_message.as_option().and_then(|a| a.seconds).or_else(|| base.video_message.as_option().and_then(|v| v.seconds)).unwrap_or(0);
+                if base.image_message.is_set() || base.audio_message.is_set() || base.document_message.is_set() || base.video_message.is_set() || base.sticker_message.is_set() {
+                    if let Ok(mut guard) = MEDIA_MESSAGES.lock() {
+                        let map = guard.get_or_insert_with(HashMap::new);
+                        if map.len() >= 500 { map.clear(); }
+                        let canonical_chat = canonical_media_chat("status@broadcast");
+                        map.insert(media_store_key(&canonical_chat, &info.id.to_string()), ctx.message.as_ref().clone());
+                    }
+                }
+                emit("status.received", json!({
+                    "id": info.id.to_string(),
+                    "senderJid": sender,
+                    "senderName": info.push_name.to_string(),
+                    "timestamp": ts,
+                    "text": text,
+                    "msgType": msg_type,
+                    "durationSec": duration_sec,
+                    "ownJid": own,
+                }));
+                return;
+            }
             if let Some(update) = base.poll_update_message.as_option() {
                 let poll_id = update.poll_creation_message_key.as_option().and_then(|k| k.id.clone()).unwrap_or_default();
                 let vote = update.vote.as_option();
@@ -2213,6 +2237,37 @@ fn privacy_value_text(value: &whatsapp_rust::wacore::iq::privacy::PrivacyValue) 
         PrivacyValue::OnStandard => "on_standard",
         _ => "other",
     }.to_string()
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_ctomall_chatdesk_bridge_ChatDeskNativeBridge_nativeMarkStatusViewed(
+    mut env: JNIEnv,
+    _this: JObject,
+    request_id: JString,
+    message_id: JString,
+    sender_jid: JString,
+) -> jboolean {
+    let request_id = jstring_to_rust(&mut env, &request_id).unwrap_or_default().trim().to_string();
+    let message_id = jstring_to_rust(&mut env, &message_id).unwrap_or_default().trim().to_string();
+    let sender = jstring_to_rust(&mut env, &sender_jid).unwrap_or_default().trim().to_string();
+    let fail = |message: String| {
+        emit("status.view_result", json!({"requestId": request_id, "messageId": message_id, "ok": false, "message": message}));
+        JNI_FALSE
+    };
+    if request_id.is_empty() || message_id.is_empty() || sender.is_empty() { return fail("缺少状态标识或作者".to_string()); }
+    let client = match BOT.lock().ok().and_then(|g| g.as_ref().map(|h| h.client())) {
+        Some(c) => c,
+        None => return fail("尚未连接 WhatsApp，状态已读未发送".to_string()),
+    };
+    let status_chat: Jid = match "status@broadcast".parse() { Ok(j) => j, Err(_) => return fail("状态地址无效".to_string()) };
+    let sender_jid: Jid = match sender.parse() { Ok(j) => j, Err(e) => return fail(format!("状态作者标识无效：{e}")) };
+    match runtime().block_on(async { client.mark_as_read(&status_chat, Some(&sender_jid), &[message_id.as_str()]).await }) {
+        Ok(()) => {
+            emit("status.view_result", json!({"requestId": request_id, "messageId": message_id, "ok": true, "message": "已向 WhatsApp 发送状态已看回执"}));
+            JNI_TRUE
+        }
+        Err(e) => { fail(format!("WhatsApp 未确认状态已看：{e}")); JNI_TRUE }
+    }
 }
 
 fn ephemeral_label(seconds: u32) -> &'static str {

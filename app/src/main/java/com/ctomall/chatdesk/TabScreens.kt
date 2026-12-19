@@ -15,7 +15,11 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -40,6 +44,7 @@ import androidx.compose.ui.unit.sp
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import com.ctomall.chatdesk.bridge.ChatDeskStatusUpdate
 
 @Composable
 fun TabRoot(store: ChatDeskStore, tab: TabId, updateController: UpdateController) {
@@ -504,12 +509,34 @@ private fun CallRow(store: ChatDeskStore, call: CallLog) {
 private fun UpdatesTab(store: ChatDeskStore) {
     val c = dsColors
     val statuses = store.data.statuses
+    val context = LocalContext.current
+    val manager = remember(context) { ChatDeskBridgeManager.get(context.applicationContext) }
+    var openStatusId by remember { mutableStateOf<String?>(null) }
     Column(
         Modifier.fillMaxSize().background(c.bg).verticalScroll(rememberScrollState()).padding(bottom = 38.dp)
     ) {
-        DsTopBar("本机近况", onBack = { store.switchTab(TabId.Tools) }, actions = {
+        DsTopBar("更新", onBack = { store.switchTab(TabId.Tools) }, actions = {
             DsIconButton("camera", "发布近况", { store.openSheet(SheetKind.StatusComposer) })
         })
+        DsSectionHeading("WhatsApp 状态", top = 8.dp, bottom = 4.dp)
+        if (!manager.state.connected) {
+            Text("尚未连接 WhatsApp，状态未读取。", color = c.text2, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp))
+        } else if (manager.statusUpdates.isEmpty()) {
+            DsEmptyState("status", "还没有收到 WhatsApp 状态", "连接后 WhatsApp 送达的状态会显示在这里；可点按卡片查看、回应或回复。")
+        } else {
+            LazyRow(
+                contentPadding = PaddingValues(horizontal = 18.dp, vertical = 10.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                items(manager.statusUpdates, key = { it.id }) { st ->
+                    WhatsAppStatusCard(
+                        st, viewed = st.id in manager.viewedStatusIds,
+                        reaction = manager.statusReactions[st.id]
+                    ) { openStatusId = st.id; manager.markStatusViewed(st) }
+                }
+            }
+        }
+        DsSectionHeading("本机近况（仅本机 · 非 WhatsApp）", top = 12.dp, bottom = 4.dp)
         Row(
             Modifier.fillMaxWidth().pressClickable(scaleDown = 0.992f, onClick = { store.openSheet(SheetKind.StatusComposer) })
                 .padding(horizontal = 18.dp, vertical = 12.dp),
@@ -532,7 +559,6 @@ private fun UpdatesTab(store: ChatDeskStore) {
                 Text("分享此刻的想法 · 仅保存在本机", color = c.text2, fontSize = 13.sp)
             }
         }
-        DsSectionHeading("最近更新", top = 12.dp, bottom = 4.dp)
         Text(
             "点击卡片查看近况；内容仅保存在本机。",
             color = c.text2, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp)
@@ -558,6 +584,88 @@ private fun UpdatesTab(store: ChatDeskStore) {
                 "近况不会上传到服务器，也不请求相机或相册权限。背景为程序生成的渐变色。",
                 color = c.text3, fontSize = 12.5.sp, lineHeight = 20.sp
             )
+        }
+    }
+    val openStatus = openStatusId?.let { id -> manager.statusUpdates.firstOrNull { it.id == id } }
+    if (openStatus != null) {
+        var replyText by remember(openStatus.id) { mutableStateOf("") }
+        AlertDialog(
+            onDismissRequest = { openStatusId = null },
+            title = { Text(openStatus.senderName.ifBlank { openStatus.senderJid }) },
+            text = {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    Text(whatsAppStatusLabel(openStatus), color = c.text, fontSize = 17.sp, lineHeight = 24.sp, fontWeight = FontWeight.SemiBold)
+                    Spacer(Modifier.height(4.dp))
+                    Text(SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault()).format(Date(openStatus.timestamp)), color = c.text3, fontSize = 11.5.sp)
+                    if (openStatus.id in manager.pendingStatusViews) {
+                        Text("正在向 WhatsApp 发送已看回执…", color = c.text3, fontSize = 11.sp)
+                    } else if (openStatus.id in manager.viewedStatusIds) {
+                        Text("已向 WhatsApp 发送已看回执", color = c.text3, fontSize = 11.sp)
+                    }
+                    Spacer(Modifier.height(10.dp))
+                    Text("表情回应（WhatsApp 状态）", color = c.text2, fontSize = 12.5.sp)
+                    Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
+                        for (emoji in listOf("👍", "❤️", "😂", "😮", "😢", "🙏")) {
+                            Text(emoji, fontSize = 24.sp, modifier = Modifier.pressClickable(scaleDown = 0.85f, onClick = {
+                                manager.reactStatus(openStatus, emoji)
+                            }).padding(4.dp))
+                        }
+                    }
+                    manager.statusReactions[openStatus.id]?.let { Text("已回应：$it", color = c.text2, fontSize = 12.sp) }
+                    Spacer(Modifier.height(10.dp))
+                    Text("回复状态", color = c.text2, fontSize = 12.5.sp)
+                    OutlinedTextField(replyText, { replyText = it }, modifier = Modifier.fillMaxWidth(), placeholder = { Text("作为私聊发给作者") }, maxLines = 3)
+                    Text("回复会作为普通 WhatsApp 私聊发送给作者；不是引用状态。", color = c.text3, fontSize = 11.sp, lineHeight = 16.sp)
+                }
+            },
+            confirmButton = {
+                TextButton({
+                    val text = replyText.trim()
+                    if (text.isNotEmpty() && manager.replyToStatus(openStatus, text)) {
+                        replyText = ""
+                        openStatusId = null
+                    }
+                }, enabled = replyText.trim().isNotEmpty()) { Text("发送回复") }
+            },
+            dismissButton = { TextButton({ openStatusId = null }) { Text("关闭") } }
+        )
+    }
+}
+
+private fun whatsAppStatusLabel(st: ChatDeskStatusUpdate): String = st.text.ifBlank {
+    when (st.msgType.uppercase()) {
+        "IMAGE" -> "[图片状态]"
+        "VIDEO" -> "[视频状态]"
+        "AUDIO" -> "[语音状态]"
+        "TEXT" -> "[文字状态]"
+        else -> "[${st.msgType} 状态]"
+    }
+}
+
+@Composable
+private fun WhatsAppStatusCard(st: ChatDeskStatusUpdate, viewed: Boolean, reaction: String?, onClick: () -> Unit) {
+    val bg = listOf("ocean", "forest", "lilac", "sunset", "sand", "night")[Math.floorMod(st.id.hashCode(), 6)]
+    val palette = storyGradient(bg)
+    Box(
+        Modifier.width(136.dp).height(214.dp).clip(RoundedCornerShape(20.dp))
+            .background(Brush.linearGradient(palette))
+            .pressClickable(scaleDown = 0.975f, onClick = onClick)
+    ) {
+        Column(Modifier.fillMaxSize().padding(11.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                DsAvatar("sage", initials = st.senderName.take(2), name = st.senderName, size = 27.dp, borderWidth = 2.dp, borderColor = Color.White.copy(alpha = .9f))
+                Spacer(Modifier.width(6.dp))
+                Text(SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(st.timestamp)), color = Color.White, fontSize = 10.sp, maxLines = 1)
+            }
+            Spacer(Modifier.weight(1f))
+            Text(whatsAppStatusLabel(st), color = Color.White, fontSize = 15.sp, lineHeight = 21.sp, fontWeight = FontWeight.Bold, maxLines = 5, overflow = TextOverflow.Ellipsis)
+            Spacer(Modifier.height(5.dp))
+            Text(st.senderName.ifBlank { st.senderJid.substringBefore('@') }, color = Color.White.copy(alpha = .86f), fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Spacer(Modifier.height(3.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                if (viewed) Text("已看", color = Color.White.copy(alpha = .8f), fontSize = 10.sp)
+                if (reaction != null) Text(reaction, color = Color.White, fontSize = 12.sp)
+            }
         }
     }
 }

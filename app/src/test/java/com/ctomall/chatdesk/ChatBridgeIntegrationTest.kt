@@ -46,6 +46,8 @@ class ChatBridgeIntegrationTest {
         val defaultEphemeralSets = java.util.concurrent.CopyOnWriteArrayList<String>()
         val linkPreviewSets = java.util.concurrent.CopyOnWriteArrayList<String>()
         val avatarRequests = java.util.concurrent.CopyOnWriteArrayList<String>()
+        val statusViews = java.util.concurrent.CopyOnWriteArrayList<String>()
+        val statusReactionsSent = java.util.concurrent.CopyOnWriteArrayList<String>()
         override fun chatAction(requestId: String, chatJid: String, action: String): Boolean { actions += Triple(requestId, chatJid, action); return true }
         override fun blockContact(requestId: String, chatJid: String, block: Boolean): Boolean { actions += Triple(requestId, chatJid, if (block) "block" else "unblock"); return true }
         override fun reportSpam(requestId: String, chatJid: String, messageId: String, senderJid: String, timestampMillis: Long, flow: String): Boolean {
@@ -105,6 +107,14 @@ class ChatBridgeIntegrationTest {
         }
         override fun fetchAvatar(requestId: String, jid: String): Boolean {
             avatarRequests += "$requestId|$jid"
+            return true
+        }
+        override fun markStatusViewed(requestId: String, messageId: String, senderJid: String): Boolean {
+            statusViews += "$requestId|$messageId|$senderJid"
+            return true
+        }
+        override fun sendStatusReaction(senderJid: String, messageId: String, emoji: String): Boolean {
+            statusReactionsSent += "$senderJid|$messageId|$emoji"
             return true
         }
         override fun mediaAvailable(chatJid: String, id: String) = true
@@ -556,6 +566,38 @@ class ChatBridgeIntegrationTest {
         port.emit("avatar.result", """{"requestId":"c","jid":"$jid","ok":false,"status":"error","url":"","pictureId":"","message":"WhatsApp 未返回头像信息"}""")
         shadowOf(Looper.getMainLooper()).idle()
         assertTrue(manager.avatarPaths.isEmpty())
+    }
+
+    @Test fun statusReceiveViewReactAndReplyStayOutOfNormalChats() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val port = Port()
+        val manager = ChatDeskBridgeManager.withPort(context, port)
+        manager.start()
+        port.emit("bridge.state", """{"state":"connected","ownJid":"status-owner@s.whatsapp.net"}""")
+        await { manager.state.connected }
+        val author = "status-author@s.whatsapp.net"
+        port.emit("status.received", """{"id":"st-1","senderJid":"$author","senderName":"发布者","timestamp":123456,"text":"今天状态","msgType":"TEXT","ownJid":"status-owner@s.whatsapp.net"}""")
+        await { manager.statusUpdates.any { it.id == "st-1" } }
+        val status = manager.statusUpdates.first { it.id == "st-1" }
+        assertTrue(manager.cache.threads.none { it.jid == "status@broadcast" }) // status never materializes a normal chat thread
+        assertEquals("今天状态", status.text)
+        manager.markStatusViewed(status)
+        await { port.statusViews.size == 1 }
+        assertEquals("st-1|$author", port.statusViews.single().substringAfter('|'))
+        assertTrue("st-1" in manager.pendingStatusViews)
+        assertTrue("st-1" !in manager.viewedStatusIds)
+        val viewId = port.statusViews.single().substringBefore('|')
+        port.emit("status.view_result", """{"requestId":"$viewId","messageId":"st-1","ok":true,"message":"已向 WhatsApp 发送状态已看回执"}""")
+        await { "st-1" in manager.viewedStatusIds }
+        assertTrue(manager.pendingStatusViews.isEmpty())
+
+        manager.reactStatus(status, "❤️")
+        await { port.statusReactionsSent.size == 1 }
+        assertEquals("$author|st-1|❤️", port.statusReactionsSent.single())
+        await { manager.statusReactions["st-1"] == "❤️" }
+
+        assertTrue(manager.replyToStatus(status, "感谢分享"))
+        await { manager.cache.messages[author].orEmpty().any { it.text == "感谢分享" && it.fromMe } }
     }
     @Test fun realManagerUsesInjectedPortAndAppliesServerReceiptWithoutWritingLocalWorkspace() {
         val context = ApplicationProvider.getApplicationContext<Context>()

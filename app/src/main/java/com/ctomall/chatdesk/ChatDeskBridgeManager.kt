@@ -19,6 +19,7 @@ import com.ctomall.chatdesk.bridge.ChatDeskPeerPresence
 import com.ctomall.chatdesk.bridge.ChatDeskChatPresence
 import com.ctomall.chatdesk.bridge.ChatDeskLabel
 import com.ctomall.chatdesk.bridge.ChatDeskWhatsAppPrivacy
+import com.ctomall.chatdesk.bridge.ChatDeskStatusUpdate
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -89,6 +90,14 @@ var linkPreviewsDisabled by mutableStateOf<Boolean?>(null)
 var pendingEphemeral by mutableStateOf<Set<String>>(emptySet())
     private set
 var avatarPaths by mutableStateOf<Map<String, String>>(emptyMap())
+    private set
+var statusUpdates by mutableStateOf<List<ChatDeskStatusUpdate>>(emptyList())
+    private set
+var viewedStatusIds by mutableStateOf<Set<String>>(emptySet())
+    private set
+var statusReactions by mutableStateOf<Map<String, String>>(emptyMap())
+    private set
+var pendingStatusViews by mutableStateOf<Set<String>>(emptySet())
     private set
 var profileUi by mutableStateOf(ChatDeskProfileUi())
     private set
@@ -461,6 +470,10 @@ messages = raw.messages.mapValues { (_, lines) -> lines.map { line -> if (line.t
                         linkPreviewsDisabled = null
                         pendingEphemeral = emptySet()
                         avatarPaths = emptyMap()
+                        statusUpdates = emptyList()
+                        viewedStatusIds = emptySet()
+                        statusReactions = emptyMap()
+                        pendingStatusViews = emptySet()
                         profileUi = ChatDeskProfileUi()
                     }
                     save()
@@ -735,6 +748,20 @@ messages = raw.messages.mapValues { (_, lines) -> lines.map { line -> if (line.t
                     }
                 } else {
                     toast(event.message.ifBlank { "无法读取 WhatsApp 头像" })
+                }
+            }
+            is ChatDeskBridgeEvent.StatusReceived -> {
+                val incoming = event.status
+                if (incoming.id.isNotBlank() && incoming.senderJid.isNotBlank() && statusUpdates.none { it.id == incoming.id }) {
+                    statusUpdates = (statusUpdates + incoming).sortedByDescending { it.timestamp }.take(100)
+                }
+            }
+            is ChatDeskBridgeEvent.StatusViewResult -> {
+                pendingStatusViews = pendingStatusViews - event.messageId
+                if (event.ok) {
+                    viewedStatusIds = viewedStatusIds + event.messageId
+                } else {
+                    toast(event.message.ifBlank { "WhatsApp 未确认状态已看" })
                 }
             }
             is ChatDeskBridgeEvent.Failure -> toast(event.message)
@@ -1137,6 +1164,47 @@ messages = raw.messages.mapValues { (_, lines) -> lines.map { line -> if (line.t
                 }
             }
         }
+    }
+
+    /** Sends a WhatsApp read/played receipt for one received status and records viewed only after success. */
+    fun markStatusViewed(status: ChatDeskStatusUpdate) {
+        if (state.phase != "connected" || !initialized) { toast("尚未连接 WhatsApp，状态已看未发送"); return }
+        if (status.id.isBlank() || status.senderJid.isBlank()) return
+        if (status.id in viewedStatusIds || status.id in pendingStatusViews) return
+        pendingStatusViews = pendingStatusViews + status.id
+        val requestId = "status-view-${System.currentTimeMillis()}-${System.nanoTime()}"
+        scope.launch {
+            val dispatched = chatPort.markStatusViewed(requestId, status.id, status.senderJid)
+            if (!dispatched) main.post {
+                if (status.id in pendingStatusViews) {
+                    pendingStatusViews = pendingStatusViews - status.id
+                    toast("无法发送状态已看回执，请确认已连接")
+                }
+            }
+        }
+    }
+
+    /** Reacts to a status; the bridge uses status@broadcast with the author as participant. */
+    fun reactStatus(status: ChatDeskStatusUpdate, emoji: String) {
+        if (state.phase != "connected" || !initialized) { toast("尚未连接 WhatsApp，无法回应状态"); return }
+        if (status.id.isBlank() || status.senderJid.isBlank() || emoji.isBlank()) return
+        scope.launch {
+            val ok = runCatching { chatPort.sendStatusReaction(status.senderJid, status.id, emoji) }.getOrDefault(false)
+            main.post {
+                if (ok) {
+                    statusReactions = statusReactions + (status.id to emoji)
+                    toast("已发送状态表情回应")
+                } else {
+                    toast("状态表情回应发送失败")
+                }
+            }
+        }
+    }
+
+    /** Replies to a status as a normal WhatsApp DM to its author (does not quote the status). */
+    fun replyToStatus(status: ChatDeskStatusUpdate, text: String): Boolean {
+        if (text.isBlank() || status.senderJid.isBlank()) return false
+        return sendText(status.senderJid, text)
     }
 
     fun sendText(chatJid: String, raw: String): Boolean {

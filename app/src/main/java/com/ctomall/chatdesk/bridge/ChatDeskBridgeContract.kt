@@ -45,6 +45,10 @@ data class ChatDeskWhatsAppPrivacy(
     val readReceipts: String = "", val online: String = "", val lastSeen: String = "",
     val profile: String = "", val status: String = "", val groupAdd: String = ""
 )
+data class ChatDeskStatusUpdate(
+    val id: String, val senderJid: String, val senderName: String = "", val timestamp: Long = 0L,
+    val text: String = "", val msgType: String = "TEXT", val durationSec: Int = 0
+)
 
 data class ChatDeskIncomingMessage(
     val id: String,
@@ -126,6 +130,8 @@ data class EphemeralResult(val requestId: String, val chatJid: String, val secon
 data class EphemeralDefaultResult(val requestId: String, val seconds: Int, val ok: Boolean, val message: String) : ChatDeskBridgeEvent
 data class LinkPreviewsResult(val requestId: String, val disabled: Boolean, val ok: Boolean, val message: String) : ChatDeskBridgeEvent
 data class AvatarResult(val requestId: String, val jid: String, val ok: Boolean, val status: String, val url: String, val pictureId: String, val message: String) : ChatDeskBridgeEvent
+data class StatusReceived(val status: ChatDeskStatusUpdate) : ChatDeskBridgeEvent
+data class StatusViewResult(val requestId: String, val messageId: String, val ok: Boolean, val message: String) : ChatDeskBridgeEvent
 data class Failure(val message: String) : ChatDeskBridgeEvent
 }
 
@@ -378,6 +384,16 @@ p.optString("requestId"), p.optBoolean("ok", false), p.optBoolean("cleared", fal
                 p.optString("requestId"), p.optString("jid"), p.optBoolean("ok", false), p.optString("status"),
                 p.optString("url"), p.optString("pictureId"), p.optString("message")
             )
+            "status.received" -> ChatDeskBridgeEvent.StatusReceived(
+                ChatDeskStatusUpdate(
+                    id = p.optString("id"), senderJid = p.optString("senderJid"), senderName = p.optString("senderName"),
+                    timestamp = p.optLong("timestamp", 0L), text = p.optString("text"),
+                    msgType = p.optString("msgType", "TEXT").ifBlank { "TEXT" }, durationSec = p.optInt("durationSec", 0)
+                )
+            )
+            "status.view_result" -> ChatDeskBridgeEvent.StatusViewResult(
+                p.optString("requestId"), p.optString("messageId"), p.optBoolean("ok", false), p.optString("message")
+            )
             "bridge.error" -> ChatDeskBridgeEvent.Failure(p.optString("message", "协议桥错误"))
             else -> ChatDeskBridgeEvent.Failure("未知事件：$type")
         }
@@ -440,6 +456,8 @@ is ChatDeskBridgeEvent.EphemeralResult -> current.copy(lastEventType = "ephemera
 is ChatDeskBridgeEvent.EphemeralDefaultResult -> current.copy(lastEventType = "ephemeral.default_result")
 is ChatDeskBridgeEvent.LinkPreviewsResult -> current.copy(lastEventType = "linkpreviews.result")
 is ChatDeskBridgeEvent.AvatarResult -> current.copy(lastEventType = "avatar.result")
+is ChatDeskBridgeEvent.StatusReceived -> current.copy(lastEventType = "status.received")
+is ChatDeskBridgeEvent.StatusViewResult -> current.copy(lastEventType = "status.view_result")
 // `bridge.error` is also emitted by ordinary actions (send/edit/download/block/profile failures).
 // It must not masquerade as a transport disconnect; only an explicit `bridge.state` event may change
 // phase/connected/loggedIn. The message is still surfaced for diagnostics and Toast feedback.

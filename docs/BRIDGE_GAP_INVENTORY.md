@@ -276,4 +276,11 @@
 
   **v4.55.0 发布后核对（2026-12-19）**：GitHub Actions run `50487425178` attempt 1 成功；GitHub Release `v4.55.0` 非草稿、非预发布，资产 `chatdesk-v4.55.0.apk` 60,544,370 bytes、SHA-256 `2ee7af1d19e7eec7c491c4051a68a437448e85b50e5f6b4a2415091ff3dffcaf`（与 update.json 一致），V3 签名证书与旧版一致。模拟器 4.54.0 正式版（等待更新检查完成后）工具页实际发现「发现新版本 v4.55.0」；随后用线上 4.55.0 APK 覆盖安装成功（versionCode 4055000）。证据：`docs/evidence/v4.55.0-release/01-update-found.png|xml`。
 
+### v4.56.0 进展（2026-12-19）
+
+- **WhatsApp 状态（一）：接收/查看/已看回执/表情回应/私聊回复**。桥在 on_message 中将 `status@broadcast` 独立为 `status.received`（不再建普通聊天线程），并缓存状态媒体到 MEDIA_MESSAGES；Kotlin `statusUpdates` 保存最近 100 条；更新页新增「WhatsApp 状态」卡片区（原「本机近况」保留在下方并标注仅本机）。
+- 新 JNI `nativeMarkStatusViewed` → `client.mark_as_read(status@broadcast, Some(author), [id])` → `status.view_result`；成功回执后才记已看。状态表情经已有 `send_reaction_raw(status@broadcast, participant=author)`；回复状态以普通 WhatsApp 私聊发给作者（UI 明确说明非引用）。
+- JNI 导出 **56 个**；单元回归 **101 项通过**；双 ABI 桥库随 **v4.56.0 / 4056000** 发布。
+- 未做：状态发布（status 隐私受众 recipient 列表解析）、状态媒体查看/下载、本机近况从更新页搬走、状态过期清理、未读计数。
+
 注：以上“已接通”指前端入口 → Manager → 新增 JNI → `whatsapp-rust` 调用 → 事件回执路径已实现并通过可控桥测试；**没有真实已登录账号做网络验收**，真实服务器是否接受由真机校准。
