@@ -153,4 +153,25 @@ class ChatDeskBridgeContractTest {
         assertTrue(connected.connected)
         assertEquals("connected", connected.phase)
     }
+
+    @Test fun mediaFailedIsStructuredAndDoesNotMarkBridgeDisconnected() {
+        val failed = ChatDeskEventEnvelope.parse(
+            "media.failed",
+            envelope("media.failed", """{"chatJid":"123@s.whatsapp.net","messageId":"img-1","kind":"IMAGE","reason":"unavailable","message":"当前没有下载资料，可请对方重发"}""")
+        ) as ChatDeskBridgeEvent.MediaFailed
+        assertEquals("123@s.whatsapp.net", failed.chatJid)
+        assertEquals("img-1", failed.messageId)
+        assertEquals("IMAGE", failed.kind)
+        assertEquals("unavailable", failed.reason)
+        assertEquals("当前没有下载资料，可请对方重发", failed.message)
+        val connected = ChatDeskEventEnvelope.reduce(ChatDeskBridgeSnapshot(phase = "connected", connected = true, loggedIn = true), failed)
+        assertEquals("media.failed", connected.lastEventType)
+        assertTrue(connected.connected)
+        assertEquals("connected", connected.phase)
+        val retryable = ChatDeskEventEnvelope.parse(
+            "media.failed",
+            envelope("media.failed", """{"chatJid":"123@s.whatsapp.net","messageId":"a-1","kind":"AUDIO","reason":"error","message":"语音下载失败，请稍后重试"}""")
+        ) as ChatDeskBridgeEvent.MediaFailed
+        assertEquals("error", retryable.reason)
+    }
 }

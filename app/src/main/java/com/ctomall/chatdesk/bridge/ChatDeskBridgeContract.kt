@@ -72,6 +72,7 @@ sealed interface ChatDeskBridgeEvent {
     data class IdentityMappings(val mappings: List<JidAlias>) : ChatDeskBridgeEvent
 data class MediaDownloaded(val chatJid: String, val messageId: String, val localPath: String, val fileSize: Long) : ChatDeskBridgeEvent
 data class ContactResolved(val resolution: ChatDeskContactResolution) : ChatDeskBridgeEvent
+data class MediaFailed(val chatJid: String, val messageId: String, val kind: String, val reason: String, val message: String) : ChatDeskBridgeEvent
 data class Failure(val message: String) : ChatDeskBridgeEvent
 }
 
@@ -183,6 +184,9 @@ jid = p.optString("jid"), altJid = p.optString("altJid"), isBusiness = p.optBool
 message = p.optString("message")
 )
 )
+"media.failed" -> ChatDeskBridgeEvent.MediaFailed(
+p.optString("chatJid"), p.optString("messageId"), p.optString("kind"), p.optString("reason"), p.optString("message")
+)
 "bridge.error" -> ChatDeskBridgeEvent.Failure(p.optString("message", "协议桥错误"))
             else -> ChatDeskBridgeEvent.Failure("未知事件：$type")
         }
@@ -214,6 +218,7 @@ message = p.optString("message")
         is ChatDeskBridgeEvent.IdentityMappings -> current.copy(lastEventType = "identity.mappings")
 is ChatDeskBridgeEvent.MediaDownloaded -> current.copy(lastEventType = "media.downloaded")
 is ChatDeskBridgeEvent.ContactResolved -> current.copy(lastEventType = "contact.resolved")
+is ChatDeskBridgeEvent.MediaFailed -> current.copy(lastEventType = "media.failed")
 is ChatDeskBridgeEvent.Failure -> current.copy(phase = "error", message = event.message, connected = false, lastEventType = "bridge.error")
     }
 }

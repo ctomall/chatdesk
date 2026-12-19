@@ -31,6 +31,7 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Text
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
@@ -221,7 +222,7 @@ private fun visualVideoDurationSeconds(file: File): Int {
 }
 
 @Composable
-private fun VisualAudioContent(c: DsColors, line: ChatDeskLine, mine: Boolean, textColor: Color, metaColor: Color, onPlayed: () -> Unit) {
+private fun VisualAudioContent(c: DsColors, line: ChatDeskLine, mine: Boolean, textColor: Color, metaColor: Color, onPlayed: () -> Unit, pendingHint: String? = null) {
     val path = line.mediaPath
     val hasFile = path.isNotBlank() && File(path).isFile
     var playing by remember(path) { mutableStateOf(false) }
@@ -261,7 +262,7 @@ private fun VisualAudioContent(c: DsColors, line: ChatDeskLine, mine: Boolean, t
         failed -> "无法播放此音频"
         hasFile && playing -> "正在播放 · 点按停止"
         hasFile -> "点按播放"
-        else -> "点按可下载语音"
+        else -> pendingHint ?: "尚未下载"
     }
     val cardModifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(c.field.copy(alpha = if (mine) .55f else .85f)).padding(8.dp)
     Row(
@@ -285,7 +286,8 @@ private fun VisualAudioContent(c: DsColors, line: ChatDeskLine, mine: Boolean, t
 @Composable
 private fun VisualBridgeBubble(
     c: DsColors, line: ChatDeskLine, onTap: () -> Unit, onOpenDocument: (ChatDeskLine) -> Unit,
-    onOpenLocation: (ChatDeskLine) -> Unit, onOpenContact: (ChatDeskLine) -> Unit, onAudioPlayed: (ChatDeskLine) -> Unit
+    onOpenLocation: (ChatDeskLine) -> Unit, onOpenContact: (ChatDeskLine) -> Unit, onAudioPlayed: (ChatDeskLine) -> Unit,
+    mediaUi: BridgeMediaUi?, onDownloadMedia: (ChatDeskLine) -> Unit
 ) {
     val mine = line.fromMe
     val shape = RoundedCornerShape(17.dp, 17.dp, if (mine) 4.dp else 17.dp, if (mine) 17.dp else 4.dp)
@@ -301,7 +303,7 @@ private fun VisualBridgeBubble(
                 if (!mine && line.senderName.isNotBlank()) Text(line.senderName, color = c.accentInk, fontSize = 11.5.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(bottom = 2.dp))
                 if (line.deleted) {
                     Text("此消息已撤回", color = textColor.copy(alpha = .62f), fontSize = 14.sp, lineHeight = 21.sp)
-                } else if (line.msgType.uppercase() == "IMAGE" && line.mediaPath.isNotBlank()) {
+                } else if (line.msgType.uppercase() == "IMAGE" && line.mediaPath.isNotBlank() && File(line.mediaPath).isFile) {
                     val file = File(line.mediaPath)
                     val bitmap = remember(line.mediaPath, file.length()) {
                         if (file.isFile) runCatching { BitmapFactory.decodeFile(file.absolutePath)?.asImageBitmap() }.getOrNull() else null
@@ -396,10 +398,10 @@ private fun VisualBridgeBubble(
                             if (docReady) Text("打开", color = c.accentInk, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 6.dp))
                         }
                         if (line.text.isNotBlank() && !line.text.startsWith("[文件]")) { Spacer(Modifier.height(4.dp)); Text(line.text, color = textColor, fontSize = 15.sp, lineHeight = 21.sp) }
-                        Text(if (docReady) "已下载 · 点按用其他应用打开" else "点按可下载文件", color = metaColor, fontSize = 10.sp, modifier = Modifier.padding(top = 3.dp))
+                        Text(if (docReady) "已下载 · 点按用其他应用打开" else mediaUi?.message?.takeIf { it.isNotBlank() } ?: "尚未下载", color = metaColor, fontSize = 10.sp, modifier = Modifier.padding(top = 3.dp))
                     }
                 } else if (line.msgType.uppercase() == "AUDIO") {
-                    VisualAudioContent(c, line, mine, textColor, metaColor, onPlayed = { onAudioPlayed(line) })
+                    VisualAudioContent(c, line, mine, textColor, metaColor, onPlayed = { onAudioPlayed(line) }, pendingHint = mediaUi?.takeIf { it.state != BridgeMediaState.READY }?.message)
                 } else if (line.msgType.uppercase() == "VIDEO" && line.mediaPath.isNotBlank() && File(line.mediaPath).isFile) {
                     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(c.field.copy(alpha = if (mine) .55f else .85f)).padding(8.dp).pressClickable(scaleDown = 0.985f, onClick = { onOpenDocument(line) })) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -419,14 +421,9 @@ private fun VisualBridgeBubble(
                 } else {
                     Text(line.text, color = textColor, fontSize = 15.sp, lineHeight = 21.sp)
                 }
-                if (line.msgType.uppercase() == "IMAGE" && line.mediaPath.isBlank() && !line.deleted) {
-                    Text("点按可下载图片", color = metaColor, fontSize = 10.sp, modifier = Modifier.padding(top = 2.dp))
-                }
-                if (line.msgType.uppercase() == "VIDEO" && line.mediaPath.isBlank() && !line.deleted) {
-                    Text("点按可下载视频", color = metaColor, fontSize = 10.sp, modifier = Modifier.padding(top = 2.dp))
-                }
-                if (line.msgType.uppercase() == "STICKER" && line.mediaPath.isBlank() && !line.deleted) {
-                    Text("点按可下载贴纸", color = metaColor, fontSize = 10.sp, modifier = Modifier.padding(top = 2.dp))
+                if (!line.deleted && mediaUi != null && mediaUi.state != BridgeMediaState.READY) {
+                    Spacer(Modifier.height(5.dp))
+                    VisualMediaActionBar(c, mediaUi, textColor, metaColor) { onDownloadMedia(line) }
                 }
                 if (line.reaction.isNotBlank()) Text(line.reaction, color = textColor, fontSize = 17.sp, modifier = Modifier.padding(top = 2.dp))
             }
@@ -443,6 +440,33 @@ private fun VisualBridgeBubble(
 }
 
 @Composable
+internal fun VisualMediaActionBar(c: DsColors, ui: BridgeMediaUi, textColor: Color, metaColor: Color, onDownload: () -> Unit) {
+    when (ui.state) {
+        BridgeMediaState.CHECKING, BridgeMediaState.DOWNLOADING -> Row(verticalAlignment = Alignment.CenterVertically) {
+            if (ui.state == BridgeMediaState.DOWNLOADING) {
+                CircularProgressIndicator(Modifier.size(13.dp), color = c.accentInk, strokeWidth = 1.5.dp)
+                Spacer(Modifier.width(6.dp))
+            }
+            Text(ui.message, color = textColor.copy(alpha = .74f), fontSize = 11.sp, lineHeight = 15.sp)
+        }
+        BridgeMediaState.UNAVAILABLE -> Text(ui.message, color = textColor.copy(alpha = .78f), fontSize = 11.sp, lineHeight = 16.sp)
+        BridgeMediaState.FAILED -> Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text(ui.message, color = textColor.copy(alpha = .84f), fontSize = 11.sp, lineHeight = 15.sp, maxLines = 3, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+            Spacer(Modifier.width(6.dp))
+            DsButton(ui.actionLabel.ifBlank { "重试" }, onDownload, kind = ButtonKind.Primary, icon = "refresh", small = true)
+        }
+        BridgeMediaState.DOWNLOADABLE -> Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            DsButton(ui.actionLabel.ifBlank { "下载" }, onDownload, kind = ButtonKind.Primary, icon = "download", small = true)
+            if (ui.sizeLabel.isNotBlank()) {
+                Spacer(Modifier.width(7.dp))
+                Text(ui.sizeLabel, color = metaColor, fontSize = 10.5.sp, maxLines = 1)
+            }
+        }
+        else -> Unit
+    }
+}
+
+@Composable
 fun ChatDeskBridgeStyledChatDetailScreen(store: ChatDeskStore, chatJid: String) {
     val c = dsColors
     val context = LocalContext.current
@@ -450,6 +474,11 @@ fun ChatDeskBridgeStyledChatDetailScreen(store: ChatDeskStore, chatJid: String) 
     val state = manager.state
     val cache = manager.cache
     val lines = cache.messages[chatJid].orEmpty().sortedBy { it.timestamp }
+    val chatKey = ChatDeskBridgeCacheOps.canonical(cache, chatJid)
+    val pendingMediaIds = lines.filter {
+        it.msgType.uppercase() in ChatDeskMediaPolicy.TYPES && !it.fromMe && !it.deleted && it.mediaPath.isBlank() && !it.id.startsWith("local-")
+    }.map { it.id }
+    LaunchedEffect(chatKey, pendingMediaIds) { manager.refreshMediaAvailability(chatKey, pendingMediaIds) }
     val connected = state.phase == "connected"
     val name = manager.threadName(chatJid)
     val avatarColors = listOf("coral", "sage", "sky", "pink", "violet", "gold")
@@ -674,12 +703,18 @@ fun ChatDeskBridgeStyledChatDetailScreen(store: ChatDeskStore, chatJid: String) 
                 }
             }
             items(lines, key = { it.id }) { line ->
+                val mediaKey = ChatDeskMediaPolicy.key(chatKey, line.id)
                 VisualBridgeBubble(
                     c, line, onTap = { actionTargetId = line.id },
                     onOpenDocument = { openBridgeDocument(context, it, store) },
                     onOpenLocation = { openBridgeLocation(context, it, store) },
                     onOpenContact = { openBridgeContactDialer(context, it, store) },
-                    onAudioPlayed = { manager.markPlayed(chatJid, it) }
+                    onAudioPlayed = { manager.markPlayed(chatJid, it) },
+                    mediaUi = ChatDeskMediaPolicy.presentation(
+                        line, chatKey, line.mediaPath.isNotBlank() && File(line.mediaPath).isFile,
+                        manager.mediaAvailability[mediaKey], manager.mediaTasks[mediaKey]
+                    ),
+                    onDownloadMedia = { manager.downloadMedia(chatKey, it) }
                 )
             }
             if (lines.isEmpty()) item { DsEmptyState("chat", "还没有消息", "连接后输入文字发送第一条真实消息。") }

@@ -1,10 +1,16 @@
-# ChatDesk 4.32.0 · 功能入口改造②：聊天页统一附件面板（六项可见）
+# ChatDesk 4.33.0 · 功能入口改造③：媒体气泡直接下载、失败重试与不可用说明
 
 > v4.0.0 是方向纠正后的第一个 ChatDesk 自有协议桥版本：使用 ChatDesk 自己的 Rust crate（基于 MIT `whatsapp-rust`）、自有 JNI 与自有事件信封，移除 Wupp 预编译库、JNI 包、Wupp 前端文件与资产。当前自有桥范围：连接、二维码/配对码与文本收发；更多能力在后续版本逐项迁移。详见 [自有 Rust 桥改造说明](docs/OWN_BRIDGE_PIVOT.md)。
 
-[GitHub Releases](https://github.com/ctomall/chatdesk/releases/latest) · [v4.32.0 更新说明](release-notes/v4.32.0.md) · [自有桥改造说明](docs/OWN_BRIDGE_PIVOT.md) · [功能入口设计方案](docs/CHATDESK_FEATURE_ACCESS_PLAN.md)
+[GitHub Releases](https://github.com/ctomall/chatdesk/releases/latest) · [v4.33.0 更新说明](release-notes/v4.33.0.md) · [自有桥改造说明](docs/OWN_BRIDGE_PIVOT.md) · [功能入口设计方案](docs/CHATDESK_FEATURE_ACCESS_PLAN.md)
 
-Android 8.0 及以上 · 包名 `com.ctomall.chatdesk` · versionCode `4032000`。**v4.32.0 已发布（功能入口改造第二步）：** 官方 APK 56,053,706 bytes，SHA-256 `5ddf3eafeb07de90e06f659c6347362af23b916474b23333fb636a3d1cf8c632`；Actions run `50422239909` 成功；v4.31.0 免 API 更新器实测发现 v4.32.0。WhatsApp 聊天页点回形针打开六项统一附件面板（图片/视频/文件/位置/联系人/投票，均带标签）；视频与文件选择分开，文件不再被自动改成视频；图片/视频/文件/位置/联系人发送前显示收件人与内容摘要确认，取消或拒绝权限不发送、保留草稿；投票确认补离线保护。原图片快捷键与“会话选项”旧入口保留并复用同一动作。Rust 未改（仍 29 JNI）；全套 51 项测试通过。限制：已连接面板本环境以 Robolectric 测试验证，模拟器仅做安装启动冒烟；真实选图/发送待本人手机确认。
+Android 8.0 及以上 · 包名 `com.ctomall.chatdesk` · versionCode `4033000`。**v4.33.0（功能入口改造第三步）：** 收到的图片/语音/视频/文件/贴纸在气泡内直接显示“下载”+大小；下载中不重复请求；完成原位预览/播放/打开；瞬时失败显示原因+“重试”；本地文件缺失“重新下载”；无原始资料诚实显示不可用并可请对方重发。Rust 媒体缓存改为按 (chat,消息) + 显式 PN/LID 别名隔离、重连清空，新增 `nativeMediaAvailable`（30 JNI）与结构化 `media.failed`（不再误置桥断开）；FileProvider 增加专用只读 `chatdesk_out` 子目录。全套 57 项测试通过；真实已登录媒体下载/播放/打开仍待本人手机验证。
+
+## 4.33.0 · 媒体气泡直接下载与重试（不改整体视觉）
+
+- Rust：`MEDIA_MESSAGES` 组合键 chat␟id；`MEDIA_CHAT_ALIASES`（history 显式 mappings 填充；lookup 查当前+显式别名；canonical优先PN）；`build_and_spawn` 清空两缓存；`nativeMediaAvailable` 第30 JNI；五个下载 JNI 不再 emit bridge.error，改 `media.failed {chatJid,messageId,kind,reason,message}`（reason unavailable/offline/error）。新库 x86_64 23,811,504 bytes / arm64 20,352,928 bytes。
+- 前端：Contract `MediaFailed`；Manager `mediaTasks`/`mediaAvailability`/`refreshMediaAvailability`/`downloadMedia`/统一 `startMediaDownload`；`ChatDeskMediaPolicy`+`VisualMediaActionBar`；气泡直接按钮下载+大小、下载中、重试、重新下载、不可用；收到文件并支持发送缓存 FileProvider 子目录。
+- 测试：57 项通过（新增 contract media.failed、MediaPolicy4、MediaUi1）。限制：真实 CDN 媒体下载/外部打开待真机；原始媒体不持久化，重连需重新下发；无取消/百分比；视频无内置播放器。
 
 ## 4.32.0 · 统一附件面板（不改整体视觉）
 

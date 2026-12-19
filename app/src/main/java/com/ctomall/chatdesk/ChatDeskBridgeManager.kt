@@ -207,7 +207,10 @@ messages = raw.messages.mapValues { (_, lines) -> lines.map { line -> if (line.t
                 val previousOwn = cache.ownJid
                 val next = ChatDeskBridgeCacheOps.applyOwnJid(cache, event.ownJid)
                 cache = next
-                if (previousOwn.isNotBlank() && next.ownJid != previousOwn) { activeChatJid = null; contactResolution = null }
+                if (previousOwn.isNotBlank() && next.ownJid != previousOwn) {
+                    activeChatJid = null; contactResolution = null
+                    mediaTasks = emptyMap(); mediaAvailability = emptyMap()
+                }
                 save()
             }
             is ChatDeskBridgeEvent.Receipt -> {
@@ -247,11 +250,24 @@ messages = raw.messages.mapValues { (_, lines) -> lines.map { line -> if (line.t
             is ChatDeskBridgeEvent.MediaDownloaded -> {
                 val next = ChatDeskBridgeCacheOps.applyMediaDownloaded(cache, event.chatJid, event.messageId, event.localPath)
                 if (next != cache) { cache = next; save() }
+                val taskKey = ChatDeskMediaPolicy.key(ChatDeskBridgeCacheOps.canonical(cache, event.chatJid), event.messageId)
+                mediaTasks = mediaTasks - taskKey
+                mediaAvailability = mediaAvailability + (taskKey to true)
             }
             is ChatDeskBridgeEvent.ContactResolved -> {
                 if (contactResolution == null || contactResolution?.requestId == event.resolution.requestId) {
                     contactResolution = event.resolution
                 }
+            }
+            is ChatDeskBridgeEvent.MediaFailed -> {
+                val key = ChatDeskBridgeCacheOps.canonical(cache, event.chatJid)
+                val taskKey = ChatDeskMediaPolicy.key(key, event.messageId)
+                val unavailable = event.reason == "unavailable"
+                val message = event.message.ifBlank {
+                    if (unavailable) ChatDeskMediaPolicy.unavailableMessage(event.kind) else ChatDeskMediaPolicy.defaultFailure(event.kind)
+                }
+                mediaTasks = mediaTasks + (taskKey to BridgeMediaTask("FAILED", message, unavailable))
+                if (unavailable) mediaAvailability = mediaAvailability + (taskKey to false)
             }
             is ChatDeskBridgeEvent.Failure -> toast(event.message)
             else -> Unit
@@ -295,25 +311,83 @@ messages = raw.messages.mapValues { (_, lines) -> lines.map { line -> if (line.t
         }
     }
 
-    fun downloadImage(chatJid: String, line: ChatDeskLine) {
-        if (state.phase != "connected" || !initialized) { toast("尚未连接 WhatsApp，无法下载图片"); return }
-        if (line.msgType.uppercase() != "IMAGE") { toast("这条消息不是图片"); return }
-        if (line.mediaPath.isNotBlank() && File(line.mediaPath).isFile) return
-        if (line.id.startsWith("local-")) { toast("本地图片无需下载"); return }
-        val dir = File(app.filesDir, "chatdesk_media").apply { mkdirs() }
-        val out = File(dir, "img_${line.id.hashCode()}_${System.currentTimeMillis()}.jpg")
+    var mediaTasks by mutableStateOf<Map<String, BridgeMediaTask>>(emptyMap())
+        private set
+    var mediaAvailability by mutableStateOf<Map<String, Boolean>>(emptyMap())
+        private set
+
+    /** Checks the native raw-message cache for the current chat so summary-only media is labelled honestly. */
+    fun refreshMediaAvailability(chatJid: String, messageIds: List<String>) {
+        if (!initialized) return
+        val key = ChatDeskBridgeCacheOps.canonical(cache, chatJid)
+        val ids = messageIds.filter { it.isNotBlank() && !it.startsWith("local-") }.distinct()
+        if (ids.isEmpty()) return
         scope.launch {
-            val ok = ChatDeskNativeBridge.downloadImage(chatJid, line.id, out.absolutePath)
+            val result = ids.associateWith { ChatDeskNativeBridge.mediaAvailable(key, it) }
+            main.post {
+                if (ChatDeskBridgeCacheOps.canonical(cache, chatJid) != key) return@post
+                val next = mediaAvailability.toMutableMap()
+                for ((id, available) in result) next[ChatDeskMediaPolicy.key(key, id)] = available
+                mediaAvailability = next
+            }
+        }
+    }
+
+    private fun startMediaDownload(chatJid: String, line: ChatDeskLine) {
+        val type = line.msgType.uppercase()
+        if (type !in ChatDeskMediaPolicy.TYPES) { toast("不支持此类媒体下载"); return }
+        if (line.mediaPath.isNotBlank() && File(line.mediaPath).isFile) return
+        if (line.id.startsWith("local-")) { toast("本地文件无需下载"); return }
+        val key = ChatDeskBridgeCacheOps.canonical(cache, chatJid)
+        val taskKey = ChatDeskMediaPolicy.key(key, line.id)
+        if (mediaTasks[taskKey]?.state == "DOWNLOADING") return
+        if (state.phase != "connected" || !initialized) {
+            mediaTasks = mediaTasks + (taskKey to BridgeMediaTask("FAILED", "尚未连接 WhatsApp，请稍后重试"))
+            toast("尚未连接 WhatsApp，无法下载")
+            return
+        }
+        mediaTasks = mediaTasks + (taskKey to BridgeMediaTask("DOWNLOADING"))
+        val dir = File(app.filesDir, "chatdesk_media").apply { mkdirs() }
+        val stamp = System.currentTimeMillis()
+        val out = when (type) {
+            "IMAGE" -> File(dir, "img_${line.id.hashCode()}_$stamp.jpg")
+            "AUDIO" -> File(dir, "voice_${line.id.hashCode()}_$stamp.ogg")
+            "VIDEO" -> File(dir, "video_${line.id.hashCode()}_$stamp.mp4")
+            "STICKER" -> File(dir, "sticker_${line.id.hashCode()}_$stamp.webp")
+            else -> {
+                val safeName = line.fileName.ifBlank { "file" }.replace(Regex("[^A-Za-z0-9._\\-\\u4e00-\\u9fff]"), "_").take(60).ifBlank { "file" }
+                File(dir, "doc_${line.id.hashCode()}_${stamp}_$safeName")
+            }
+        }
+        scope.launch {
+            val ok = when (type) {
+                "IMAGE" -> ChatDeskNativeBridge.downloadImage(key, line.id, out.absolutePath)
+                "AUDIO" -> ChatDeskNativeBridge.downloadAudio(key, line.id, out.absolutePath)
+                "VIDEO" -> ChatDeskNativeBridge.downloadVideo(key, line.id, out.absolutePath)
+                "STICKER" -> ChatDeskNativeBridge.downloadSticker(key, line.id, out.absolutePath)
+                else -> ChatDeskNativeBridge.downloadDocument(key, line.id, out.absolutePath)
+            }
             main.post {
                 if (ok) {
-                    val next = ChatDeskBridgeCacheOps.applyMediaDownloaded(cache, chatJid, line.id, out.absolutePath)
+                    val next = ChatDeskBridgeCacheOps.applyMediaDownloaded(cache, key, line.id, out.absolutePath)
                     if (next != cache) { cache = next; save() }
+                    mediaTasks = mediaTasks - taskKey
+                    mediaAvailability = mediaAvailability + (taskKey to true)
                 } else {
                     runCatching { out.delete() }
-                    toast("图片下载失败")
+                    if (mediaTasks[taskKey]?.state == "DOWNLOADING") {
+                        val message = ChatDeskMediaPolicy.defaultFailure(type)
+                        mediaTasks = mediaTasks + (taskKey to BridgeMediaTask("FAILED", message))
+                        toast(message)
+                    }
                 }
             }
         }
+    }
+
+    fun downloadImage(chatJid: String, line: ChatDeskLine) {
+        if (line.msgType.uppercase() != "IMAGE") { toast("这条消息不是图片"); return }
+        startMediaDownload(chatJid, line)
     }
 
     fun sendDocument(chatJid: String, filePath: String, fileName: String, mimeType: String, caption: String) {
@@ -337,88 +411,28 @@ messages = raw.messages.mapValues { (_, lines) -> lines.map { line -> if (line.t
     }
 
     fun downloadAudio(chatJid: String, line: ChatDeskLine) {
-        if (state.phase != "connected" || !initialized) { toast("尚未连接 WhatsApp，无法下载语音"); return }
         if (line.msgType.uppercase() != "AUDIO") { toast("这条消息不是语音"); return }
-        if (line.mediaPath.isNotBlank() && File(line.mediaPath).isFile) return
-        if (line.id.startsWith("local-")) { toast("本地录音无需下载"); return }
-        val dir = File(app.filesDir, "chatdesk_media").apply { mkdirs() }
-        val out = File(dir, "voice_${line.id.hashCode()}_${System.currentTimeMillis()}.ogg")
-        scope.launch {
-            val ok = ChatDeskNativeBridge.downloadAudio(chatJid, line.id, out.absolutePath)
-            main.post {
-                if (ok) {
-                    val next = ChatDeskBridgeCacheOps.applyMediaDownloaded(cache, chatJid, line.id, out.absolutePath)
-                    if (next != cache) { cache = next; save() }
-                } else {
-                    runCatching { out.delete() }
-                    toast("语音下载失败")
-                }
-            }
-        }
+        startMediaDownload(chatJid, line)
     }
 
     fun downloadDocument(chatJid: String, line: ChatDeskLine) {
-        if (state.phase != "connected" || !initialized) { toast("尚未连接 WhatsApp，无法下载文件"); return }
         if (line.msgType.uppercase() != "DOCUMENT") { toast("这条消息不是文件"); return }
-        if (line.mediaPath.isNotBlank() && File(line.mediaPath).isFile) return
-        if (line.id.startsWith("local-")) { toast("本地文件无需下载"); return }
-        val dir = File(app.filesDir, "chatdesk_media").apply { mkdirs() }
-        val safeName = line.fileName.ifBlank { "file" }.replace(Regex("[^A-Za-z0-9._\\-\\u4e00-\\u9fff]"), "_").take(60).ifBlank { "file" }
-        val out = File(dir, "doc_${line.id.hashCode()}_${System.currentTimeMillis()}_$safeName")
-        scope.launch {
-            val ok = ChatDeskNativeBridge.downloadDocument(chatJid, line.id, out.absolutePath)
-            main.post {
-                if (ok) {
-                    val next = ChatDeskBridgeCacheOps.applyMediaDownloaded(cache, chatJid, line.id, out.absolutePath)
-                    if (next != cache) { cache = next; save() }
-                } else {
-                    runCatching { out.delete() }
-                    toast("文件下载失败")
-                }
-            }
-        }
+        startMediaDownload(chatJid, line)
     }
 
     fun downloadVideo(chatJid: String, line: ChatDeskLine) {
-        if (state.phase != "connected" || !initialized) { toast("尚未连接 WhatsApp，无法下载视频"); return }
         if (line.msgType.uppercase() != "VIDEO") { toast("这条消息不是视频"); return }
-        if (line.mediaPath.isNotBlank() && File(line.mediaPath).isFile) return
-        if (line.id.startsWith("local-")) { toast("本地视频无需下载"); return }
-        val dir = File(app.filesDir, "chatdesk_media").apply { mkdirs() }
-        val out = File(dir, "video_${line.id.hashCode()}_${System.currentTimeMillis()}.mp4")
-        scope.launch {
-            val ok = ChatDeskNativeBridge.downloadVideo(chatJid, line.id, out.absolutePath)
-            main.post {
-                if (ok) {
-                    val next = ChatDeskBridgeCacheOps.applyMediaDownloaded(cache, chatJid, line.id, out.absolutePath)
-                    if (next != cache) { cache = next; save() }
-                } else {
-                    runCatching { out.delete() }
-                    toast("视频下载失败")
-                }
-            }
-        }
+        startMediaDownload(chatJid, line)
     }
 
     fun downloadSticker(chatJid: String, line: ChatDeskLine) {
-        if (state.phase != "connected" || !initialized) { toast("尚未连接 WhatsApp，无法下载贴纸"); return }
         if (line.msgType.uppercase() != "STICKER") { toast("这条消息不是贴纸"); return }
-        if (line.mediaPath.isNotBlank() && File(line.mediaPath).isFile) return
-        if (line.id.startsWith("local-")) { toast("本地贴纸无需下载"); return }
-        val dir = File(app.filesDir, "chatdesk_media").apply { mkdirs() }
-        val out = File(dir, "sticker_${line.id.hashCode()}_${System.currentTimeMillis()}.webp")
-        scope.launch {
-            val ok = ChatDeskNativeBridge.downloadSticker(chatJid, line.id, out.absolutePath)
-            main.post {
-                if (ok) {
-                    val next = ChatDeskBridgeCacheOps.applyMediaDownloaded(cache, chatJid, line.id, out.absolutePath)
-                    if (next != cache) { cache = next; save() }
-                } else {
-                    runCatching { out.delete() }
-                    toast("贴纸下载失败")
-                }
-            }
-        }
+        startMediaDownload(chatJid, line)
+    }
+
+    /** Direct bubble action: dispatches by the media type already recorded on the line. */
+    fun downloadMedia(chatJid: String, line: ChatDeskLine) {
+        startMediaDownload(chatJid, line)
     }
 
     fun sendAudio(chatJid: String, filePath: String, durationSeconds: Int) {

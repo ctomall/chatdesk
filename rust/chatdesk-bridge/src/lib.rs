@@ -32,6 +32,8 @@ static CONNECTED: AtomicBool = AtomicBool::new(false);
 static LOGGED_IN: AtomicBool = AtomicBool::new(false);
 /// Recently received image messages kept in memory so the UI can request their CDN download by id.
 static MEDIA_MESSAGES: Mutex<Option<HashMap<String, wa::Message>>> = Mutex::new(None);
+/// Explicit PN<->LID pairs learned from the current account's protocol mapping events (cleared with the media cache).
+static MEDIA_CHAT_ALIASES: Mutex<Option<HashMap<String, String>>> = Mutex::new(None);
 
 fn runtime() -> &'static Runtime {
     RUNTIME.get_or_init(|| {
@@ -103,7 +105,53 @@ fn jstring_to_rust(env: &mut JNIEnv, value: &JString) -> Option<String> {
     env.get_string(value).ok().map(|s| s.into())
 }
 
+/// Media raw messages are isolated by (chat, message id); an id alone is never enough to download a message.
+fn media_store_key(chat: &str, message_id: &str) -> String {
+    format!("{chat}\u{1f}{message_id}")
+}
+
+fn remember_media_alias(pn: &str, lid: &str) {
+    if pn.is_empty() || lid.is_empty() || pn == lid { return; }
+    if let Ok(mut guard) = MEDIA_CHAT_ALIASES.lock() {
+        let map = guard.get_or_insert_with(HashMap::new);
+        map.insert(pn.to_string(), lid.to_string());
+        map.insert(lid.to_string(), pn.to_string());
+    }
+}
+
+fn media_chat_keys(chat: &str) -> Vec<String> {
+    let mut keys = vec![chat.to_string()];
+    if let Ok(guard) = MEDIA_CHAT_ALIASES.lock() {
+        if let Some(alias) = guard.as_ref().and_then(|m| m.get(chat)) {
+            if alias != chat { keys.push(alias.clone()); }
+        }
+    }
+    keys
+}
+
+fn canonical_media_chat(chat: &str) -> String {
+    media_chat_keys(chat).into_iter().find(|k| k.ends_with("@s.whatsapp.net")).unwrap_or_else(|| chat.to_string())
+}
+
+fn lookup_media_message(chat: &str, message_id: &str) -> Option<wa::Message> {
+    let guard = MEDIA_MESSAGES.lock().ok()?;
+    let map = guard.as_ref()?;
+    for key in media_chat_keys(chat) {
+        if let Some(message) = map.get(&media_store_key(&key, message_id)) {
+            return Some(message.clone());
+        }
+    }
+    None
+}
+
+fn emit_media_failure(chat: &str, message_id: &str, kind: &str, reason: &str, message: &str) {
+    emit("media.failed", json!({"chatJid": chat, "messageId": message_id, "kind": kind, "reason": reason, "message": message}));
+}
+
 async fn build_and_spawn(pair_phone: Option<String>) -> Result<(), String> {
+    // A new client session must never expose raw media metadata or identity aliases from a previous account.
+    if let Ok(mut guard) = MEDIA_MESSAGES.lock() { *guard = None; }
+    if let Ok(mut guard) = MEDIA_CHAT_ALIASES.lock() { *guard = None; }
     let dir = DATA_DIR
         .lock()
         .map(|g| g.clone())
@@ -185,6 +233,11 @@ async fn build_and_spawn(pair_phone: Option<String>) -> Result<(), String> {
                 let lid = m.lid_jid.clone().unwrap_or_default().trim().to_string();
                 if pn.is_empty() || lid.is_empty() || pn == lid { None } else { Some(json!({"jid": pn, "altJid": lid})) }
             }).collect();
+            for m in &mappings {
+                if let (Some(pn), Some(lid)) = (m.get("jid").and_then(|v| v.as_str()), m.get("altJid").and_then(|v| v.as_str())) {
+                    remember_media_alias(pn, lid);
+                }
+            }
             if !mappings.is_empty() {
                 emit("identity.mappings", json!({"mappings": mappings}));
             }
@@ -216,8 +269,9 @@ async fn build_and_spawn(pair_phone: Option<String>) -> Result<(), String> {
                     if base.image_message.is_set() || base.audio_message.is_set() || base.document_message.is_set() || base.video_message.is_set() || base.sticker_message.is_set() {
                         if let Ok(mut guard) = MEDIA_MESSAGES.lock() {
                             let map = guard.get_or_insert_with(HashMap::new);
-                            if map.len() < 500 || map.contains_key(&id) {
-                                map.insert(id.clone(), (*message).clone());
+                            let store_key = media_store_key(&canonical_media_chat(&chat_jid), &id);
+                            if map.len() < 500 || map.contains_key(&store_key) {
+                                map.insert(store_key, (*message).clone());
                             }
                         }
                     }
@@ -297,7 +351,10 @@ async fn build_and_spawn(pair_phone: Option<String>) -> Result<(), String> {
                 if let Ok(mut guard) = MEDIA_MESSAGES.lock() {
                     let map = guard.get_or_insert_with(HashMap::new);
                     if map.len() >= 500 { map.clear(); }
-                    map.insert(info.id.to_string(), ctx.message.as_ref().clone());
+                    let chat_hint = if chat_alt.ends_with("@s.whatsapp.net") { chat_alt.as_str() } else { chat.as_str() };
+                    let canonical_chat = canonical_media_chat(chat_hint);
+                    let event_id = info.id.to_string();
+                    map.insert(media_store_key(&canonical_chat, &event_id), ctx.message.as_ref().clone());
                 }
             }
             if let Some(react) = base.reaction_message.as_option() {
@@ -743,16 +800,16 @@ pub extern "system" fn Java_com_ctomall_chatdesk_bridge_ChatDeskNativeBridge_nat
     let out = jstring_to_rust(&mut env, &out_path).unwrap_or_default();
     let client = match BOT.lock().ok().and_then(|g| g.as_ref().map(|h| h.client())) {
         Some(c) => c,
-        None => { emit("bridge.error", json!({"message": "bridge not connected"})); return JNI_FALSE; }
+        None => { emit_media_failure(&chat, &msg_id, "IMAGE", "offline", "尚未连接 WhatsApp，请稍后重试"); return JNI_FALSE; }
     };
-    let message = MEDIA_MESSAGES.lock().ok().and_then(|g| g.as_ref().and_then(|m| m.get(&msg_id)).cloned());
+    let message = lookup_media_message(&chat, &msg_id);
     let Some(message) = message else {
-        emit("bridge.error", json!({"message": "image message is not available in this session"}));
+        emit_media_failure(&chat, &msg_id, "IMAGE", "unavailable", "当前没有下载资料，可请对方重发");
         return JNI_FALSE;
     };
     let base = message.get_base_message();
     let Some(image) = base.image_message.as_option() else {
-        emit("bridge.error", json!({"message": "message is not an image"}));
+        emit_media_failure(&chat, &msg_id, "IMAGE", "error", "这条消息不是图片");
         return JNI_FALSE;
     };
     let direct_path = image.direct_path.clone().unwrap_or_default();
@@ -764,7 +821,7 @@ pub extern "system" fn Java_com_ctomall_chatdesk_bridge_ChatDeskNativeBridge_nat
         direct_path, &media_key, &file_sha, &enc_sha, file_length, whatsapp_rust::wacore::download::MediaType::Image,
     ) {
         Ok(p) => p,
-        Err(e) => { emit("bridge.error", json!({"message": format!("invalid image metadata: {e}")})); return JNI_FALSE; }
+        Err(e) => { emit_media_failure(&chat, &msg_id, "IMAGE", "error", &format!("图片下载资料无效，请对方重发：{e}")); return JNI_FALSE; }
     };
     let result = runtime().block_on(async {
         client.download(&params, whatsapp_rust::download::DownloadLimits::default()).await
@@ -777,10 +834,10 @@ pub extern "system" fn Java_com_ctomall_chatdesk_bridge_ChatDeskNativeBridge_nat
                     emit("media.downloaded", json!({"chatJid": chat, "messageId": msg_id, "localPath": out, "fileSize": bytes.len()}));
                     JNI_TRUE
                 }
-                Err(e) => { emit("bridge.error", json!({"message": format!("save image failed: {e}")})); JNI_FALSE }
+                Err(e) => { emit_media_failure(&chat, &msg_id, "IMAGE", "error", &format!("图片保存失败，请检查存储空间后重试：{e}")); JNI_FALSE }
             }
         }
-        Err(e) => { emit("bridge.error", json!({"message": format!("download image failed: {e}")})); JNI_FALSE }
+        Err(e) => { emit_media_failure(&chat, &msg_id, "IMAGE", "error", &format!("图片下载失败，请稍后重试：{e}")); JNI_FALSE }
     }
 }
 
@@ -900,16 +957,16 @@ pub extern "system" fn Java_com_ctomall_chatdesk_bridge_ChatDeskNativeBridge_nat
     let out = jstring_to_rust(&mut env, &out_path).unwrap_or_default();
     let client = match BOT.lock().ok().and_then(|g| g.as_ref().map(|h| h.client())) {
         Some(c) => c,
-        None => { emit("bridge.error", json!({"message": "bridge not connected"})); return JNI_FALSE; }
+        None => { emit_media_failure(&chat, &msg_id, "AUDIO", "offline", "尚未连接 WhatsApp，请稍后重试"); return JNI_FALSE; }
     };
-    let message = MEDIA_MESSAGES.lock().ok().and_then(|g| g.as_ref().and_then(|m| m.get(&msg_id)).cloned());
+    let message = lookup_media_message(&chat, &msg_id);
     let Some(message) = message else {
-        emit("bridge.error", json!({"message": "audio message is not available in this session"}));
+        emit_media_failure(&chat, &msg_id, "AUDIO", "unavailable", "当前没有下载资料，可请对方重发语音");
         return JNI_FALSE;
     };
     let base = message.get_base_message();
     let Some(audio) = base.audio_message.as_option() else {
-        emit("bridge.error", json!({"message": "message is not audio"}));
+        emit_media_failure(&chat, &msg_id, "AUDIO", "error", "这条消息不是语音");
         return JNI_FALSE;
     };
     let direct_path = audio.direct_path.clone().unwrap_or_default();
@@ -922,7 +979,7 @@ pub extern "system" fn Java_com_ctomall_chatdesk_bridge_ChatDeskNativeBridge_nat
         direct_path, &media_key, &file_sha, &enc_sha, file_length, media_type,
     ) {
         Ok(p) => p,
-        Err(e) => { emit("bridge.error", json!({"message": format!("invalid audio metadata: {e}")})); return JNI_FALSE; }
+        Err(e) => { emit_media_failure(&chat, &msg_id, "AUDIO", "error", &format!("语音下载资料无效，请对方重发：{e}")); return JNI_FALSE; }
     };
     let result = runtime().block_on(async {
         client.download(&params, whatsapp_rust::download::DownloadLimits::default()).await
@@ -935,10 +992,10 @@ pub extern "system" fn Java_com_ctomall_chatdesk_bridge_ChatDeskNativeBridge_nat
                     emit("media.downloaded", json!({"chatJid": chat, "messageId": msg_id, "localPath": out, "fileSize": bytes.len(), "kind": "AUDIO"}));
                     JNI_TRUE
                 }
-                Err(e) => { emit("bridge.error", json!({"message": format!("save audio failed: {e}")})); JNI_FALSE }
+                Err(e) => { emit_media_failure(&chat, &msg_id, "AUDIO", "error", &format!("语音保存失败，请检查存储空间后重试：{e}")); JNI_FALSE }
             }
         }
-        Err(e) => { emit("bridge.error", json!({"message": format!("download audio failed: {e}")})); JNI_FALSE }
+        Err(e) => { emit_media_failure(&chat, &msg_id, "AUDIO", "error", &format!("语音下载失败，请稍后重试：{e}")); JNI_FALSE }
     }
 }
 
@@ -955,16 +1012,16 @@ pub extern "system" fn Java_com_ctomall_chatdesk_bridge_ChatDeskNativeBridge_nat
     let out = jstring_to_rust(&mut env, &out_path).unwrap_or_default();
     let client = match BOT.lock().ok().and_then(|g| g.as_ref().map(|h| h.client())) {
         Some(c) => c,
-        None => { emit("bridge.error", json!({"message": "bridge not connected"})); return JNI_FALSE; }
+        None => { emit_media_failure(&chat, &msg_id, "DOCUMENT", "offline", "尚未连接 WhatsApp，请稍后重试"); return JNI_FALSE; }
     };
-    let message = MEDIA_MESSAGES.lock().ok().and_then(|g| g.as_ref().and_then(|m| m.get(&msg_id)).cloned());
+    let message = lookup_media_message(&chat, &msg_id);
     let Some(message) = message else {
-        emit("bridge.error", json!({"message": "document message is not available in this session"}));
+        emit_media_failure(&chat, &msg_id, "DOCUMENT", "unavailable", "文件已失效或当前没有下载资料，可请对方重发");
         return JNI_FALSE;
     };
     let base = message.get_base_message();
     let Some(doc) = base.document_message.as_option() else {
-        emit("bridge.error", json!({"message": "message is not a document"}));
+        emit_media_failure(&chat, &msg_id, "DOCUMENT", "error", "这条消息不是文件");
         return JNI_FALSE;
     };
     let direct_path = doc.direct_path.clone().unwrap_or_default();
@@ -976,7 +1033,7 @@ pub extern "system" fn Java_com_ctomall_chatdesk_bridge_ChatDeskNativeBridge_nat
         direct_path, &media_key, &file_sha, &enc_sha, file_length, whatsapp_rust::wacore::download::MediaType::Document,
     ) {
         Ok(p) => p,
-        Err(e) => { emit("bridge.error", json!({"message": format!("invalid document metadata: {e}")})); return JNI_FALSE; }
+        Err(e) => { emit_media_failure(&chat, &msg_id, "DOCUMENT", "error", &format!("文件下载资料无效，请对方重发：{e}")); return JNI_FALSE; }
     };
     let result = runtime().block_on(async {
         client.download(&params, whatsapp_rust::download::DownloadLimits::default()).await
@@ -989,10 +1046,10 @@ pub extern "system" fn Java_com_ctomall_chatdesk_bridge_ChatDeskNativeBridge_nat
                     emit("media.downloaded", json!({"chatJid": chat, "messageId": msg_id, "localPath": out, "fileSize": bytes.len(), "kind": "DOCUMENT"}));
                     JNI_TRUE
                 }
-                Err(e) => { emit("bridge.error", json!({"message": format!("save document failed: {e}")})); JNI_FALSE }
+                Err(e) => { emit_media_failure(&chat, &msg_id, "DOCUMENT", "error", &format!("文件保存失败，请检查存储空间后重试：{e}")); JNI_FALSE }
             }
         }
-        Err(e) => { emit("bridge.error", json!({"message": format!("download document failed: {e}")})); JNI_FALSE }
+        Err(e) => { emit_media_failure(&chat, &msg_id, "DOCUMENT", "error", &format!("文件下载失败，请稍后重试：{e}")); JNI_FALSE }
     }
 }
 
@@ -1061,16 +1118,16 @@ pub extern "system" fn Java_com_ctomall_chatdesk_bridge_ChatDeskNativeBridge_nat
     let out = jstring_to_rust(&mut env, &out_path).unwrap_or_default();
     let client = match BOT.lock().ok().and_then(|g| g.as_ref().map(|h| h.client())) {
         Some(c) => c,
-        None => { emit("bridge.error", json!({"message": "bridge not connected"})); return JNI_FALSE; }
+        None => { emit_media_failure(&chat, &msg_id, "VIDEO", "offline", "尚未连接 WhatsApp，请稍后重试"); return JNI_FALSE; }
     };
-    let message = MEDIA_MESSAGES.lock().ok().and_then(|g| g.as_ref().and_then(|m| m.get(&msg_id)).cloned());
+    let message = lookup_media_message(&chat, &msg_id);
     let Some(message) = message else {
-        emit("bridge.error", json!({"message": "video message is not available in this session"}));
+        emit_media_failure(&chat, &msg_id, "VIDEO", "unavailable", "当前没有下载资料，可请对方重发视频");
         return JNI_FALSE;
     };
     let base = message.get_base_message();
     let Some(video) = base.video_message.as_option() else {
-        emit("bridge.error", json!({"message": "message is not a video"}));
+        emit_media_failure(&chat, &msg_id, "VIDEO", "error", "这条消息不是视频");
         return JNI_FALSE;
     };
     let direct_path = video.direct_path.clone().unwrap_or_default();
@@ -1082,7 +1139,7 @@ pub extern "system" fn Java_com_ctomall_chatdesk_bridge_ChatDeskNativeBridge_nat
         direct_path, &media_key, &file_sha, &enc_sha, file_length, whatsapp_rust::wacore::download::MediaType::Video,
     ) {
         Ok(p) => p,
-        Err(e) => { emit("bridge.error", json!({"message": format!("invalid video metadata: {e}")})); return JNI_FALSE; }
+        Err(e) => { emit_media_failure(&chat, &msg_id, "VIDEO", "error", &format!("视频下载资料无效，请对方重发：{e}")); return JNI_FALSE; }
     };
     let result = runtime().block_on(async {
         client.download(&params, whatsapp_rust::download::DownloadLimits::default()).await
@@ -1095,10 +1152,10 @@ pub extern "system" fn Java_com_ctomall_chatdesk_bridge_ChatDeskNativeBridge_nat
                     emit("media.downloaded", json!({"chatJid": chat, "messageId": msg_id, "localPath": out, "fileSize": bytes.len(), "kind": "VIDEO"}));
                     JNI_TRUE
                 }
-                Err(e) => { emit("bridge.error", json!({"message": format!("save video failed: {e}")})); JNI_FALSE }
+                Err(e) => { emit_media_failure(&chat, &msg_id, "VIDEO", "error", &format!("视频保存失败，请检查存储空间后重试：{e}")); JNI_FALSE }
             }
         }
-        Err(e) => { emit("bridge.error", json!({"message": format!("download video failed: {e}")})); JNI_FALSE }
+        Err(e) => { emit_media_failure(&chat, &msg_id, "VIDEO", "error", &format!("视频下载失败，请稍后重试：{e}")); JNI_FALSE }
     }
 }
 
@@ -1115,16 +1172,16 @@ pub extern "system" fn Java_com_ctomall_chatdesk_bridge_ChatDeskNativeBridge_nat
     let out = jstring_to_rust(&mut env, &out_path).unwrap_or_default();
     let client = match BOT.lock().ok().and_then(|g| g.as_ref().map(|h| h.client())) {
         Some(c) => c,
-        None => { emit("bridge.error", json!({"message": "bridge not connected"})); return JNI_FALSE; }
+        None => { emit_media_failure(&chat, &msg_id, "STICKER", "offline", "尚未连接 WhatsApp，请稍后重试"); return JNI_FALSE; }
     };
-    let message = MEDIA_MESSAGES.lock().ok().and_then(|g| g.as_ref().and_then(|m| m.get(&msg_id)).cloned());
+    let message = lookup_media_message(&chat, &msg_id);
     let Some(message) = message else {
-        emit("bridge.error", json!({"message": "sticker message is not available in this session"}));
+        emit_media_failure(&chat, &msg_id, "STICKER", "unavailable", "当前没有下载资料，可请对方重发贴纸");
         return JNI_FALSE;
     };
     let base = message.get_base_message();
     let Some(sticker) = base.sticker_message.as_option() else {
-        emit("bridge.error", json!({"message": "message is not a sticker"}));
+        emit_media_failure(&chat, &msg_id, "STICKER", "error", "这条消息不是贴纸");
         return JNI_FALSE;
     };
     let direct_path = sticker.direct_path.clone().unwrap_or_default();
@@ -1136,7 +1193,7 @@ pub extern "system" fn Java_com_ctomall_chatdesk_bridge_ChatDeskNativeBridge_nat
         direct_path, &media_key, &file_sha, &enc_sha, file_length, whatsapp_rust::wacore::download::MediaType::Sticker,
     ) {
         Ok(p) => p,
-        Err(e) => { emit("bridge.error", json!({"message": format!("invalid sticker metadata: {e}")})); return JNI_FALSE; }
+        Err(e) => { emit_media_failure(&chat, &msg_id, "STICKER", "error", &format!("贴纸下载资料无效，请对方重发：{e}")); return JNI_FALSE; }
     };
     let result = runtime().block_on(async {
         client.download(&params, whatsapp_rust::download::DownloadLimits::default()).await
@@ -1149,10 +1206,10 @@ pub extern "system" fn Java_com_ctomall_chatdesk_bridge_ChatDeskNativeBridge_nat
                     emit("media.downloaded", json!({"chatJid": chat, "messageId": msg_id, "localPath": out, "fileSize": bytes.len(), "kind": "STICKER"}));
                     JNI_TRUE
                 }
-                Err(e) => { emit("bridge.error", json!({"message": format!("save sticker failed: {e}")})); JNI_FALSE }
+                Err(e) => { emit_media_failure(&chat, &msg_id, "STICKER", "error", &format!("贴纸保存失败，请检查存储空间后重试：{e}")); JNI_FALSE }
             }
         }
-        Err(e) => { emit("bridge.error", json!({"message": format!("download sticker failed: {e}")})); JNI_FALSE }
+        Err(e) => { emit_media_failure(&chat, &msg_id, "STICKER", "error", &format!("贴纸下载失败，请稍后重试：{e}")); JNI_FALSE }
     }
 }
 
@@ -1480,6 +1537,21 @@ pub extern "system" fn Java_com_ctomall_chatdesk_bridge_ChatDeskNativeBridge_nat
         }
     });
     JNI_TRUE
+}
+
+/// Returns whether raw download metadata for this exact (chat, message id) is present in the in-memory cache.
+/// Used by the UI to label historical/summary-only bubbles as unavailable instead of offering a guaranteed failure.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_ctomall_chatdesk_bridge_ChatDeskNativeBridge_nativeMediaAvailable(
+    mut env: JNIEnv,
+    _this: JObject,
+    chat_jid: JString,
+    message_id: JString,
+) -> jboolean {
+    let chat = jstring_to_rust(&mut env, &chat_jid).unwrap_or_default();
+    let msg_id = jstring_to_rust(&mut env, &message_id).unwrap_or_default();
+    if chat.is_empty() || msg_id.is_empty() { return JNI_FALSE; }
+    if lookup_media_message(&chat, &msg_id).is_some() { JNI_TRUE } else { JNI_FALSE }
 }
 
 /// Keep the callback class descriptor referenced in Rust so a future event router cannot
