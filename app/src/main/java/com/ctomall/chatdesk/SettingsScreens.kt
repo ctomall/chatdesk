@@ -210,6 +210,7 @@ private fun PrivacyDetail(store: ChatDeskStore) {
     val manager = remember(context) { ChatDeskBridgeManager.get(context.applicationContext) }
     LaunchedEffect(manager.state.connected) { if (manager.state.connected) manager.refreshPrivacy() }
     var showDefaultEphemeral by remember { mutableStateOf(false) }
+    var privacyEdit by remember { mutableStateOf<String?>(null) }
     DsCard(Modifier.fillMaxWidth().padding(top = 8.dp)) {
         Column {
             DsSwitchRow("已读回执（本机偏好）", "仅保存本机工作台偏好；不会更改 WhatsApp 的已读回执设置", s.readReceipts, { checked -> store.updateSettings { it.copy(readReceipts = checked) } })
@@ -244,10 +245,17 @@ private fun PrivacyDetail(store: ChatDeskStore) {
             }
         }
         if (wp != null) {
-            Text(
-                "最后上线：${privacyLabel(wp.lastSeen)} · 头像：${privacyLabel(wp.profile)} · 个人简介：${privacyLabel(wp.status)} · 拉我入群：${privacyLabel(wp.groupAdd)}",
-                color = c.text3, fontSize = 11.5.sp, lineHeight = 17.sp, modifier = Modifier.padding(top = 6.dp)
-            )
+            DsCard(Modifier.fillMaxWidth().padding(top = 8.dp)) {
+                Column {
+                    DsActionRow("clock", "最后上线时间", privacyLabel(wp.lastSeen)) { privacyEdit = "last" }
+                    Box(Modifier.fillMaxWidth().height(1.dp).background(dsColors.line))
+                    DsActionRow("person", "头像可见范围", privacyLabel(wp.profile)) { privacyEdit = "profile" }
+                    Box(Modifier.fillMaxWidth().height(1.dp).background(dsColors.line))
+                    DsActionRow("pencil", "个人简介可见范围", privacyLabel(wp.status)) { privacyEdit = "status" }
+                    Box(Modifier.fillMaxWidth().height(1.dp).background(dsColors.line))
+                    DsActionRow("users", "谁可以拉我入群", privacyLabel(wp.groupAdd)) { privacyEdit = "groupadd" }
+                }
+            }
         }
         Row(Modifier.padding(top = 2.dp)) {
             DsTextButton(if (waiting) "读取中…" else "刷新 WhatsApp 隐私", { manager.refreshPrivacy() }, color = c.accentInk, fontSize = 12)
@@ -305,6 +313,49 @@ private fun PrivacyDetail(store: ChatDeskStore) {
         },
         confirmButton = { TextButton({ showDefaultEphemeral = false }) { Text("取消") } }
     )
+    val editing = privacyEdit
+    if (editing != null) {
+        val title = when (editing) {
+            "last" -> "最后上线时间"
+            "profile" -> "头像可见范围"
+            "status" -> "个人简介可见范围"
+            else -> "谁可以拉我入群"
+        }
+        val optionLabel = if (editing == "groupadd") {
+            mapOf("all" to "所有人", "contacts" to "我的联系人", "contact_blacklist" to "我的联系人（除外名单）", "none" to "无人")
+        } else {
+            mapOf("all" to "所有人", "contacts" to "我的联系人", "contact_blacklist" to "我的联系人（除外名单）", "none" to "无人")
+        }
+        val pending = editing in manager.pendingPrivacy
+        AlertDialog(
+            onDismissRequest = { privacyEdit = null },
+            title = { Text(title) },
+            text = {
+                Column {
+                    Text("真实写入 WhatsApp 账号隐私设置；成功回执后自动重读并更新显示。", color = c.text2, fontSize = 12.5.sp)
+                    Spacer(Modifier.height(8.dp))
+                    if (pending) Text("等待 WhatsApp 确认…", color = c.text3, fontSize = 12.sp)
+                    for ((value, label) in optionLabel) {
+                        val current = when (editing) {
+                            "last" -> manager.whatsappPrivacy?.lastSeen
+                            "profile" -> manager.whatsappPrivacy?.profile
+                            "status" -> manager.whatsappPrivacy?.status
+                            else -> manager.whatsappPrivacy?.groupAdd
+                        }
+                        Text(
+                            label + if (value == current) "  ✓" else "", color = c.text, fontSize = 14.sp,
+                            modifier = Modifier.fillMaxWidth().pressClickable(enabled = !pending && manager.state.connected, scaleDown = 0.98f, onClick = {
+                                privacyEdit = null
+                                manager.setPrivacy(editing, value)
+                            }).padding(vertical = 9.dp)
+                        )
+                    }
+                    Text("contact_blacklist 表示对「除外名单」中的人不可见；编辑除外名单的 UI 暂未提供。", color = c.text3, fontSize = 11.sp, lineHeight = 16.sp)
+                }
+            },
+            confirmButton = { TextButton({ privacyEdit = null }) { Text("取消") } }
+        )
+    }
 }
 
 @Composable
