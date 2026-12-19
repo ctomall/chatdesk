@@ -4,7 +4,7 @@
 
 [GitHub Releases](https://github.com/ctomall/chatdesk/releases/latest) · [v4.40.0 更新说明](release-notes/v4.40.0.md) · [自有桥改造说明](docs/OWN_BRIDGE_PIVOT.md) · [功能入口设计方案](docs/CHATDESK_FEATURE_ACCESS_PLAN.md)
 
-Android 8.0 及以上 · 包名 `com.ctomall.chatdesk` · versionCode `4040000`。**v4.40.0（稳定性补丁，界面同 v4.39）：** 本机缓存保存加序号门，旧保存不会覆盖新状态；真正断线时立即清掉等待中的归档/置顶/静音/拉黑/资料提交/媒体下载占用并给出重试或未确认提示，不再干等超时；普通操作失败仍不误断线。Rust 未改（35 JNI）；73 项测试通过。
+Android 8.0 及以上 · 包名 `com.ctomall.chatdesk` · versionCode `4040000`。**v4.40.0 已发布（稳定性补丁，界面同 v4.39）：** 官方 APK 57,834,226 bytes，SHA-256 `64ab6c63078617ccaf4724d3aad26e2f06424b5011ef948083ec01388e480e01`；Actions run `50456084219` 成功；v4.39.0 免 API 更新器实测发现 v4.40.0。本机缓存保存加序号门，旧保存不会覆盖新状态；真正断线时立即清掉等待中的归档/置顶/静音/拉黑/资料提交/媒体下载占用并给出重试或未确认提示，不再干等超时；普通操作失败仍不误断线。Rust 未改（35 JNI）；73 项测试通过。
 
 ## 4.40.0 · 稳定性补丁（不加功能、不改界面）
 

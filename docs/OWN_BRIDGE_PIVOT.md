@@ -379,3 +379,4 @@
 - 新 `ChatDeskSaveGate`（@Synchronized next()/isLatest(token)）；Manager `save()` 领 token，锁内仅 isLatest 时写文件，避免 Dispatchers.IO 并发保存乱序导致旧快照覆盖新状态。测试 `ChatDeskSaveGateTest`。
 - Manager `State` 分支重写为块：当 event.phase != "connected" 时立即清空 pendingChatActions/pendingBlockRequests；profileUi 的 pushName/about pending 置 false、ok=false 并设置“连接已断开…结果未确认；重连后可重新提交”；mediaTasks 中 DOWNLOADING → FAILED(“连接已断开，请重试”)；随后保留 ownJid 变更处理（首绑/切号重置）。普通 `bridge.error` 仍不改连接状态（v4.38）。
 - 测试：SaveGate1 + 原有72项 = 73项全过。Rust 未改（35 JNI）。未真机验证，等待用户按 docs/REAL_DEVICE_CHECKLIST.md 实测。
+- **v4.40.0 正式发布**：Actions run `50456084219` attempt 1 成功；官方 APK 57,834,226 bytes，SHA-256 `64ab6c63078617ccaf4724d3aad26e2f06424b5011ef948083ec01388e480e01`（本地构建 `cacb3a66…`）；v2/v3 签名、zipalign 通过；APK lib 与 v4.39 相同（arm64 21,302,688 / x86_64 24,890,544），`wupp|whatsbridge` 命名条目 0；v4.39.0 免 API 更新器实测发现 v4.40.0。首次下载被传输截断（9,169,920 bytes），重下完整并核对清单一致。仍待用户真机反馈。
