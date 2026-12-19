@@ -56,6 +56,7 @@ fun WhatsAppPeerScreen(store: ChatDeskStore, target: ConversationTarget.WhatsApp
     var newLabelName by remember(target.jid) { mutableStateOf("") }
     var showNoteDialog by remember(target.jid) { mutableStateOf(false) }
     var noteDraft by remember(target.jid) { mutableStateOf("") }
+    var selectedGroupMember by remember(target.jid) { mutableStateOf<String?>(null) }
     val chatBusy = manager.pendingChatActions.values.any { it == jid }
     val blockBusy = manager.pendingBlockRequests.values.any { it.chatJid == jid }
     val canAct = sameAccount && account.isNotBlank() && manager.state.connected
@@ -226,7 +227,12 @@ fun WhatsAppPeerScreen(store: ChatDeskStore, target: ConversationTarget.WhatsApp
                             )
                             groupDetails.participants.take(80).forEach { p ->
                                 val label = p.name.ifBlank { p.phone.ifBlank { p.jid } }
-                                Row(Modifier.fillMaxWidth().padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Row(
+                                    Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp))
+                                        .pressClickable(enabled = canAct, scaleDown = 0.985f, onClick = { selectedGroupMember = p.jid })
+                                        .padding(vertical = 5.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
                                     Box(Modifier.size(30.dp).clip(CircleShape).background(c.surface2), contentAlignment = Alignment.Center) {
                                         Text(label.take(1).uppercase(), color = c.text2, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                                     }
@@ -241,6 +247,22 @@ fun WhatsAppPeerScreen(store: ChatDeskStore, target: ConversationTarget.WhatsApp
                         }
                     }
                     val groupBusy = manager.pendingGroupActions.any { it.startsWith("$jid|") }
+                    if (groupDetails != null) {
+                        PeerDetailRow(
+                            "bell", "仅管理员可发言",
+                            if (groupDetails.announcement) "已开启公告模式 · 点按关闭" else "点按开启公告模式",
+                            enabled = canAct && !groupBusy
+                        ) {
+                            manager.performGroupAction(jid, "announce", (!groupDetails.announcement).toString())
+                        }
+                        PeerDetailRow(
+                            "lock", "仅管理员可编辑群资料",
+                            if (groupDetails.locked) "已锁定 · 点按解锁" else "点按锁定群资料",
+                            enabled = canAct && !groupBusy
+                        ) {
+                            manager.performGroupAction(jid, "locked", (!groupDetails.locked).toString())
+                        }
+                    }
                     PeerDetailRow("link", "群邀请链接", if (groupBusy) "等待 WhatsApp 响应" else null, enabled = canAct && !groupBusy) {
                         manager.performGroupAction(jid, "invitelink", "false")
                     }
@@ -358,6 +380,31 @@ fun WhatsAppPeerScreen(store: ChatDeskStore, target: ConversationTarget.WhatsApp
         text = { Text("将向 WhatsApp 提交退出群组：$name\n退出后不会再收到该群消息。") },
         confirmButton = { TextButton({ confirmLeaveGroup = false; manager.performGroupAction(jid, "leave", "") }) { Text("退出", color = c.danger) } },
         dismissButton = { TextButton({ confirmLeaveGroup = false }) { Text("取消") } }
+    )
+    val selectedMember = selectedGroupMember?.let { id -> groupDetails?.participants?.firstOrNull { it.jid == id } }
+    if (selectedMember != null && sameAccount) AlertDialog(
+        onDismissRequest = { selectedGroupMember = null },
+        title = { Text(selectedMember.name.ifBlank { selectedMember.phone.ifBlank { selectedMember.jid } }) },
+        text = {
+            Column {
+                Text("成员管理（WhatsApp）", color = c.text2, fontSize = 12.5.sp)
+                Spacer(Modifier.height(6.dp))
+                if (selectedMember.role == "member") TextButton(onClick = {
+                    manager.performGroupAction(jid, "promote", selectedMember.jid)
+                    selectedGroupMember = null
+                }) { Text("设为管理员") }
+                if (selectedMember.role == "admin") TextButton(onClick = {
+                    manager.performGroupAction(jid, "demote", selectedMember.jid)
+                    selectedGroupMember = null
+                }) { Text("取消管理员") }
+                if (selectedMember.role != "superadmin") TextButton(onClick = {
+                    manager.performGroupAction(jid, "remove", selectedMember.jid)
+                    selectedGroupMember = null
+                }) { Text("移出群组", color = c.danger) }
+                Text("操作会提交给 WhatsApp，只有成功回执后才刷新群成员；非管理员操作会由服务器拒绝并提示原因。", color = c.text3, fontSize = 11.sp, lineHeight = 16.sp)
+            }
+        },
+        confirmButton = { TextButton({ selectedGroupMember = null }) { Text("关闭") } }
     )
     if (showNoteDialog && sameAccount) AlertDialog(
         onDismissRequest = { showNoteDialog = false },
