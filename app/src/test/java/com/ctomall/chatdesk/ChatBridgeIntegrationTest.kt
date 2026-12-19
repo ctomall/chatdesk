@@ -631,6 +631,26 @@ class ChatBridgeIntegrationTest {
         assertFalse(manager.publishStatusText("另一条", 0xFF1F8B7CL, emptyList<Nothing>())) // no recipients -> rejected locally
         assertFalse(manager.publishStatusText("   ", 0xFF1F8B7CL, listOf(a)))
     }
+
+    @Test fun statusMediaDownloadUsesStatusBroadcastAndStoresLocalPathOnSuccess() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val port = Port()
+        val manager = ChatDeskBridgeManager.withPort(context, port)
+        manager.start()
+        port.emit("bridge.state", """{"state":"connected","ownJid":"status-media-owner@s.whatsapp.net"}""")
+        await { manager.state.connected }
+        val author = "status-media-author@s.whatsapp.net"
+        port.emit("status.received", """{"id":"st-img-1","senderJid":"$author","senderName":"摄影师","timestamp":999,"text":"海边日落","msgType":"IMAGE","ownJid":"status-media-owner@s.whatsapp.net"}""")
+        await { manager.statusUpdates.any { it.id == "st-img-1" } }
+        val status = manager.statusUpdates.first { it.id == "st-img-1" }
+        manager.downloadStatusMedia(status)
+        await { port.downloads.any { it == "status@broadcast|st-img-1|IMAGE" } }
+        await { manager.statusMediaPaths["st-img-1"]?.let { File(it).isFile } == true }
+        val path = manager.statusMediaPaths["st-img-1"]!!
+        assertEquals("test downloaded bytes", File(path).readText())
+        assertTrue(manager.pendingStatusMedia.isEmpty())
+        File(path).delete()
+    }
     @Test fun realManagerUsesInjectedPortAndAppliesServerReceiptWithoutWritingLocalWorkspace() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val port = Port()

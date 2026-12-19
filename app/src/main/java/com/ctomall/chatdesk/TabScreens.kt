@@ -1,6 +1,7 @@
 package com.ctomall.chatdesk
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -33,6 +34,8 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -559,6 +562,24 @@ private fun UpdatesTab(store: ChatDeskStore) {
                         Text("正在向 WhatsApp 发送已看回执…", color = c.text3, fontSize = 11.sp)
                     } else if (openStatus.id in manager.viewedStatusIds) {
                         Text("已向 WhatsApp 发送已看回执", color = c.text3, fontSize = 11.sp)
+                    }
+                    val statusMediaType = openStatus.msgType.uppercase()
+                    if (statusMediaType in setOf("IMAGE", "VIDEO", "AUDIO", "STICKER")) {
+                        Spacer(Modifier.height(8.dp))
+                        val mediaPath = manager.statusMediaPaths[openStatus.id]
+                        if (mediaPath != null && java.io.File(mediaPath).isFile && (statusMediaType == "IMAGE" || statusMediaType == "STICKER")) {
+                            val bmp = remember(mediaPath) { android.graphics.BitmapFactory.decodeFile(mediaPath)?.asImageBitmap() }
+                            if (bmp != null) {
+                                Image(bitmap = bmp, contentDescription = "状态媒体", contentScale = ContentScale.Fit, modifier = Modifier.fillMaxWidth().heightIn(max = 260.dp).clip(RoundedCornerShape(12.dp)))
+                            } else {
+                                Text("状态媒体已下载，但无法解码为图片", color = c.text3, fontSize = 11.5.sp)
+                            }
+                        } else if (mediaPath != null && java.io.File(mediaPath).isFile) {
+                            Text("${statusMediaType} 状态媒体已下载到本机：${java.io.File(mediaPath).name}", color = c.text2, fontSize = 11.5.sp)
+                        } else {
+                            val busy = openStatus.id in manager.pendingStatusMedia
+                            DsButton(if (busy) "正在下载…" else "下载状态媒体", { manager.downloadStatusMedia(openStatus) }, kind = ButtonKind.Soft, icon = "download", small = true, enabled = !busy && manager.state.connected)
+                        }
                     }
                     Spacer(Modifier.height(10.dp))
                     Text("表情回应（WhatsApp 状态）", color = c.text2, fontSize = 12.5.sp)

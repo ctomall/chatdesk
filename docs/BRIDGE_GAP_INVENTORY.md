@@ -303,4 +303,10 @@
 
   **v4.58.0 发布后核对（2026-12-19）**：GitHub Actions run `50490287292` attempt 1 成功；GitHub Release `v4.58.0` 非草稿、非预发布，资产 `chatdesk-v4.58.0.apk` 61,823,986 bytes、SHA-256 `c7600210f12da295ff6c8c0358c0d3a15cfe9db3a83296f42303177f18ab30c7`（与 update.json 一致），V3 签名证书与旧版一致。模拟器 4.57.0 正式版（等待更新检查完成后）工具页实际发现「发现新版本 v4.58.0」；随后用线上 4.58.0 APK 覆盖安装成功（versionCode 4058000）。证据：`docs/evidence/v4.58.0-release/01-update-found.png|xml`。
 
+### v4.59.0 进展（2026-12-19）
+
+- **状态媒体下载与图片显示**：`manager.downloadStatusMedia(status)` → `chatPort.download("status@broadcast", id, type, out)` → Rust 已缓存的状态媒体（MEDIA_MESSAGES）→ 保存至 `filesDir/chatdesk_media/status_*`。状态详情对话框：图片/贴纸已下载则解码并以圆角 Image 显示；视频/语音显示已下载到本机的文件名；下载按钮/下载中态/失败提示完整。Manager 新增 `statusMediaPaths`、`pendingStatusMedia`，账号切换清空。
+- 无新增 JNI（仍 57 个）、无 Rust 改动（桥库沿用 v4.58.0）；单元回归 **103 项通过**；随 **v4.59.0 / 4059000** 发布。
+- 未做：状态过期清理、未读计数、contact_blacklist 名单编辑（上游无读取接口）；视频/语音不做内嵌播放。
+
 注：以上“已接通”指前端入口 → Manager → 新增 JNI → `whatsapp-rust` 调用 → 事件回执路径已实现并通过可控桥测试；**没有真实已登录账号做网络验收**，真实服务器是否接受由真机校准。

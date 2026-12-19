@@ -101,6 +101,10 @@ var pendingStatusViews by mutableStateOf<Set<String>>(emptySet())
     private set
 var pendingStatusPost by mutableStateOf(false)
     private set
+var statusMediaPaths by mutableStateOf<Map<String, String>>(emptyMap())
+    private set
+var pendingStatusMedia by mutableStateOf<Set<String>>(emptySet())
+    private set
 var profileUi by mutableStateOf(ChatDeskProfileUi())
     private set
 
@@ -477,6 +481,8 @@ messages = raw.messages.mapValues { (_, lines) -> lines.map { line -> if (line.t
                         statusReactions = emptyMap()
                         pendingStatusViews = emptySet()
                         pendingStatusPost = false
+                        statusMediaPaths = emptyMap()
+                        pendingStatusMedia = emptySet()
                         profileUi = ChatDeskProfileUi()
                     }
                     save()
@@ -1251,6 +1257,42 @@ messages = raw.messages.mapValues { (_, lines) -> lines.map { line -> if (line.t
             }
         }
         return true
+    }
+
+    /** Downloads media attached to a received WhatsApp status using the cached status message. */
+    fun downloadStatusMedia(status: ChatDeskStatusUpdate) {
+        val type = status.msgType.uppercase()
+        if (type !in ChatDeskMediaPolicy.TYPES) { toast("这种状态类型暂不支持下载媒体"); return }
+        if (status.id.isBlank()) return
+        if (statusMediaPaths[status.id]?.let { File(it).isFile } == true) return
+        if (status.id in pendingStatusMedia) return
+        if (state.phase != "connected" || !initialized) { toast("尚未连接 WhatsApp，无法下载状态媒体"); return }
+        val owner = cache.ownJid
+        pendingStatusMedia = pendingStatusMedia + status.id
+        val dir = File(app.filesDir, "chatdesk_media").apply { mkdirs() }
+        val stamp = System.currentTimeMillis()
+        val out = when (type) {
+            "IMAGE" -> File(dir, "status_${status.id.hashCode()}_$stamp.jpg")
+            "VIDEO" -> File(dir, "status_${status.id.hashCode()}_$stamp.mp4")
+            "AUDIO" -> File(dir, "status_${status.id.hashCode()}_$stamp.ogg")
+            "STICKER" -> File(dir, "status_${status.id.hashCode()}_$stamp.webp")
+            else -> File(dir, "status_${status.id.hashCode()}_$stamp.bin")
+        }
+        scope.launch {
+            if (cache.ownJid != owner) return@launch
+            val ok = runCatching { chatPort.download("status@broadcast", status.id, type, out.absolutePath) }.getOrDefault(false)
+            main.post {
+                if (cache.ownJid != owner) { out.delete(); return@post }
+                pendingStatusMedia = pendingStatusMedia - status.id
+                if (ok && out.isFile && out.length() > 0L) {
+                    statusMediaPaths = statusMediaPaths + (status.id to out.absolutePath)
+                    toast("状态媒体已下载到本机")
+                } else {
+                    out.delete()
+                    toast("状态媒体下载失败")
+                }
+            }
+        }
     }
 
     fun sendText(chatJid: String, raw: String): Boolean {
