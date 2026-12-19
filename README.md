@@ -4,7 +4,7 @@
 
 [GitHub Releases](https://github.com/ctomall/chatdesk/releases/latest) · [v4.37.0 更新说明](release-notes/v4.37.0.md) · [自有桥改造说明](docs/OWN_BRIDGE_PIVOT.md) · [功能入口设计方案](docs/CHATDESK_FEATURE_ACCESS_PLAN.md)
 
-Android 8.0 及以上 · 包名 `com.ctomall.chatdesk` · versionCode `4037000`。**v4.37.0（前端功能接协议桥③）：** “个人资料”面板新增“WhatsApp 资料（真实后端）”：推送名称 `profile().set_push_name`、文本个性签名 `set_text_status(Never)` 与留空清除 `clear_text_status` 真实接入；`profile.push_name_result`/`profile.about_result` 事件，Synced/SyncPending/失败分别提示；等待禁用、失败保持原说明、账号切换重置；本机资料/本机近况/本机拉黑与真实 WhatsApp 资料明确区分；Rust 新 JNI `nativeSetPushName`/`nativeSetAboutText`（35 JNI）；全套 71 项测试通过。
+Android 8.0 及以上 · 包名 `com.ctomall.chatdesk` · versionCode `4037000`。**v4.37.0 已发布（前端功能接协议桥③）：** 官方 APK 57,817,842 bytes，SHA-256 `5939396905bdf9fda185167244f194e5044ccf14db47caf19d83b9221f795750`；Actions run `50448691797` 成功；v4.36.0 免 API 更新器实测发现 v4.37.0。“个人资料”面板新增“WhatsApp 资料（真实后端）”：推送名称 `profile().set_push_name`、文本个性签名 `set_text_status(Never)` 与留空清除 `clear_text_status` 真实接入；`profile.push_name_result`/`profile.about_result` 事件，Synced/SyncPending/失败分别提示；等待禁用、失败保持原说明、账号切换重置；本机资料/本机近况/本机拉黑与真实 WhatsApp 资料明确区分；Rust 新 JNI `nativeSetPushName`/`nativeSetAboutText`（35 JNI）；全套 71 项测试通过。
 
 ## 4.37.0 · 真实 WhatsApp 推送名称与个性签名
 
