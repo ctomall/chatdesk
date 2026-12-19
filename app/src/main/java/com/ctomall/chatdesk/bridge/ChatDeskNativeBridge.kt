@@ -73,6 +73,9 @@ object ChatDeskNativeBridge {
     private external fun nativeSendTextQuoted(chatJid: String, text: String, quotedId: String): String?
     private external fun nativeFetchPrivacy(requestId: String): Boolean
     private external fun nativeSetPrivacy(requestId: String, category: String, value: String): Boolean
+    private external fun nativeSetEphemeral(requestId: String, chatJid: String, seconds: Int): Boolean
+    private external fun nativeSetDefaultEphemeral(requestId: String, seconds: Int): Boolean
+    private external fun nativeSetLinkPreviews(requestId: String, disabled: Boolean): Boolean
 
     fun version(): String = if (isLoaded) runCatching { nativeVersion() }.getOrDefault("") else ""
     fun init(filesDir: String, listener: BridgeEventListener): Boolean =
@@ -176,4 +179,12 @@ object ChatDeskNativeBridge {
     fun setPrivacy(requestId: String, category: String, value: String): Boolean =
         isLoaded && requestId.isNotBlank() && category.isNotBlank() && value.isNotBlank() &&
             runCatching { nativeSetPrivacy(requestId, category, value) }.getOrDefault(false)
+    fun setEphemeral(requestId: String, chatJid: String, seconds: Int): Boolean =
+        isLoaded && requestId.isNotBlank() && chatJid.isNotBlank() && seconds >= 0 &&
+            runCatching { nativeSetEphemeral(requestId, chatJid, seconds) }.getOrDefault(false)
+    fun setDefaultEphemeral(requestId: String, seconds: Int): Boolean =
+        isLoaded && requestId.isNotBlank() && seconds >= 0 &&
+            runCatching { nativeSetDefaultEphemeral(requestId, seconds) }.getOrDefault(false)
+    fun setLinkPreviews(requestId: String, disabled: Boolean): Boolean =
+        isLoaded && requestId.isNotBlank() && runCatching { nativeSetLinkPreviews(requestId, disabled) }.getOrDefault(false)
 }

@@ -250,4 +250,11 @@
 
   **v4.52.0 发布后核对（2026-12-19）**：GitHub Actions run `50484003713` attempt 1 成功；GitHub Release `v4.52.0` 非草稿、非预发布，资产 `chatdesk-v4.52.0.apk` 60,356,082 bytes、SHA-256 `5e0fadc37b92018d32db2067f61e551f908e1d09ca0722fb6c36426ede5c32b5`（与 update.json 一致），V3 签名证书与旧版一致。模拟器 4.51.0 正式版（等待更新检查完成后）工具页实际发现「发现新版本 v4.52.0」；随后用线上 4.52.0 APK 覆盖安装成功（versionCode 4052000）。证据：`docs/evidence/v4.52.0-release/01-update-found.png|xml`。
 
+### v4.53.0 进展（2026-12-19）
+
+- **消失消息**：`nativeSetEphemeral` → 群组 `groups().set_ephemeral` / 私聊 `set_chat_disappearing_timer`；`nativeSetDefaultEphemeral` → `set_default_disappearing_mode`。资料页新增「消失消息」行（关闭/24h/7天/90天），设置页真实隐私区新增「新聊天默认消失消息」；成功回执才记录确认值，失败不覆盖。
+- **链接预览**：`nativeSetLinkPreviews` → `app_state_settings().set_link_previews_disabled`；设置页开关，上游无 getter，初始如实显示「上游无读取接口 · 切换即提交」，成功后显示确认状态。
+- JNI 导出 **54 个**；单元回归 **99 项通过**；双 ABI 桥库随 **v4.53.0 / 4053000** 发布。
+- 未做：Profile/Status/Last/GroupAdd 编辑 UI、状态/动态（受众 recipient 列表）、真实头像下载、媒体引用摘要等。
+
 注：以上“已接通”指前端入口 → Manager → 新增 JNI → `whatsapp-rust` 调用 → 事件回执路径已实现并通过可控桥测试；**没有真实已登录账号做网络验收**，真实服务器是否接受由真机校准。

@@ -42,6 +42,9 @@ class ChatBridgeIntegrationTest {
         val quotedSends = java.util.concurrent.CopyOnWriteArrayList<String>()
         val privacyFetches = java.util.concurrent.CopyOnWriteArrayList<String>()
         val privacySets = java.util.concurrent.CopyOnWriteArrayList<String>()
+        val ephemeralSets = java.util.concurrent.CopyOnWriteArrayList<String>()
+        val defaultEphemeralSets = java.util.concurrent.CopyOnWriteArrayList<String>()
+        val linkPreviewSets = java.util.concurrent.CopyOnWriteArrayList<String>()
         override fun chatAction(requestId: String, chatJid: String, action: String): Boolean { actions += Triple(requestId, chatJid, action); return true }
         override fun blockContact(requestId: String, chatJid: String, block: Boolean): Boolean { actions += Triple(requestId, chatJid, if (block) "block" else "unblock"); return true }
         override fun reportSpam(requestId: String, chatJid: String, messageId: String, senderJid: String, timestampMillis: Long, flow: String): Boolean {
@@ -85,6 +88,18 @@ class ChatBridgeIntegrationTest {
         override fun fetchPrivacy(requestId: String): Boolean { privacyFetches += requestId; return true }
         override fun setPrivacy(requestId: String, category: String, value: String): Boolean {
             privacySets += listOf(requestId, category, value).joinToString("|")
+            return true
+        }
+        override fun setEphemeral(requestId: String, chatJid: String, seconds: Int): Boolean {
+            ephemeralSets += "$requestId|$chatJid|$seconds"
+            return true
+        }
+        override fun setDefaultEphemeral(requestId: String, seconds: Int): Boolean {
+            defaultEphemeralSets += "$requestId|$seconds"
+            return true
+        }
+        override fun setLinkPreviews(requestId: String, disabled: Boolean): Boolean {
+            linkPreviewSets += "$requestId|$disabled"
             return true
         }
         override fun mediaAvailable(chatJid: String, id: String) = true
@@ -441,7 +456,8 @@ class ChatBridgeIntegrationTest {
         assertNotNull(pending)
         assertEquals("q-1", pending!!.quotedId)
         assertTrue(pending.quotedText.contains("原始消息内容"))
-        assertEquals("SENDING", pending.status)
+        // The fake port may already have returned its server id by the time this assertion runs.
+        assertTrue(pending.status == "SENDING" || pending.status == "SENT")
         await { manager.cache.messages[jid]!!.any { it.id == "quoted-server-1" && it.status == "SENT" && it.quotedId == "q-1" } }
 
         port.emit("message.received", """{"id":"q-2","chatJid":"$jid","senderJid":"$jid","fromMe":false,"timestamp":2000,"text":"入站引用回复","msgType":"TEXT","quotedId":"q-1","quotedText":"原始消息内容","ownJid":"quote-owner@s.whatsapp.net"}""")
@@ -477,6 +493,42 @@ class ChatBridgeIntegrationTest {
         await { port.privacyFetches.size >= 2 }
         port.emit("privacy.result", """{"requestId":"y","ok":true,"readReceipts":"all","online":"all","lastSeen":"all","profile":"contacts","status":"contacts","groupAdd":"contacts"}""")
         await { manager.whatsappPrivacy?.readReceipts == "all" && manager.whatsappPrivacy?.online == "all" }
+    }
+
+    @Test fun disappearingTimersAndLinkPreviewsOnlyApplyAfterServerConfirmation() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val port = Port()
+        val manager = ChatDeskBridgeManager.withPort(context, port)
+        manager.start()
+        port.emit("bridge.state", """{"state":"connected","ownJid":"ephemeral-owner@s.whatsapp.net"}""")
+        await { manager.state.connected }
+        val jid = "ephemeral-target@s.whatsapp.net"
+        manager.setEphemeral(jid, 86400)
+        await { port.ephemeralSets.size == 1 }
+        assertEquals("$jid|86400", port.ephemeralSets.single().substringAfter('|'))
+        assertTrue(jid in manager.pendingEphemeral)
+        assertNull(manager.ephemeralByChat[jid])
+        val setId = port.ephemeralSets.single().substringBefore('|')
+        port.emit("ephemeral.result", """{"requestId":"$setId","chatJid":"$jid","seconds":86400,"ok":true,"message":"WhatsApp 已确认消失消息：24 小时"}""")
+        await { manager.ephemeralByChat[jid] == 86400 }
+        assertTrue(manager.pendingEphemeral.isEmpty())
+        port.emit("ephemeral.result", """{"requestId":"bad","chatJid":"$jid","seconds":0,"ok":false,"message":"WhatsApp 未确认消失消息设置：not admin"}""")
+        await { manager.pendingEphemeral.isEmpty() }
+        assertEquals(86400, manager.ephemeralByChat[jid]) // failure does not overwrite confirmed value
+
+        manager.setDefaultEphemeral(604800)
+        await { port.defaultEphemeralSets.size == 1 }
+        assertEquals("604800", port.defaultEphemeralSets.single().substringAfter('|'))
+        assertNull(manager.defaultEphemeralSeconds)
+        port.emit("ephemeral.default_result", """{"requestId":"d","seconds":604800,"ok":true,"message":"ok"}""")
+        await { manager.defaultEphemeralSeconds == 604800 }
+
+        manager.setLinkPreviewsDisabled(true)
+        await { port.linkPreviewSets.size == 1 }
+        assertTrue(port.linkPreviewSets.single().endsWith("|true"))
+        assertNull(manager.linkPreviewsDisabled)
+        port.emit("linkpreviews.result", """{"requestId":"l","disabled":true,"ok":true,"message":"ok"}""")
+        await { manager.linkPreviewsDisabled == true }
     }
     @Test fun realManagerUsesInjectedPortAndAppliesServerReceiptWithoutWritingLocalWorkspace() {
         val context = ApplicationProvider.getApplicationContext<Context>()

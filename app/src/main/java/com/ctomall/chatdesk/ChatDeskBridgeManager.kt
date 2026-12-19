@@ -80,6 +80,14 @@ var whatsappPrivacy by mutableStateOf<ChatDeskWhatsAppPrivacy?>(null)
     private set
 var pendingPrivacy by mutableStateOf<Set<String>>(emptySet())
     private set
+var ephemeralByChat by mutableStateOf<Map<String, Int>>(emptyMap())
+    private set
+var defaultEphemeralSeconds by mutableStateOf<Int?>(null)
+    private set
+var linkPreviewsDisabled by mutableStateOf<Boolean?>(null)
+    private set
+var pendingEphemeral by mutableStateOf<Set<String>>(emptySet())
+    private set
 var profileUi by mutableStateOf(ChatDeskProfileUi())
     private set
 
@@ -446,6 +454,10 @@ messages = raw.messages.mapValues { (_, lines) -> lines.map { line -> if (line.t
                         pendingStars = emptySet()
                         whatsappPrivacy = null
                         pendingPrivacy = emptySet()
+                        ephemeralByChat = emptyMap()
+                        defaultEphemeralSeconds = null
+                        linkPreviewsDisabled = null
+                        pendingEphemeral = emptySet()
                         profileUi = ChatDeskProfileUi()
                     }
                     save()
@@ -693,6 +705,22 @@ messages = raw.messages.mapValues { (_, lines) -> lines.map { line -> if (line.t
                 pendingPrivacy = pendingPrivacy - event.category
                 toast(event.message.ifBlank { if (event.ok) "WhatsApp 已确认隐私设置" else "WhatsApp 未确认隐私设置" })
                 if (event.ok) refreshPrivacy()
+            }
+            is ChatDeskBridgeEvent.EphemeralResult -> {
+                val key = ChatDeskBridgeCacheOps.canonical(cache, event.chatJid)
+                pendingEphemeral = pendingEphemeral - key
+                if (event.ok) ephemeralByChat = ephemeralByChat + (key to event.seconds)
+                toast(event.message.ifBlank { if (event.ok) "WhatsApp 已确认消失消息设置" else "WhatsApp 未确认消失消息设置" })
+            }
+            is ChatDeskBridgeEvent.EphemeralDefaultResult -> {
+                pendingEphemeral = pendingEphemeral - DEFAULT_EPHEMERAL_KEY
+                if (event.ok) defaultEphemeralSeconds = event.seconds
+                toast(event.message.ifBlank { if (event.ok) "WhatsApp 已确认默认消失消息" else "WhatsApp 未确认默认消失消息" })
+            }
+            is ChatDeskBridgeEvent.LinkPreviewsResult -> {
+                pendingEphemeral = pendingEphemeral - LINK_PREVIEWS_KEY
+                if (event.ok) linkPreviewsDisabled = event.disabled
+                toast(event.message.ifBlank { if (event.ok) "WhatsApp 已确认链接预览设置" else "WhatsApp 未确认链接预览设置" })
             }
             is ChatDeskBridgeEvent.Failure -> toast(event.message)
             else -> Unit
@@ -971,6 +999,85 @@ messages = raw.messages.mapValues { (_, lines) -> lines.map { line -> if (line.t
                 if (cleanCat in pendingPrivacy) {
                     pendingPrivacy = pendingPrivacy - cleanCat
                     toast("等待 WhatsApp 确认隐私设置超时，请稍后重试")
+                }
+            }
+        }
+    }
+
+    /** Sets the disappearing-message timer for a 1:1 chat or group (0 disables). */
+    fun setEphemeral(chatJid: String, seconds: Int) {
+        if (state.phase != "connected" || !initialized) { toast("尚未连接 WhatsApp，消失消息未设置"); return }
+        val key = ChatDeskBridgeCacheOps.canonical(cache, chatJid)
+        if (key in pendingEphemeral) return
+        pendingEphemeral = pendingEphemeral + key
+        val requestId = "ephemeral-${System.currentTimeMillis()}-${System.nanoTime()}"
+        scope.launch {
+            val dispatched = chatPort.setEphemeral(requestId, key, seconds)
+            if (!dispatched) main.post {
+                if (key in pendingEphemeral) {
+                    pendingEphemeral = pendingEphemeral - key
+                    toast("无法设置消失消息，请确认已连接")
+                }
+            }
+        }
+        scope.launch {
+            delay(20_000L)
+            main.post {
+                if (key in pendingEphemeral) {
+                    pendingEphemeral = pendingEphemeral - key
+                    toast("等待 WhatsApp 确认消失消息超时，请稍后重试")
+                }
+            }
+        }
+    }
+
+    /** Sets WhatsApp's account default disappearing timer for new chats (0 disables). */
+    fun setDefaultEphemeral(seconds: Int) {
+        if (state.phase != "connected" || !initialized) { toast("尚未连接 WhatsApp，默认消失消息未设置"); return }
+        if (DEFAULT_EPHEMERAL_KEY in pendingEphemeral) return
+        pendingEphemeral = pendingEphemeral + DEFAULT_EPHEMERAL_KEY
+        val requestId = "ephemeral-default-${System.currentTimeMillis()}-${System.nanoTime()}"
+        scope.launch {
+            val dispatched = chatPort.setDefaultEphemeral(requestId, seconds)
+            if (!dispatched) main.post {
+                if (DEFAULT_EPHEMERAL_KEY in pendingEphemeral) {
+                    pendingEphemeral = pendingEphemeral - DEFAULT_EPHEMERAL_KEY
+                    toast("无法设置默认消失消息，请确认已连接")
+                }
+            }
+        }
+        scope.launch {
+            delay(20_000L)
+            main.post {
+                if (DEFAULT_EPHEMERAL_KEY in pendingEphemeral) {
+                    pendingEphemeral = pendingEphemeral - DEFAULT_EPHEMERAL_KEY
+                    toast("等待 WhatsApp 确认默认消失消息超时，请稍后重试")
+                }
+            }
+        }
+    }
+
+    /** Turns WhatsApp link previews off/on via the app-state setting (no getter exists upstream). */
+    fun setLinkPreviewsDisabled(disabled: Boolean) {
+        if (state.phase != "connected" || !initialized) { toast("尚未连接 WhatsApp，链接预览设置未提交"); return }
+        if (LINK_PREVIEWS_KEY in pendingEphemeral) return
+        pendingEphemeral = pendingEphemeral + LINK_PREVIEWS_KEY
+        val requestId = "link-previews-${System.currentTimeMillis()}-${System.nanoTime()}"
+        scope.launch {
+            val dispatched = chatPort.setLinkPreviews(requestId, disabled)
+            if (!dispatched) main.post {
+                if (LINK_PREVIEWS_KEY in pendingEphemeral) {
+                    pendingEphemeral = pendingEphemeral - LINK_PREVIEWS_KEY
+                    toast("无法提交链接预览设置，请确认已连接")
+                }
+            }
+        }
+        scope.launch {
+            delay(20_000L)
+            main.post {
+                if (LINK_PREVIEWS_KEY in pendingEphemeral) {
+                    pendingEphemeral = pendingEphemeral - LINK_PREVIEWS_KEY
+                    toast("等待 WhatsApp 确认链接预览设置超时，请稍后重试")
                 }
             }
         }
@@ -1418,6 +1525,8 @@ messages = raw.messages.mapValues { (_, lines) -> lines.map { line -> if (line.t
     }
 
     companion object {
+        private const val DEFAULT_EPHEMERAL_KEY = "__default__"
+        private const val LINK_PREVIEWS_KEY = "__linkpreviews__"
         internal fun withPort(context: Context, port: ChatBridgePort): ChatDeskBridgeManager = ChatDeskBridgeManager(context, port)
         @Volatile private var instance: ChatDeskBridgeManager? = null
         fun get(context: Context): ChatDeskBridgeManager =

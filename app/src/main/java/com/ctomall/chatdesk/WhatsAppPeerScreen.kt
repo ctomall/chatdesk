@@ -57,6 +57,7 @@ fun WhatsAppPeerScreen(store: ChatDeskStore, target: ConversationTarget.WhatsApp
     var showNoteDialog by remember(target.jid) { mutableStateOf(false) }
     var noteDraft by remember(target.jid) { mutableStateOf("") }
     var selectedGroupMember by remember(target.jid) { mutableStateOf<String?>(null) }
+    var showEphemeralDialog by remember(target.jid) { mutableStateOf(false) }
     val chatBusy = manager.pendingChatActions.values.any { it == jid }
     val blockBusy = manager.pendingBlockRequests.values.any { it.chatJid == jid }
     val canAct = sameAccount && account.isNotBlank() && manager.state.connected
@@ -197,6 +198,16 @@ fun WhatsAppPeerScreen(store: ChatDeskStore, target: ConversationTarget.WhatsApp
                 ) {
                     manager.setMediaHidden(jid, manager.cache.mediaVisibility[jid] != true)
                 }
+                val ephemeralSeconds = manager.ephemeralByChat[jid]
+                PeerDetailRow(
+                    "clock", "消失消息",
+                    when {
+                        jid in manager.pendingEphemeral -> "等待 WhatsApp 确认…"
+                        ephemeralSeconds != null -> "已确认：${ephemeralLabel(ephemeralSeconds)} · 点按更改"
+                        else -> "未读取当前值 · 点按设置"
+                    },
+                    enabled = canAct && jid !in manager.pendingEphemeral
+                ) { showEphemeralDialog = true }
                 PeerDetailRow(
                     "lock", if (thread?.locked == true) "取消聊天锁定" else "聊天锁定",
                     if (chatBusy) "等待 WhatsApp 响应" else if (thread?.locked == true) "已由 WhatsApp 锁定" else null,
@@ -453,6 +464,28 @@ fun WhatsAppPeerScreen(store: ChatDeskStore, target: ConversationTarget.WhatsApp
             }
         },
         confirmButton = { TextButton({ showLabelsDialog = false }) { Text("完成") } }
+    )
+    if (showEphemeralDialog && sameAccount) AlertDialog(
+        onDismissRequest = { showEphemeralDialog = false },
+        title = { Text("消失消息") },
+        text = {
+            Column {
+                Text(if (group) "为这个 WhatsApp 群组设置消失消息计时器。" else "为这个 WhatsApp 私聊设置消失消息计时器。", color = c.text2, fontSize = 12.5.sp)
+                Spacer(Modifier.height(8.dp))
+                for (seconds in listOf(0, 86400, 604800, 7776000)) {
+                    Text(
+                        ephemeralLabel(seconds) + if (seconds == 0) "（不自动删除）" else "",
+                        color = c.text, fontSize = 14.sp,
+                        modifier = Modifier.fillMaxWidth().pressClickable(scaleDown = 0.98f, onClick = {
+                            showEphemeralDialog = false
+                            manager.setEphemeral(jid, seconds)
+                        }).padding(vertical = 9.dp)
+                    )
+                }
+                Text("选择后向 WhatsApp 提交；只有成功回执后才显示已确认值。", color = c.text3, fontSize = 11.sp, lineHeight = 16.sp)
+            }
+        },
+        confirmButton = { TextButton({ showEphemeralDialog = false }) { Text("取消") } }
     )
 }
 

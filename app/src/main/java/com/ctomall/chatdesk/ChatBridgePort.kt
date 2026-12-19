@@ -41,6 +41,9 @@ internal interface ChatBridgePort {
     fun sendTextQuoted(chatJid: String, text: String, quotedId: String): String? = null
     fun fetchPrivacy(requestId: String): Boolean = false
     fun setPrivacy(requestId: String, category: String, value: String): Boolean = false
+    fun setEphemeral(requestId: String, chatJid: String, seconds: Int): Boolean = false
+    fun setDefaultEphemeral(requestId: String, seconds: Int): Boolean = false
+    fun setLinkPreviews(requestId: String, disabled: Boolean): Boolean = false
 }
 
 internal object NativeChatBridgePort : ChatBridgePort {
@@ -75,6 +78,12 @@ internal object NativeChatBridgePort : ChatBridgePort {
     override fun fetchPrivacy(requestId: String) = ChatDeskNativeBridge.fetchPrivacy(requestId)
     override fun setPrivacy(requestId: String, category: String, value: String) =
         ChatDeskNativeBridge.setPrivacy(requestId, category, value)
+    override fun setEphemeral(requestId: String, chatJid: String, seconds: Int) =
+        ChatDeskNativeBridge.setEphemeral(requestId, chatJid, seconds)
+    override fun setDefaultEphemeral(requestId: String, seconds: Int) =
+        ChatDeskNativeBridge.setDefaultEphemeral(requestId, seconds)
+    override fun setLinkPreviews(requestId: String, disabled: Boolean) =
+        ChatDeskNativeBridge.setLinkPreviews(requestId, disabled)
     override fun download(chatJid: String, id: String, kind: String, destination: String): Boolean = when (kind) {
         "IMAGE" -> ChatDeskNativeBridge.downloadImage(chatJid, id, destination)
         "VIDEO" -> ChatDeskNativeBridge.downloadVideo(chatJid, id, destination)

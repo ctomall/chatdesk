@@ -14,6 +14,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.AlertDialog
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
@@ -192,6 +194,14 @@ private fun privacyLabel(value: String?): String = when (value) {
     else -> value?.ifBlank { "未返回" } ?: "未返回"
 }
 
+internal fun ephemeralLabel(seconds: Int): String = when (seconds) {
+    0 -> "关闭"
+    86400 -> "24 小时"
+    604800 -> "7 天"
+    7776000 -> "90 天"
+    else -> "$seconds 秒"
+}
+
 @Composable
 private fun PrivacyDetail(store: ChatDeskStore) {
     val s = store.data.settings
@@ -199,6 +209,7 @@ private fun PrivacyDetail(store: ChatDeskStore) {
     val context = LocalContext.current
     val manager = remember(context) { ChatDeskBridgeManager.get(context.applicationContext) }
     LaunchedEffect(manager.state.connected) { if (manager.state.connected) manager.refreshPrivacy() }
+    var showDefaultEphemeral by remember { mutableStateOf(false) }
     DsCard(Modifier.fillMaxWidth().padding(top = 8.dp)) {
         Column {
             DsSwitchRow("已读回执（本机偏好）", "仅保存本机工作台偏好；不会更改 WhatsApp 的已读回执设置", s.readReceipts, { checked -> store.updateSettings { it.copy(readReceipts = checked) } })
@@ -241,11 +252,59 @@ private fun PrivacyDetail(store: ChatDeskStore) {
         Row(Modifier.padding(top = 2.dp)) {
             DsTextButton(if (waiting) "读取中…" else "刷新 WhatsApp 隐私", { manager.refreshPrivacy() }, color = c.accentInk, fontSize = 12)
         }
+        Spacer(Modifier.height(8.dp))
+        val defaultPending = "__default__" in manager.pendingEphemeral
+        val linkPending = "__linkpreviews__" in manager.pendingEphemeral
+        DsCard(Modifier.fillMaxWidth()) {
+            Column {
+                DsActionRow(
+                    "clock", "新聊天默认消失消息",
+                    when {
+                        defaultPending -> "等待 WhatsApp 确认…"
+                        manager.defaultEphemeralSeconds != null -> "已确认：${ephemeralLabel(manager.defaultEphemeralSeconds!!)} · 点按更改"
+                        else -> "未读取当前值 · 点按设置"
+                    }
+                ) { showDefaultEphemeral = true }
+                Box(Modifier.fillMaxWidth().height(1.dp).background(dsColors.line))
+                DsSwitchRow(
+                    "关闭链接预览（WhatsApp）",
+                    when {
+                        linkPending -> "等待 WhatsApp 确认…"
+                        manager.linkPreviewsDisabled == null -> "上游无读取接口 · 切换即提交"
+                        manager.linkPreviewsDisabled == true -> "已关闭链接预览"
+                        else -> "已开启链接预览"
+                    },
+                    manager.linkPreviewsDisabled == true,
+                    { checked -> if (!linkPending) manager.setLinkPreviewsDisabled(checked) }
+                )
+            }
+        }
     }
     Spacer(Modifier.height(12.dp))
     DsInfoNote("WhatsApp 隐私与拉黑", "上方第一组仅是本机工作台偏好，不会提交到 WhatsApp；第二组「WhatsApp 隐私（真实账号设置）」会真实读写你的 WhatsApp 账号隐私设置（成功回执后才更新显示）。真实聊天已读/播放回执也遵循该账号设置。联系人拉黑在资料页执行真实拉黑/解除。")
     Spacer(Modifier.height(6.dp))
     DsActionRow("block", "已在本机拉黑的联系人", "${store.data.chats.count { it.blocked }} 个 · 在联系人资料页可标记/解除") { store.showToast("共 ${store.data.chats.count { it.blocked }} 个本机拉黑标记") }
+    if (showDefaultEphemeral) AlertDialog(
+        onDismissRequest = { showDefaultEphemeral = false },
+        title = { Text("新聊天默认消失消息") },
+        text = {
+            Column {
+                Text("选择后向 WhatsApp 提交账号默认值；成功回执后显示确认。", color = c.text2, fontSize = 12.5.sp)
+                Spacer(Modifier.height(8.dp))
+                for (seconds in listOf(0, 86400, 604800, 7776000)) {
+                    Text(
+                        ephemeralLabel(seconds) + if (seconds == 0) "（不自动删除）" else "",
+                        color = c.text, fontSize = 14.sp,
+                        modifier = Modifier.fillMaxWidth().pressClickable(scaleDown = 0.98f, onClick = {
+                            showDefaultEphemeral = false
+                            manager.setDefaultEphemeral(seconds)
+                        }).padding(vertical = 9.dp)
+                    )
+                }
+            }
+        },
+        confirmButton = { TextButton({ showDefaultEphemeral = false }) { Text("取消") } }
+    )
 }
 
 @Composable

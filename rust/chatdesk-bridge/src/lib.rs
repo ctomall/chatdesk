@@ -2203,6 +2203,109 @@ fn privacy_value_text(value: &whatsapp_rust::wacore::iq::privacy::PrivacyValue) 
     }.to_string()
 }
 
+fn ephemeral_label(seconds: u32) -> &'static str {
+    match seconds {
+        0 => "关闭",
+        86400 => "24 小时",
+        604800 => "7 天",
+        7776000 => "90 天",
+        _ => "自定义时长",
+    }
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_ctomall_chatdesk_bridge_ChatDeskNativeBridge_nativeSetEphemeral(
+    mut env: JNIEnv,
+    _this: JObject,
+    request_id: JString,
+    chat_jid: JString,
+    seconds: jint,
+) -> jboolean {
+    let request_id = jstring_to_rust(&mut env, &request_id).unwrap_or_default().trim().to_string();
+    let chat = jstring_to_rust(&mut env, &chat_jid).unwrap_or_default().trim().to_string();
+    let duration = seconds.max(0) as u32;
+    let fail = |message: String| {
+        emit("ephemeral.result", json!({"requestId": request_id, "chatJid": chat, "seconds": duration, "ok": false, "message": message}));
+        JNI_FALSE
+    };
+    if request_id.is_empty() || chat.is_empty() { return fail("缺少会话标识".to_string()); }
+    let client = match BOT.lock().ok().and_then(|g| g.as_ref().map(|h| h.client())) {
+        Some(c) => c,
+        None => return fail("尚未连接 WhatsApp，消失消息未设置".to_string()),
+    };
+    let jid: Jid = match chat.parse() { Ok(j) => j, Err(e) => return fail(format!("会话标识无效：{e}")) };
+    let result: Result<(), String> = runtime().block_on(async {
+        if chat.ends_with("@g.us") {
+            client.groups().set_ephemeral(jid.clone(), duration).await.map(|_| ()).map_err(|e| e.to_string())
+        } else {
+            client.set_chat_disappearing_timer(jid.clone(), duration).await.map(|_| ()).map_err(|e| e.to_string())
+        }
+    });
+    match result {
+        Ok(()) => {
+            let label = ephemeral_label(duration);
+            emit("ephemeral.result", json!({"requestId": request_id, "chatJid": chat, "seconds": duration, "ok": true, "message": format!("WhatsApp 已确认消失消息：{label}")}));
+            JNI_TRUE
+        }
+        Err(e) => { fail(format!("WhatsApp 未确认消失消息设置：{e}")); JNI_TRUE }
+    }
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_ctomall_chatdesk_bridge_ChatDeskNativeBridge_nativeSetDefaultEphemeral(
+    mut env: JNIEnv,
+    _this: JObject,
+    request_id: JString,
+    seconds: jint,
+) -> jboolean {
+    let request_id = jstring_to_rust(&mut env, &request_id).unwrap_or_default().trim().to_string();
+    let duration = seconds.max(0) as u32;
+    let fail = |message: String| {
+        emit("ephemeral.default_result", json!({"requestId": request_id, "seconds": duration, "ok": false, "message": message}));
+        JNI_FALSE
+    };
+    if request_id.is_empty() { return fail("缺少请求标识".to_string()); }
+    let client = match BOT.lock().ok().and_then(|g| g.as_ref().map(|h| h.client())) {
+        Some(c) => c,
+        None => return fail("尚未连接 WhatsApp，默认消失消息未设置".to_string()),
+    };
+    match runtime().block_on(async { client.set_default_disappearing_mode(duration).await }) {
+        Ok(()) => {
+            let label = ephemeral_label(duration);
+            emit("ephemeral.default_result", json!({"requestId": request_id, "seconds": duration, "ok": true, "message": format!("WhatsApp 已确认新聊天默认消失消息：{label}")}));
+            JNI_TRUE
+        }
+        Err(e) => { fail(format!("WhatsApp 未确认默认消失消息设置：{e}")); JNI_TRUE }
+    }
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_ctomall_chatdesk_bridge_ChatDeskNativeBridge_nativeSetLinkPreviews(
+    mut env: JNIEnv,
+    _this: JObject,
+    request_id: JString,
+    disabled: jboolean,
+) -> jboolean {
+    let request_id = jstring_to_rust(&mut env, &request_id).unwrap_or_default().trim().to_string();
+    let off = disabled != JNI_FALSE;
+    let fail = |message: String| {
+        emit("linkpreviews.result", json!({"requestId": request_id, "disabled": off, "ok": false, "message": message}));
+        JNI_FALSE
+    };
+    if request_id.is_empty() { return fail("缺少请求标识".to_string()); }
+    let client = match BOT.lock().ok().and_then(|g| g.as_ref().map(|h| h.client())) {
+        Some(c) => c,
+        None => return fail("尚未连接 WhatsApp，链接预览设置未提交".to_string()),
+    };
+    match runtime().block_on(async { client.app_state_settings().set_link_previews_disabled(off).await }) {
+        Ok(()) => {
+            emit("linkpreviews.result", json!({"requestId": request_id, "disabled": off, "ok": true, "message": if off { "WhatsApp 已确认关闭链接预览" } else { "WhatsApp 已确认开启链接预览" }}));
+            JNI_TRUE
+        }
+        Err(e) => { fail(format!("WhatsApp 未确认链接预览设置：{e}")); JNI_TRUE }
+    }
+}
+
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_com_ctomall_chatdesk_bridge_ChatDeskNativeBridge_nativeFetchPrivacy(
     mut env: JNIEnv,
