@@ -214,6 +214,22 @@ fn lookup_quote_message(chat: &str, message_id: &str) -> Option<(wa::Message, Ji
     None
 }
 
+fn quote_fields(message: &wa::Message) -> (String, String) {
+    let Some(ctx) = message.context_info() else { return (String::new(), String::new()); };
+    let id = ctx.stanza_id.clone().unwrap_or_default();
+    let text = ctx.quoted_message.as_option().map(|qm| {
+        let raw = qm.text_content().unwrap_or("").to_string();
+        if !raw.is_empty() { return raw; }
+        let label = match message_kind(qm, "") {
+            "IMAGE" => "[图片]", "VIDEO" => "[视频]", "AUDIO" => "[语音]", "DOCUMENT" => "[文件]",
+            "STICKER" => "[贴纸]", "LOCATION" => "[位置]", "CONTACT" => "[联系人]", "POLL" => "[投票]",
+            _ => "[消息]",
+        };
+        label.to_string()
+    }).unwrap_or_default();
+    (id, text)
+}
+
 fn parse_jids(text: &str) -> Vec<Jid> {
     text.split(|c: char| c.is_whitespace() || c == ',' || c == ';')
         .map(|s| s.trim())
@@ -474,9 +490,7 @@ async fn build_and_spawn(pair_phone: Option<String>) -> Result<(), String> {
                     if let Ok(sender_jid) = sender.parse::<Jid>() {
                         remember_quote_message(&chat_jid, &id, base, sender_jid);
                     }
-                    let quote_ctx = base.context_info();
-                    let quoted_id = quote_ctx.and_then(|c| c.stanza_id.clone()).unwrap_or_default();
-                    let quoted_text = quote_ctx.and_then(|c| c.quoted_message.as_option()).and_then(|m| m.text_content()).unwrap_or("").to_string();
+                    let (quoted_id, quoted_text) = quote_fields(base);
                     messages.push(json!({
                         "id": id, "chatJid": chat_jid, "senderJid": sender,
                         "senderName": web.push_name.clone().unwrap_or_default(),
@@ -643,9 +657,7 @@ async fn build_and_spawn(pair_phone: Option<String>) -> Result<(), String> {
                 let chat_hint = if chat_alt.ends_with("@s.whatsapp.net") { chat_alt.as_str() } else { chat.as_str() };
                 remember_quote_message(chat_hint, &info.id.to_string(), base, sender_jid);
             }
-            let quote_ctx = base.context_info();
-            let quoted_id = quote_ctx.and_then(|c| c.stanza_id.clone()).unwrap_or_default();
-            let quoted_text = quote_ctx.and_then(|c| c.quoted_message.as_option()).and_then(|m| m.text_content()).unwrap_or("").to_string();
+            let (quoted_id, quoted_text) = quote_fields(base);
             // v0.1 only projects text messages. Non-text events are still delivered as
             // message.received with their id and type so the frontend can queue support.
             emit(
@@ -2210,6 +2222,53 @@ fn ephemeral_label(seconds: u32) -> &'static str {
         604800 => "7 天",
         7776000 => "90 天",
         _ => "自定义时长",
+    }
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_ctomall_chatdesk_bridge_ChatDeskNativeBridge_nativeFetchAvatar(
+    mut env: JNIEnv,
+    _this: JObject,
+    request_id: JString,
+    jid_text: JString,
+) -> jboolean {
+    use whatsapp_rust::{ProfilePictureLookup, ProfilePictureRequest, ProfilePictureTarget, ProfilePictureType};
+    let request_id = jstring_to_rust(&mut env, &request_id).unwrap_or_default().trim().to_string();
+    let jid_text = jstring_to_rust(&mut env, &jid_text).unwrap_or_default().trim().to_string();
+    let fail = |message: String| {
+        emit("avatar.result", json!({"requestId": request_id, "jid": jid_text, "ok": false, "status": "error", "url": "", "pictureId": "", "message": message}));
+        JNI_FALSE
+    };
+    if request_id.is_empty() || jid_text.is_empty() { return fail("缺少联系人标识".to_string()); }
+    let jid: Jid = match jid_text.parse() { Ok(j) => j, Err(e) => return fail(format!("联系人标识无效：{e}")) };
+    let client = match BOT.lock().ok().and_then(|g| g.as_ref().map(|h| h.client())) {
+        Some(c) => c,
+        None => return fail("尚未连接 WhatsApp，头像未读取".to_string()),
+    };
+    let target = if jid_text.ends_with("@g.us") { ProfilePictureTarget::Group(&jid) } else { ProfilePictureTarget::Contact(&jid) };
+    let request = ProfilePictureRequest::new(target, ProfilePictureType::Preview);
+    match runtime().block_on(async { client.pictures().lookup(request).await }) {
+        Ok(ProfilePictureLookup::Found(pic)) => {
+            emit("avatar.result", json!({"requestId": request_id, "jid": jid_text, "ok": true, "status": "found", "url": pic.url, "pictureId": pic.id, "message": ""}));
+            JNI_TRUE
+        }
+        Ok(ProfilePictureLookup::NotFound) => {
+            emit("avatar.result", json!({"requestId": request_id, "jid": jid_text, "ok": true, "status": "not_found", "url": "", "pictureId": "", "message": "对方未设置头像或已隐藏"}));
+            JNI_TRUE
+        }
+        Ok(ProfilePictureLookup::NotAuthorized) => {
+            emit("avatar.result", json!({"requestId": request_id, "jid": jid_text, "ok": true, "status": "not_authorized", "url": "", "pictureId": "", "message": "对方头像对你不可见"}));
+            JNI_TRUE
+        }
+        Ok(ProfilePictureLookup::Unchanged) => {
+            emit("avatar.result", json!({"requestId": request_id, "jid": jid_text, "ok": true, "status": "unchanged", "url": "", "pictureId": "", "message": ""}));
+            JNI_TRUE
+        }
+        Ok(_) => {
+            emit("avatar.result", json!({"requestId": request_id, "jid": jid_text, "ok": true, "status": "unknown", "url": "", "pictureId": "", "message": ""}));
+            JNI_TRUE
+        }
+        Err(e) => { fail(format!("WhatsApp 未返回头像信息：{e}")); JNI_TRUE }
     }
 }
 

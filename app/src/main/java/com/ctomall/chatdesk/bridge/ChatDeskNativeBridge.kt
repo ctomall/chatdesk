@@ -76,6 +76,7 @@ object ChatDeskNativeBridge {
     private external fun nativeSetEphemeral(requestId: String, chatJid: String, seconds: Int): Boolean
     private external fun nativeSetDefaultEphemeral(requestId: String, seconds: Int): Boolean
     private external fun nativeSetLinkPreviews(requestId: String, disabled: Boolean): Boolean
+    private external fun nativeFetchAvatar(requestId: String, jid: String): Boolean
 
     fun version(): String = if (isLoaded) runCatching { nativeVersion() }.getOrDefault("") else ""
     fun init(filesDir: String, listener: BridgeEventListener): Boolean =
@@ -187,4 +188,6 @@ object ChatDeskNativeBridge {
             runCatching { nativeSetDefaultEphemeral(requestId, seconds) }.getOrDefault(false)
     fun setLinkPreviews(requestId: String, disabled: Boolean): Boolean =
         isLoaded && requestId.isNotBlank() && runCatching { nativeSetLinkPreviews(requestId, disabled) }.getOrDefault(false)
+    fun fetchAvatar(requestId: String, jid: String): Boolean =
+        isLoaded && requestId.isNotBlank() && jid.isNotBlank() && runCatching { nativeFetchAvatar(requestId, jid) }.getOrDefault(false)
 }

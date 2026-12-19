@@ -3,6 +3,7 @@ package com.ctomall.chatdesk
 import android.content.Intent
 import android.widget.Toast
 import androidx.compose.foundation.background
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -18,6 +19,8 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -44,6 +47,7 @@ fun WhatsAppPeerScreen(store: ChatDeskStore, target: ConversationTarget.WhatsApp
     val groupDetails = if (sameAccount) manager.groupInfo[jid] else null
     val peerDetails = if (sameAccount) manager.peerInfo[jid] else null
     val presenceDetails = if (sameAccount) manager.peerPresence[jid] else null
+    val avatarPath = if (sameAccount) manager.avatarPaths[jid] else null
     var confirmBlock by remember(target.jid) { mutableStateOf<Boolean?>(null) }
     var searchOpen by remember(target.jid) { mutableStateOf(false) }
     var query by remember(target.jid) { mutableStateOf("") }
@@ -85,10 +89,14 @@ fun WhatsAppPeerScreen(store: ChatDeskStore, target: ConversationTarget.WhatsApp
     }
     LaunchedEffect(jid, sameAccount, manager.state.connected) {
         if (sameAccount && account.isNotBlank() && privatePeer) manager.refreshBlockState(jid)
-        if (sameAccount && account.isNotBlank() && group && manager.state.connected) manager.refreshGroupInfo(jid)
+        if (sameAccount && account.isNotBlank() && group && manager.state.connected) {
+            manager.refreshGroupInfo(jid)
+            manager.fetchAvatar(jid)
+        }
         if (sameAccount && account.isNotBlank() && privatePeer && manager.state.connected) {
             manager.fetchPeerInfo(jid)
             manager.subscribePresence(jid)
+            manager.fetchAvatar(jid)
         }
     }
 
@@ -129,7 +137,16 @@ fun WhatsAppPeerScreen(store: ChatDeskStore, target: ConversationTarget.WhatsApp
                     Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 7.dp, bottom = 18.dp),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
-                    DsAvatar("blue", initials = name.take(2), name = name, icon = if (group) "users" else "person", size = 104.dp)
+                    if (!avatarPath.isNullOrBlank() && java.io.File(avatarPath).isFile) {
+                        val bitmap = remember(avatarPath) { android.graphics.BitmapFactory.decodeFile(avatarPath)?.asImageBitmap() }
+                        if (bitmap != null) {
+                            Image(bitmap = bitmap, contentDescription = name, contentScale = ContentScale.Crop, modifier = Modifier.size(104.dp).clip(CircleShape))
+                        } else {
+                            DsAvatar("blue", initials = name.take(2), name = name, icon = if (group) "users" else "person", size = 104.dp)
+                        }
+                    } else {
+                        DsAvatar("blue", initials = name.take(2), name = name, icon = if (group) "users" else "person", size = 104.dp)
+                    }
                     Spacer(Modifier.height(12.dp))
                     Text(name, color = c.text, fontSize = 25.sp, lineHeight = 31.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
                     Spacer(Modifier.height(2.dp))
@@ -302,7 +319,7 @@ fun WhatsAppPeerScreen(store: ChatDeskStore, target: ConversationTarget.WhatsApp
                     if (accountStillMatches()) manager.reportSpam(jid, "ContactInfo")
                 }
                 Text(
-                    "名称与标识来自当前账号已同步数据；联系资料与在线状态来自 WhatsApp，未返回的资料留空（不代表不存在）。头像仍为占位。分享仅打开系统选择器，由你选择目标，不会自动发送。会话操作收到 WhatsApp 成功响应后才更新。" +
+                    "名称与标识来自当前账号已同步数据；联系资料与在线状态来自 WhatsApp，未返回的资料留空（不代表不存在）。头像从 WhatsApp 读取并在本机缓存显示，未返回或不可见时保留占位。分享仅打开系统选择器，由你选择目标，不会自动发送。会话操作收到 WhatsApp 成功响应后才更新。" +
                         if (!manager.state.connected) " 当前未连接，远程操作不可用。" else "",
                     color = c.text3, fontSize = 12.sp, lineHeight = 18.sp,
                     modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp)

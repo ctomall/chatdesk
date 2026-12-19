@@ -125,6 +125,7 @@ data class PrivacySetResult(val requestId: String, val category: String, val val
 data class EphemeralResult(val requestId: String, val chatJid: String, val seconds: Int, val ok: Boolean, val message: String) : ChatDeskBridgeEvent
 data class EphemeralDefaultResult(val requestId: String, val seconds: Int, val ok: Boolean, val message: String) : ChatDeskBridgeEvent
 data class LinkPreviewsResult(val requestId: String, val disabled: Boolean, val ok: Boolean, val message: String) : ChatDeskBridgeEvent
+data class AvatarResult(val requestId: String, val jid: String, val ok: Boolean, val status: String, val url: String, val pictureId: String, val message: String) : ChatDeskBridgeEvent
 data class Failure(val message: String) : ChatDeskBridgeEvent
 }
 
@@ -373,6 +374,10 @@ p.optString("requestId"), p.optBoolean("ok", false), p.optBoolean("cleared", fal
             "linkpreviews.result" -> ChatDeskBridgeEvent.LinkPreviewsResult(
                 p.optString("requestId"), p.optBoolean("disabled", false), p.optBoolean("ok", false), p.optString("message")
             )
+            "avatar.result" -> ChatDeskBridgeEvent.AvatarResult(
+                p.optString("requestId"), p.optString("jid"), p.optBoolean("ok", false), p.optString("status"),
+                p.optString("url"), p.optString("pictureId"), p.optString("message")
+            )
             "bridge.error" -> ChatDeskBridgeEvent.Failure(p.optString("message", "协议桥错误"))
             else -> ChatDeskBridgeEvent.Failure("未知事件：$type")
         }
@@ -434,6 +439,7 @@ is ChatDeskBridgeEvent.PrivacySetResult -> current.copy(lastEventType = "privacy
 is ChatDeskBridgeEvent.EphemeralResult -> current.copy(lastEventType = "ephemeral.result")
 is ChatDeskBridgeEvent.EphemeralDefaultResult -> current.copy(lastEventType = "ephemeral.default_result")
 is ChatDeskBridgeEvent.LinkPreviewsResult -> current.copy(lastEventType = "linkpreviews.result")
+is ChatDeskBridgeEvent.AvatarResult -> current.copy(lastEventType = "avatar.result")
 // `bridge.error` is also emitted by ordinary actions (send/edit/download/block/profile failures).
 // It must not masquerade as a transport disconnect; only an explicit `bridge.state` event may change
 // phase/connected/loggedIn. The message is still surfaced for diagnostics and Toast feedback.

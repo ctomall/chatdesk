@@ -44,6 +44,7 @@ internal interface ChatBridgePort {
     fun setEphemeral(requestId: String, chatJid: String, seconds: Int): Boolean = false
     fun setDefaultEphemeral(requestId: String, seconds: Int): Boolean = false
     fun setLinkPreviews(requestId: String, disabled: Boolean): Boolean = false
+    fun fetchAvatar(requestId: String, jid: String): Boolean = false
 }
 
 internal object NativeChatBridgePort : ChatBridgePort {
@@ -84,6 +85,7 @@ internal object NativeChatBridgePort : ChatBridgePort {
         ChatDeskNativeBridge.setDefaultEphemeral(requestId, seconds)
     override fun setLinkPreviews(requestId: String, disabled: Boolean) =
         ChatDeskNativeBridge.setLinkPreviews(requestId, disabled)
+    override fun fetchAvatar(requestId: String, jid: String) = ChatDeskNativeBridge.fetchAvatar(requestId, jid)
     override fun download(chatJid: String, id: String, kind: String, destination: String): Boolean = when (kind) {
         "IMAGE" -> ChatDeskNativeBridge.downloadImage(chatJid, id, destination)
         "VIDEO" -> ChatDeskNativeBridge.downloadVideo(chatJid, id, destination)

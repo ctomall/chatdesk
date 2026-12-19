@@ -88,6 +88,8 @@ var linkPreviewsDisabled by mutableStateOf<Boolean?>(null)
     private set
 var pendingEphemeral by mutableStateOf<Set<String>>(emptySet())
     private set
+var avatarPaths by mutableStateOf<Map<String, String>>(emptyMap())
+    private set
 var profileUi by mutableStateOf(ChatDeskProfileUi())
     private set
 
@@ -458,6 +460,7 @@ messages = raw.messages.mapValues { (_, lines) -> lines.map { line -> if (line.t
                         defaultEphemeralSeconds = null
                         linkPreviewsDisabled = null
                         pendingEphemeral = emptySet()
+                        avatarPaths = emptyMap()
                         profileUi = ChatDeskProfileUi()
                     }
                     save()
@@ -721,6 +724,18 @@ messages = raw.messages.mapValues { (_, lines) -> lines.map { line -> if (line.t
                 pendingEphemeral = pendingEphemeral - LINK_PREVIEWS_KEY
                 if (event.ok) linkPreviewsDisabled = event.disabled
                 toast(event.message.ifBlank { if (event.ok) "WhatsApp 已确认链接预览设置" else "WhatsApp 未确认链接预览设置" })
+            }
+            is ChatDeskBridgeEvent.AvatarResult -> {
+                if (event.ok) {
+                    if (event.status == "found" && event.url.isNotBlank()) {
+                        val key = ChatDeskBridgeCacheOps.canonical(cache, event.jid)
+                        val old = peerInfo[key]
+                        if (old != null && event.pictureId.isNotBlank()) peerInfo = peerInfo + (key to old.copy(pictureId = event.pictureId))
+                        downloadAvatar(key, event.url)
+                    }
+                } else {
+                    toast(event.message.ifBlank { "无法读取 WhatsApp 头像" })
+                }
             }
             is ChatDeskBridgeEvent.Failure -> toast(event.message)
             else -> Unit
@@ -1078,6 +1093,47 @@ messages = raw.messages.mapValues { (_, lines) -> lines.map { line -> if (line.t
                 if (LINK_PREVIEWS_KEY in pendingEphemeral) {
                     pendingEphemeral = pendingEphemeral - LINK_PREVIEWS_KEY
                     toast("等待 WhatsApp 确认链接预览设置超时，请稍后重试")
+                }
+            }
+        }
+    }
+
+    /** Reads the real WhatsApp profile picture URL for a contact/group. */
+    fun fetchAvatar(jid: String) {
+        if (state.phase != "connected" || !initialized) return
+        val key = ChatDeskBridgeCacheOps.canonical(cache, jid)
+        val requestId = "avatar-${System.currentTimeMillis()}-${System.nanoTime()}"
+        scope.launch {
+            val dispatched = chatPort.fetchAvatar(requestId, key)
+            if (!dispatched) main.post { toast("无法读取 WhatsApp 头像，请确认已连接") }
+        }
+    }
+
+    private fun downloadAvatar(key: String, url: String) {
+        scope.launch {
+            val path = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                runCatching {
+                    val conn = java.net.URL(url).openConnection() as java.net.HttpURLConnection
+                    conn.connectTimeout = 15000
+                    conn.readTimeout = 20000
+                    conn.instanceFollowRedirects = true
+                    try {
+                        if (conn.responseCode !in 200..299) return@runCatching null
+                        val bytes = conn.inputStream.use { it.readBytes() }
+                        if (bytes.isEmpty()) return@runCatching null
+                        val dir = File(app.filesDir, "avatars")
+                        if (!dir.exists()) dir.mkdirs()
+                        val file = java.io.File(dir, "${Integer.toHexString(key.hashCode())}-${System.currentTimeMillis()}.jpg")
+                        file.writeBytes(bytes)
+                        file.absolutePath
+                    } finally { conn.disconnect() }
+                }.getOrNull()
+            }
+            main.post {
+                if (path != null) {
+                    avatarPaths = avatarPaths + (key to path)
+                } else {
+                    toast("头像下载失败，保留占位显示")
                 }
             }
         }

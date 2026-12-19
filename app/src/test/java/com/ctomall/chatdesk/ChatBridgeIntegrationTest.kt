@@ -45,6 +45,7 @@ class ChatBridgeIntegrationTest {
         val ephemeralSets = java.util.concurrent.CopyOnWriteArrayList<String>()
         val defaultEphemeralSets = java.util.concurrent.CopyOnWriteArrayList<String>()
         val linkPreviewSets = java.util.concurrent.CopyOnWriteArrayList<String>()
+        val avatarRequests = java.util.concurrent.CopyOnWriteArrayList<String>()
         override fun chatAction(requestId: String, chatJid: String, action: String): Boolean { actions += Triple(requestId, chatJid, action); return true }
         override fun blockContact(requestId: String, chatJid: String, block: Boolean): Boolean { actions += Triple(requestId, chatJid, if (block) "block" else "unblock"); return true }
         override fun reportSpam(requestId: String, chatJid: String, messageId: String, senderJid: String, timestampMillis: Long, flow: String): Boolean {
@@ -100,6 +101,10 @@ class ChatBridgeIntegrationTest {
         }
         override fun setLinkPreviews(requestId: String, disabled: Boolean): Boolean {
             linkPreviewSets += "$requestId|$disabled"
+            return true
+        }
+        override fun fetchAvatar(requestId: String, jid: String): Boolean {
+            avatarRequests += "$requestId|$jid"
             return true
         }
         override fun mediaAvailable(chatJid: String, id: String) = true
@@ -529,6 +534,28 @@ class ChatBridgeIntegrationTest {
         assertNull(manager.linkPreviewsDisabled)
         port.emit("linkpreviews.result", """{"requestId":"l","disabled":true,"ok":true,"message":"ok"}""")
         await { manager.linkPreviewsDisabled == true }
+    }
+
+    @Test fun avatarLookupDispatchesAndNotFoundOrFailureLeavesPlaceholderWithoutFakeImage() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val port = Port()
+        val manager = ChatDeskBridgeManager.withPort(context, port)
+        manager.start()
+        port.emit("bridge.state", """{"state":"connected","ownJid":"avatar-owner@s.whatsapp.net"}""")
+        await { manager.state.connected }
+        val jid = "avatar-target@s.whatsapp.net"
+        manager.fetchAvatar(jid)
+        await { port.avatarRequests.size == 1 }
+        assertEquals(jid, port.avatarRequests.single().substringAfter('|'))
+        port.emit("avatar.result", """{"requestId":"a","jid":"$jid","ok":true,"status":"not_found","url":"","pictureId":"","message":"对方未设置头像"}""")
+        shadowOf(Looper.getMainLooper()).idle()
+        assertTrue(manager.avatarPaths.isEmpty())
+        port.emit("avatar.result", """{"requestId":"b","jid":"$jid","ok":true,"status":"not_authorized","url":"","pictureId":"","message":""}""")
+        shadowOf(Looper.getMainLooper()).idle()
+        assertTrue(manager.avatarPaths.isEmpty())
+        port.emit("avatar.result", """{"requestId":"c","jid":"$jid","ok":false,"status":"error","url":"","pictureId":"","message":"WhatsApp 未返回头像信息"}""")
+        shadowOf(Looper.getMainLooper()).idle()
+        assertTrue(manager.avatarPaths.isEmpty())
     }
     @Test fun realManagerUsesInjectedPortAndAppliesServerReceiptWithoutWritingLocalWorkspace() {
         val context = ApplicationProvider.getApplicationContext<Context>()
