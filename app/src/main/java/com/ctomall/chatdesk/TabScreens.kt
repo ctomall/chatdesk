@@ -508,16 +508,13 @@ private fun CallRow(store: ChatDeskStore, call: CallLog) {
 @Composable
 private fun UpdatesTab(store: ChatDeskStore) {
     val c = dsColors
-    val statuses = store.data.statuses
     val context = LocalContext.current
     val manager = remember(context) { ChatDeskBridgeManager.get(context.applicationContext) }
     var openStatusId by remember { mutableStateOf<String?>(null) }
     Column(
         Modifier.fillMaxSize().background(c.bg).verticalScroll(rememberScrollState()).padding(bottom = 38.dp)
     ) {
-        DsTopBar("更新", onBack = { store.switchTab(TabId.Tools) }, actions = {
-            DsIconButton("camera", "发布近况", { store.openSheet(SheetKind.StatusComposer) })
-        })
+        DsTopBar("WhatsApp 状态", onBack = { store.switchTab(TabId.Tools) })
         DsSectionHeading("WhatsApp 状态", top = 8.dp, bottom = 4.dp)
         if (!manager.state.connected) {
             Text("尚未连接 WhatsApp，状态未读取。", color = c.text2, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp))
@@ -536,55 +533,11 @@ private fun UpdatesTab(store: ChatDeskStore) {
                 }
             }
         }
-        DsSectionHeading("本机近况（仅本机 · 非 WhatsApp）", top = 12.dp, bottom = 4.dp)
-        Row(
-            Modifier.fillMaxWidth().pressClickable(scaleDown = 0.992f, onClick = { store.openSheet(SheetKind.StatusComposer) })
-                .padding(horizontal = 18.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Box(contentAlignment = Alignment.Center) {
-                Box(Modifier.size(56.dp).border(2.dp, c.lineStrong, CircleShape), contentAlignment = Alignment.Center) {
-                    DsAvatar("ink", initials = "C", size = 50.dp)
-                }
-                Box(
-                    Modifier.align(Alignment.BottomEnd).size(23.dp).background(c.accent, CircleShape)
-                        .border(2.dp, c.bg, CircleShape),
-                    contentAlignment = Alignment.Center
-                ) { AppIcon("plus", size = 14.dp, tint = c.onAccent) }
-            }
-            Spacer(Modifier.width(13.dp))
-            Column(Modifier.weight(1f)) {
-                Text("我的近况", color = c.text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
-                Spacer(Modifier.height(3.dp))
-                Text("分享此刻的想法 · 仅保存在本机", color = c.text2, fontSize = 13.sp)
-            }
-        }
         Text(
-            "点击卡片查看近况；内容仅保存在本机。",
-            color = c.text2, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp)
+            "这里只显示 WhatsApp 状态：点按卡片查看会发送已看回执，可回应表情或私聊回复作者。本机近况（仅本机）已移到工具页。",
+            color = c.text3, fontSize = 12.sp, lineHeight = 18.sp,
+            modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp)
         )
-        if (statuses.isEmpty()) {
-            DsEmptyState("status", "还没有近况", "点击“我的近况”发布第一条文字近况。")
-        } else {
-            LazyRow(
-                contentPadding = PaddingValues(horizontal = 18.dp, vertical = 10.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                itemsIndexed(statuses, key = { _, s -> s.id }) { index, status ->
-                    StatusCard(status) { store.openStory(index) }
-                }
-            }
-        }
-        Box(
-            Modifier.padding(horizontal = 18.dp, vertical = 6.dp).fillMaxWidth()
-                .clip(RoundedCornerShape(16.dp)).border(1.dp, c.lineStrong, RoundedCornerShape(16.dp))
-                .padding(14.dp)
-        ) {
-            Text(
-                "近况不会上传到服务器，也不请求相机或相册权限。背景为程序生成的渐变色。",
-                color = c.text3, fontSize = 12.5.sp, lineHeight = 20.sp
-            )
-        }
     }
     val openStatus = openStatusId?.let { id -> manager.statusUpdates.firstOrNull { it.id == id } }
     if (openStatus != null) {
@@ -781,6 +734,20 @@ private fun ToolsTab(store: ChatDeskStore, updateController: UpdateController) {
             DsSettingsRow("chat", "问候消息", "保存欢迎文案，手动复制或分享", { store.navigate(Screen.Feature("greeting")) })
             DsSettingsRow("clock", "离开消息", "保存暂时离开时的说明文字", { store.navigate(Screen.Feature("away")) })
             DsSettingsRow("list", "列表", "管理用户和群组", { store.navigate(Screen.SettingsDetail("lists")) })
+        }
+        ToolsSection("状态与动态") {
+            DsSettingsRow("status", "WhatsApp 状态", "查看、回应与回复收到的 WhatsApp 状态（协议直连）", { store.switchTab(TabId.Updates) })
+            DsSettingsRow("status", "本机近况（非 WhatsApp）", "发布与查看仅保存在本机的文字近况 · 不会上传", { store.openSheet(SheetKind.StatusComposer) })
+            if (store.data.statuses.isNotEmpty()) {
+                LazyRow(
+                    contentPadding = PaddingValues(horizontal = 18.dp, vertical = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    itemsIndexed(store.data.statuses, key = { _, s -> s.id }) { index, status ->
+                        StatusCard(status) { store.openStory(index) }
+                    }
+                }
+            }
         }
         ToolsSection("管理你的账户") {
             Row(

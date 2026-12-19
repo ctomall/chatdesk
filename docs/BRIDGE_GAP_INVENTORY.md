@@ -285,4 +285,11 @@
 
   **v4.56.0 发布后核对（2026-12-19）**：GitHub Actions run `50488408151` attempt 1 成功；GitHub Release `v4.56.0` 非草稿、非预发布，资产 `chatdesk-v4.56.0.apk` 60,558,194 bytes、SHA-256 `e302ccd5b24bc232cd5b572f50310fd876a007064847e81c470b9da34eda4671`（与 update.json 一致），V3 签名证书与旧版一致。模拟器 4.55.0 正式版（等待更新检查完成后）工具页实际发现「发现新版本 v4.56.0」；随后用线上 4.56.0 APK 覆盖安装成功（versionCode 4056000）。证据：`docs/evidence/v4.56.0-release/01-update-found.png|xml`。
 
+### v4.57.0 进展（2026-12-19）
+
+- **修复状态页可达性**：工具页新增「状态与动态」分组：「WhatsApp 状态」→ 打开更新页（TabId.Updates 此前无入口）；「本机近况（非 WhatsApp）」→ 原发布面板；本机近况卡片（若有）直接展示在工具页分组下，点按打开原 StoryViewer。
+- **更新页只放 WhatsApp 状态**：移除原本机近况发布入口/卡片/说明；顶部标题「WhatsApp 状态」；在 WhatsApp 状态区下补充真实使用说明。
+- 本轮仅 `TabScreens.kt` UI 改动，无 JNI/Rust 改动（仍 56 JNI，桥库沿用 v4.56.0）；单元回归 **101 项通过**；随 **v4.57.0 / 4057000** 发布。
+- 未做：状态发布、状态媒体查看/下载、状态过期清理与未读计数；contact_blacklist 名单编辑（上游无读取接口）。
+
 注：以上“已接通”指前端入口 → Manager → 新增 JNI → `whatsapp-rust` 调用 → 事件回执路径已实现并通过可控桥测试；**没有真实已登录账号做网络验收**，真实服务器是否接受由真机校准。
