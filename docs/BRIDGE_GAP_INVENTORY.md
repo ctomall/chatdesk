@@ -311,4 +311,11 @@
 
   **v4.59.0 发布后核对（2026-12-19）**：GitHub Actions run `50491249321` attempt 1 成功；GitHub Release `v4.59.0` 非草稿、非预发布，资产 `chatdesk-v4.59.0.apk` 61,823,986 bytes、SHA-256 `fc096b817fe646944d7b8d08c46a7397c11f3fde588e064e118639704cddabe2`（与 update.json 一致），V3 签名证书与旧版一致。模拟器 4.58.0 正式版（等待更新检查完成后）工具页实际发现「发现新版本 v4.59.0」；随后用线上 4.59.0 APK 覆盖安装成功（versionCode 4059000）。证据：`docs/evidence/v4.59.0-release/01-update-found.png|xml`。
 
+### v4.60.0 最终验看版（2026-12-19）
+
+- 清理仍声称已接通能力「不支持/未接入」的过时说明（`ChatDeskBridgeGuide.kt`、`ChatDeskBridgeScreens.kt`、`SettingsScreens.kt`）；只改说明，不改布局/交互；真实保留的通话/目录/语音输入/共同群组/除外名单等提示不变。
+- 最终回归 **103 项通过，0 失败**；发布包 versionName 4.60.0 / versionCode 4060000；V3 证书与旧版一致。
+- **v4.60.0 发布后核对**：GitHub Actions run `50492258891` attempt 1 成功；GitHub Release `v4.60.0` 非草稿、非预发布，资产 `chatdesk-v4.60.0.apk` 61,823,986 bytes、SHA-256 `b54ca8f47b4ecdb79166a82d130f2a81e649218ced66fd3707873fe3470d9ce4`（与 update.json 一致）。模拟器 4.59.0 正式版（等待更新检查完成后）工具页实际发现「发现新版本 v4.60.0」；随后用线上 4.60.0 APK 覆盖安装成功（versionCode 4060000）。证据：`docs/evidence/v4.60.0-release/01-update-found.png|xml`。
+- 最终范围矩阵、限制与验看说明：`docs/FINAL_ACCEPTANCE_V4.60.0.md`；本机验看包与副本在 `deliverables/v4.60.0/`。
+
 注：以上“已接通”指前端入口 → Manager → 新增 JNI → `whatsapp-rust` 调用 → 事件回执路径已实现并通过可控桥测试；**没有真实已登录账号做网络验收**，真实服务器是否接受由真机校准。

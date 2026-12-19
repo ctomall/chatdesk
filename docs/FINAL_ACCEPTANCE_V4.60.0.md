@@ -9,6 +9,7 @@
 - 在线升级链路：v4.42.0 → v4.43.0 → … → v4.59.0 → v4.60.0，每一步均在模拟器上用旧正式版实际看到「发现新版本」，随后用线上下载的 APK 覆盖安装成功；证据在 `docs/evidence/v4.43.0-release` 至 `docs/evidence/v4.60.0-release`。
 - 源码主分支：`ctomall/chatdesk` `main`；版本标签 `v4.43.0` … `v4.60.0`。GitHub Actions `Release ChatDesk Android` 每次 attempt 1 成功（v4.60.0 run id 见最终答复与证据目录）。
 - JNI 导出：**57 个**；Rust 桥双 ABI（arm64-v8a、x86_64）`libchatdesk_bridge.so` 已随版本打包。
+- **v4.60.0 最终发布核对**：GitHub Actions run `50492258891` attempt 1 成功；GitHub Release `v4.60.0` 非草稿、非预发布；线上 APK `chatdesk-v4.60.0.apk` 61,823,986 bytes、SHA-256 `b54ca8f47b4ecdb79166a82d130f2a81e649218ced66fd3707873fe3470d9ce4`（与 `update.json` 一致）；模拟器 4.59.0 正式版发现「发现新版本 v4.60.0」后用线上 APK 覆盖安装成功（versionCode 4060000）；证据 `docs/evidence/v4.60.0-release/`。
 
 ## 已接入能力（按用户确认范围）
 
