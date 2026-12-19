@@ -60,6 +60,10 @@ object ChatDeskNativeBridge {
     private external fun nativeSetAboutText(requestId: String, text: String): Boolean
     private external fun nativeReportSpam(requestId: String, chatJid: String, messageId: String, senderJid: String, timestampMillis: Long, flow: String): Boolean
     private external fun nativeSaveContact(requestId: String, jid: String, fullName: String, firstName: String): Boolean
+    private external fun nativeGroupInfo(requestId: String, groupJid: String): Boolean
+    private external fun nativeGroupList(requestId: String): Boolean
+    private external fun nativeCreateGroup(requestId: String, subject: String, participantsText: String): Boolean
+    private external fun nativeGroupAction(requestId: String, groupJid: String, action: String, payload: String): Boolean
 
     fun version(): String = if (isLoaded) runCatching { nativeVersion() }.getOrDefault("") else ""
     fun init(filesDir: String, listener: BridgeEventListener): Boolean =
@@ -132,4 +136,14 @@ object ChatDeskNativeBridge {
     fun saveContact(requestId: String, jid: String, fullName: String, firstName: String): Boolean =
         isLoaded && requestId.isNotBlank() && jid.isNotBlank() &&
             runCatching { nativeSaveContact(requestId, jid, fullName, firstName) }.getOrDefault(false)
+    fun groupInfo(requestId: String, groupJid: String): Boolean =
+        isLoaded && requestId.isNotBlank() && groupJid.isNotBlank() && runCatching { nativeGroupInfo(requestId, groupJid) }.getOrDefault(false)
+    fun groupList(requestId: String): Boolean =
+        isLoaded && requestId.isNotBlank() && runCatching { nativeGroupList(requestId) }.getOrDefault(false)
+    fun createGroup(requestId: String, subject: String, participantsText: String): Boolean =
+        isLoaded && requestId.isNotBlank() && subject.isNotBlank() && participantsText.isNotBlank() &&
+            runCatching { nativeCreateGroup(requestId, subject, participantsText) }.getOrDefault(false)
+    fun groupAction(requestId: String, groupJid: String, action: String, payload: String): Boolean =
+        isLoaded && requestId.isNotBlank() && groupJid.isNotBlank() && action.isNotBlank() &&
+            runCatching { nativeGroupAction(requestId, groupJid, action, payload) }.getOrDefault(false)
 }

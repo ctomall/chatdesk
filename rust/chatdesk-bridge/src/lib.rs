@@ -190,6 +190,36 @@ fn find_poll_key(chat: &str, message_id: &str) -> Option<String> {
     keys.into_iter().map(|k| media_store_key(&k, message_id)).find(|k| map.contains_key(k))
 }
 
+fn parse_jids(text: &str) -> Vec<Jid> {
+    text.split(|c: char| c.is_whitespace() || c == ',' || c == ';')
+        .map(|s| s.trim())
+        .filter(|s| !s.is_empty())
+        .filter_map(|s| s.parse::<Jid>().ok())
+        .collect()
+}
+
+fn group_metadata_json(meta: &whatsapp_rust::GroupMetadata) -> Value {
+    let participants: Vec<Value> = meta.participants.iter().map(|p| {
+        let role = if p.is_super_admin() { "superadmin" } else if p.is_admin() { "admin" } else { "member" };
+        json!({
+            "jid": p.jid.to_string(),
+            "phone": p.phone_number.as_ref().map(|j| j.to_string()).unwrap_or_default(),
+            "name": p.details.as_ref().and_then(|d| d.display_name.as_ref()).map(|s| s.to_string()).unwrap_or_default(),
+            "role": role,
+        })
+    }).collect();
+    json!({
+        "groupJid": meta.id.to_string(),
+        "subject": meta.subject.clone().unwrap_or_default(),
+        "description": meta.description.clone().unwrap_or_default(),
+        "participants": participants,
+        "participantCount": meta.participant_count.unwrap_or(meta.participants.len() as u32),
+        "locked": meta.is_locked,
+        "announcement": meta.is_announcement,
+        "membershipApproval": meta.membership_approval,
+    })
+}
+
 async fn build_and_spawn(pair_phone: Option<String>) -> Result<(), String> {
     // A new client session must never expose raw media metadata or identity aliases from a previous account.
     if let Ok(mut guard) = MEDIA_MESSAGES.lock() { *guard = None; }
@@ -269,6 +299,11 @@ async fn build_and_spawn(pair_phone: Option<String>) -> Result<(), String> {
                 "locked": update.action.locked.unwrap_or(false),
                 "timestamp": update.timestamp.as_millis(),
             }));
+        })
+        .on_event_for(&[EventKind::GroupUpdate], |event, _client| async move {
+            if let Event::GroupUpdate(update) = &*event {
+                emit("group.changed", json!({"groupJid": update.group_jid.to_string()}));
+            }
         })
         .on_event_for(&[EventKind::HistorySync], |event, client| async move {
             let Event::HistorySync(lazy) = &*event else { return };
@@ -1951,6 +1986,158 @@ pub extern "system" fn Java_com_ctomall_chatdesk_bridge_ChatDeskNativeBridge_nat
             emit("poll.vote_result", json!({"requestId": request_id, "chatJid": chat, "messageId": message_id, "ok": false, "myVotes": [], "message": format!("WhatsApp 未确认投票：{e}")}));
             JNI_TRUE
         }
+    }
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_ctomall_chatdesk_bridge_ChatDeskNativeBridge_nativeGroupInfo(
+    mut env: JNIEnv,
+    _this: JObject,
+    request_id: JString,
+    group_jid: JString,
+) -> jboolean {
+    let request_id = jstring_to_rust(&mut env, &request_id).unwrap_or_default().trim().to_string();
+    let group = jstring_to_rust(&mut env, &group_jid).unwrap_or_default().trim().to_string();
+    let fail = |message: String| {
+        emit("group.info_result", json!({"requestId": request_id, "groupJid": group, "ok": false, "message": message}));
+        JNI_FALSE
+    };
+    if request_id.is_empty() || group.is_empty() { return fail("缺少群组标识".to_string()); }
+    let client = match BOT.lock().ok().and_then(|g| g.as_ref().map(|h| h.client())) {
+        Some(c) => c,
+        None => return fail("尚未连接 WhatsApp，群资料未读取".to_string()),
+    };
+    let jid: Jid = match group.parse() { Ok(j) => j, Err(e) => return fail(format!("群组标识无效：{e}")) };
+    match runtime().block_on(async { client.groups().fetch_metadata(&jid).await }) {
+        Ok(meta) => {
+            let mut value = group_metadata_json(&meta);
+            if let Some(obj) = value.as_object_mut() {
+                obj.insert("requestId".to_string(), json!(request_id));
+                obj.insert("ok".to_string(), json!(true));
+                obj.insert("message".to_string(), json!(""));
+            }
+            emit("group.info_result", value);
+            JNI_TRUE
+        }
+        Err(e) => { fail(format!("WhatsApp 未返回群资料：{e}")); JNI_TRUE }
+    }
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_ctomall_chatdesk_bridge_ChatDeskNativeBridge_nativeGroupList(
+    mut env: JNIEnv,
+    _this: JObject,
+    request_id: JString,
+) -> jboolean {
+    let request_id = jstring_to_rust(&mut env, &request_id).unwrap_or_default().trim().to_string();
+    let fail = |message: String| {
+        emit("group.list_result", json!({"requestId": request_id, "ok": false, "groups": [], "message": message}));
+        JNI_FALSE
+    };
+    if request_id.is_empty() { return fail("缺少请求标识".to_string()); }
+    let client = match BOT.lock().ok().and_then(|g| g.as_ref().map(|h| h.client())) {
+        Some(c) => c,
+        None => return fail("尚未连接 WhatsApp，群列表未读取".to_string()),
+    };
+    match runtime().block_on(async { client.groups().list_participating().await }) {
+        Ok(items) => {
+            let groups: Vec<Value> = items.iter().map(|g| json!({
+                "groupJid": g.id.to_string(),
+                "subject": g.subject.clone().unwrap_or_default(),
+                "participantCount": g.participant_count.unwrap_or(0),
+            })).collect();
+            emit("group.list_result", json!({"requestId": request_id, "ok": true, "groups": groups, "message": ""}));
+            JNI_TRUE
+        }
+        Err(e) => { fail(format!("WhatsApp 未返回群列表：{e}")); JNI_TRUE }
+    }
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_ctomall_chatdesk_bridge_ChatDeskNativeBridge_nativeCreateGroup(
+    mut env: JNIEnv,
+    _this: JObject,
+    request_id: JString,
+    subject: JString,
+    participants_text: JString,
+) -> jboolean {
+    let request_id = jstring_to_rust(&mut env, &request_id).unwrap_or_default().trim().to_string();
+    let subject = jstring_to_rust(&mut env, &subject).unwrap_or_default().trim().to_string();
+    let participants_text = jstring_to_rust(&mut env, &participants_text).unwrap_or_default();
+    let fail = |message: String| {
+        emit("group.action_result", json!({"requestId": request_id, "groupJid": "", "action": "create", "ok": false, "message": message}));
+        JNI_FALSE
+    };
+    if request_id.is_empty() || subject.is_empty() { return fail("请填写群名称".to_string()); }
+    let participants = parse_jids(&participants_text);
+    if participants.is_empty() { return fail("建群至少需要一个有效的 WhatsApp 参与者".to_string()); }
+    let client = match BOT.lock().ok().and_then(|g| g.as_ref().map(|h| h.client())) {
+        Some(c) => c,
+        None => return fail("尚未连接 WhatsApp，群组未创建".to_string()),
+    };
+    let options = whatsapp_rust::GroupCreateOptions::builder()
+        .subject(subject)
+        .participants(participants.into_iter().map(whatsapp_rust::GroupParticipantOptions::new).collect::<Vec<_>>())
+        .build();
+    match runtime().block_on(async { client.groups().create_group(options).await }) {
+        Ok(created) => {
+            let gid = created.metadata.id.to_string();
+            emit("group.action_result", json!({"requestId": request_id, "groupJid": gid, "action": "create", "ok": true, "message": "已创建 WhatsApp 群组"}));
+            JNI_TRUE
+        }
+        Err(e) => { fail(format!("WhatsApp 未创建群组：{e}")); JNI_TRUE }
+    }
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_ctomall_chatdesk_bridge_ChatDeskNativeBridge_nativeGroupAction(
+    mut env: JNIEnv,
+    _this: JObject,
+    request_id: JString,
+    group_jid: JString,
+    action: JString,
+    payload: JString,
+) -> jboolean {
+    let request_id = jstring_to_rust(&mut env, &request_id).unwrap_or_default().trim().to_string();
+    let group = jstring_to_rust(&mut env, &group_jid).unwrap_or_default().trim().to_string();
+    let action = jstring_to_rust(&mut env, &action).unwrap_or_default().trim().to_ascii_lowercase();
+    let payload = jstring_to_rust(&mut env, &payload).unwrap_or_default();
+    let fail = |message: String| {
+        emit("group.action_result", json!({"requestId": request_id, "groupJid": group, "action": action, "ok": false, "message": message}));
+        JNI_FALSE
+    };
+    let known = matches!(action.as_str(), "add" | "remove" | "promote" | "demote" | "leave" | "announce" | "locked" | "invitelink");
+    if request_id.is_empty() || group.is_empty() || !known {
+        return fail("不支持的群组操作或参数无效".to_string());
+    }
+    let client = match BOT.lock().ok().and_then(|g| g.as_ref().map(|h| h.client())) {
+        Some(c) => c,
+        None => return fail("尚未连接 WhatsApp，群组操作未执行".to_string()),
+    };
+    let jid: Jid = match group.parse() { Ok(j) => j, Err(e) => return fail(format!("群组标识无效：{e}")) };
+    let jids = parse_jids(&payload);
+    let flag = payload.trim().eq_ignore_ascii_case("true") || payload.trim() == "1";
+    let result: Result<Option<String>, String> = runtime().block_on(async {
+        let groups = client.groups();
+        match action.as_str() {
+            "add" => groups.add_participants(&jid, &jids).await.map(|_| None).map_err(|e| e.to_string()),
+            "remove" => groups.remove_participants(&jid, &jids).await.map(|_| None).map_err(|e| e.to_string()),
+            "promote" => groups.promote_participants(&jid, &jids).await.map(|_| None).map_err(|e| e.to_string()),
+            "demote" => groups.demote_participants(&jid, &jids).await.map(|_| None).map_err(|e| e.to_string()),
+            "leave" => groups.leave(&jid).await.map(|_| None).map_err(|e| e.to_string()),
+            "announce" => groups.set_announce(&jid, flag).await.map(|_| None).map_err(|e| e.to_string()),
+            "locked" => groups.set_locked(&jid, flag).await.map(|_| None).map_err(|e| e.to_string()),
+            "invitelink" => groups.get_invite_link(&jid, flag).await.map(Some).map_err(|e| e.to_string()),
+            _ => Err("不支持的群组操作".to_string()),
+        }
+    });
+    match result {
+        Ok(link) => {
+            let message = match link { Some(l) => format!("邀请链接：{l}"), None => "WhatsApp 已确认群组操作".to_string() };
+            emit("group.action_result", json!({"requestId": request_id, "groupJid": group, "action": action, "ok": true, "message": message}));
+            JNI_TRUE
+        }
+        Err(e) => { fail(format!("WhatsApp 未确认群组操作：{e}")); JNI_TRUE }
     }
 }
 

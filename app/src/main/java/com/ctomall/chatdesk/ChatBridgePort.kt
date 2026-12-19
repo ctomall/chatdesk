@@ -28,6 +28,10 @@ internal interface ChatBridgePort {
     fun reportSpam(requestId: String, chatJid: String, messageId: String, senderJid: String, timestampMillis: Long, flow: String): Boolean = false
     fun saveContact(requestId: String, jid: String, fullName: String, firstName: String): Boolean = false
     fun votePoll(requestId: String, chatJid: String, messageId: String, optionsText: String): Boolean = false
+    fun groupInfo(requestId: String, groupJid: String): Boolean = false
+    fun groupList(requestId: String): Boolean = false
+    fun createGroup(requestId: String, subject: String, participantsText: String): Boolean = false
+    fun groupAction(requestId: String, groupJid: String, action: String, payload: String): Boolean = false
 }
 
 internal object NativeChatBridgePort : ChatBridgePort {
@@ -45,6 +49,10 @@ internal object NativeChatBridgePort : ChatBridgePort {
         ChatDeskNativeBridge.saveContact(requestId, jid, fullName, firstName)
     override fun votePoll(requestId: String, chatJid: String, messageId: String, optionsText: String) =
         ChatDeskNativeBridge.votePoll(requestId, chatJid, messageId, optionsText)
+    override fun groupInfo(requestId: String, groupJid: String) = ChatDeskNativeBridge.groupInfo(requestId, groupJid)
+    override fun groupList(requestId: String) = ChatDeskNativeBridge.groupList(requestId)
+    override fun createGroup(requestId: String, subject: String, participantsText: String) = ChatDeskNativeBridge.createGroup(requestId, subject, participantsText)
+    override fun groupAction(requestId: String, groupJid: String, action: String, payload: String) = ChatDeskNativeBridge.groupAction(requestId, groupJid, action, payload)
     override fun download(chatJid: String, id: String, kind: String, destination: String): Boolean = when (kind) {
         "IMAGE" -> ChatDeskNativeBridge.downloadImage(chatJid, id, destination)
         "VIDEO" -> ChatDeskNativeBridge.downloadVideo(chatJid, id, destination)

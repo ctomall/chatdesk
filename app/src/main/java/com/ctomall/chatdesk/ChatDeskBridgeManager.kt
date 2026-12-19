@@ -12,6 +12,8 @@ import com.ctomall.chatdesk.bridge.ChatDeskBridgeSnapshot
 import com.ctomall.chatdesk.bridge.ChatDeskContactResolution
 import com.ctomall.chatdesk.bridge.ChatDeskEventEnvelope
 import com.ctomall.chatdesk.bridge.ChatDeskNativeBridge
+import com.ctomall.chatdesk.bridge.ChatDeskGroupInfo
+import com.ctomall.chatdesk.bridge.ChatDeskGroupSummary
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -48,6 +50,12 @@ var pendingChatActions by mutableStateOf<Map<String, String>>(emptyMap())
 var pendingBlockRequests by mutableStateOf<Map<String, PendingBlockRequest>>(emptyMap())
     private set
 var pendingPollVotes by mutableStateOf<Set<String>>(emptySet())
+    private set
+var groupInfo by mutableStateOf<Map<String, ChatDeskGroupInfo>>(emptyMap())
+    private set
+var groupList by mutableStateOf<List<ChatDeskGroupSummary>>(emptyList())
+    private set
+var pendingGroupActions by mutableStateOf<Set<String>>(emptySet())
     private set
 var profileUi by mutableStateOf(ChatDeskProfileUi())
     private set
@@ -402,6 +410,10 @@ messages = raw.messages.mapValues { (_, lines) -> lines.map { line -> if (line.t
                         mediaTasks = emptyMap(); mediaAvailability = emptyMap()
                         pendingChatActions = emptyMap()
                         pendingBlockRequests = emptyMap()
+                        pendingPollVotes = emptySet()
+                        pendingGroupActions = emptySet()
+                        groupInfo = emptyMap()
+                        groupList = emptyList()
                         profileUi = ChatDeskProfileUi()
                     }
                     save()
@@ -553,6 +565,32 @@ messages = raw.messages.mapValues { (_, lines) -> lines.map { line -> if (line.t
                     toast(event.message.ifBlank { "WhatsApp 未确认投票" })
                 }
             }
+            is ChatDeskBridgeEvent.GroupInfoResult -> {
+                if (event.ok && event.group != null) {
+                    val key = ChatDeskBridgeCacheOps.canonical(cache, event.groupJid)
+                    groupInfo = groupInfo + (key to event.group)
+                } else if (!event.ok) {
+                    toast(event.message.ifBlank { "无法读取群资料" })
+                }
+            }
+            is ChatDeskBridgeEvent.GroupListResult -> {
+                if (event.ok) groupList = event.groups else toast(event.message.ifBlank { "无法读取群列表" })
+            }
+            is ChatDeskBridgeEvent.GroupActionResult -> {
+                if (event.action.equals("create", ignoreCase = true)) {
+                    pendingGroupActions = pendingGroupActions - "create"
+                } else if (event.groupJid.isNotBlank()) {
+                    val key = ChatDeskBridgeCacheOps.canonical(cache, event.groupJid)
+                    pendingGroupActions = pendingGroupActions - "$key|${event.action.lowercase()}"
+                }
+                toast(event.message.ifBlank { if (event.ok) "WhatsApp 已确认群组操作" else "WhatsApp 未确认群组操作" })
+                if (event.ok && event.groupJid.isNotBlank() && !event.action.equals("leave", ignoreCase = true)) {
+                    refreshGroupInfo(event.groupJid)
+                }
+            }
+            is ChatDeskBridgeEvent.GroupChanged -> {
+                if (event.groupJid.isNotBlank()) refreshGroupInfo(event.groupJid)
+            }
             is ChatDeskBridgeEvent.Failure -> toast(event.message)
             else -> Unit
         }
@@ -617,6 +655,81 @@ messages = raw.messages.mapValues { (_, lines) -> lines.map { line -> if (line.t
                 if (voteKey in pendingPollVotes) {
                     pendingPollVotes = pendingPollVotes - voteKey
                     toast("等待 WhatsApp 确认投票超时，请稍后重试")
+                }
+            }
+        }
+    }
+
+    fun refreshGroupInfo(groupJid: String) {
+        if (state.phase != "connected" || !initialized) return
+        val key = ChatDeskBridgeCacheOps.canonical(cache, groupJid)
+        val requestId = "group-info-${System.currentTimeMillis()}-${System.nanoTime()}"
+        scope.launch {
+            val dispatched = chatPort.groupInfo(requestId, key)
+            if (!dispatched) main.post { toast("无法读取群资料，请确认已连接") }
+        }
+    }
+
+    fun refreshGroupList() {
+        if (state.phase != "connected" || !initialized) { toast("尚未连接 WhatsApp，群列表未读取"); return }
+        val requestId = "group-list-${System.currentTimeMillis()}-${System.nanoTime()}"
+        scope.launch {
+            val dispatched = chatPort.groupList(requestId)
+            if (!dispatched) main.post { toast("无法读取群列表，请确认已连接") }
+        }
+    }
+
+    fun createGroup(subject: String, participantsText: String) {
+        if (state.phase != "connected" || !initialized) { toast("尚未连接 WhatsApp，群组未创建"); return }
+        val name = subject.trim()
+        if (name.isEmpty()) { toast("请填写群名称"); return }
+        if (participantsText.isBlank()) { toast("请填写至少一个参与者"); return }
+        if ("create" in pendingGroupActions) return
+        pendingGroupActions = pendingGroupActions + "create"
+        val requestId = "group-create-${System.currentTimeMillis()}-${System.nanoTime()}"
+        scope.launch {
+            val dispatched = chatPort.createGroup(requestId, name, participantsText.trim())
+            if (!dispatched) main.post {
+                if ("create" in pendingGroupActions) {
+                    pendingGroupActions = pendingGroupActions - "create"
+                    toast("群组未创建，请确认已连接")
+                }
+            }
+        }
+        scope.launch {
+            delay(20_000L)
+            main.post {
+                if ("create" in pendingGroupActions) {
+                    pendingGroupActions = pendingGroupActions - "create"
+                    toast("等待 WhatsApp 创建群组超时，请稍后重试")
+                }
+            }
+        }
+    }
+
+    fun performGroupAction(groupJid: String, action: String, payload: String = "") {
+        if (state.phase != "connected" || !initialized) { toast("尚未连接 WhatsApp，群组操作未执行"); return }
+        val key = ChatDeskBridgeCacheOps.canonical(cache, groupJid)
+        val clean = action.trim().lowercase()
+        val pendingKey = "$key|$clean"
+        if (pendingKey in pendingGroupActions) return
+        pendingGroupActions = pendingGroupActions + pendingKey
+        val requestId = "group-action-${System.currentTimeMillis()}-${System.nanoTime()}"
+        scope.launch {
+            val dispatched = chatPort.groupAction(requestId, key, clean, payload)
+            if (!dispatched) main.post {
+                if (pendingKey in pendingGroupActions) {
+                    pendingGroupActions = pendingGroupActions - pendingKey
+                    toast("无法执行群组操作，请确认已连接")
+                }
+            }
+        }
+        scope.launch {
+            delay(20_000L)
+            main.post {
+                if (pendingKey in pendingGroupActions) {
+                    pendingGroupActions = pendingGroupActions - pendingKey
+                    toast("等待 WhatsApp 群组操作超时，请稍后重试")
                 }
             }
         }

@@ -29,6 +29,10 @@ class ChatBridgeIntegrationTest {
         val reports = java.util.concurrent.CopyOnWriteArrayList<String>()
         val savedContacts = java.util.concurrent.CopyOnWriteArrayList<String>()
         val votes = java.util.concurrent.CopyOnWriteArrayList<String>()
+        val groupInfos = java.util.concurrent.CopyOnWriteArrayList<String>()
+        val groupLists = java.util.concurrent.CopyOnWriteArrayList<String>()
+        val groupActions = java.util.concurrent.CopyOnWriteArrayList<String>()
+        val createdGroups = java.util.concurrent.CopyOnWriteArrayList<String>()
         override fun chatAction(requestId: String, chatJid: String, action: String): Boolean { actions += Triple(requestId, chatJid, action); return true }
         override fun blockContact(requestId: String, chatJid: String, block: Boolean): Boolean { actions += Triple(requestId, chatJid, if (block) "block" else "unblock"); return true }
         override fun reportSpam(requestId: String, chatJid: String, messageId: String, senderJid: String, timestampMillis: Long, flow: String): Boolean {
@@ -41,6 +45,16 @@ class ChatBridgeIntegrationTest {
         }
         override fun votePoll(requestId: String, chatJid: String, messageId: String, optionsText: String): Boolean {
             votes += listOf(requestId, chatJid, messageId, optionsText).joinToString("|")
+            return true
+        }
+        override fun groupInfo(requestId: String, groupJid: String): Boolean { groupInfos += "$requestId|$groupJid"; return true }
+        override fun groupList(requestId: String): Boolean { groupLists += requestId; return true }
+        override fun createGroup(requestId: String, subject: String, participantsText: String): Boolean {
+            createdGroups += listOf(requestId, subject, participantsText).joinToString("|")
+            return true
+        }
+        override fun groupAction(requestId: String, groupJid: String, action: String, payload: String): Boolean {
+            groupActions += listOf(requestId, groupJid, action, payload).joinToString("|")
             return true
         }
         override fun mediaAvailable(chatJid: String, id: String) = true
@@ -203,6 +217,51 @@ class ChatBridgeIntegrationTest {
         await { manager.pendingPollVotes.isEmpty() }
         assertEquals(listOf("A"), manager.cache.messages[jid]!!.single().pollMyVotes)
         assertEquals(listOf(2, 1), manager.cache.messages[jid]!!.single().pollVoteCounts)
+    }
+
+    @Test fun groupInfoListCreateAndMemberActionUseBridgeAndWaitForResults() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val port = Port()
+        val manager = ChatDeskBridgeManager.withPort(context, port)
+        manager.start()
+        port.emit("bridge.state", """{"state":"connected","ownJid":"group-owner@s.whatsapp.net"}""")
+        await { manager.state.connected }
+        val groupJid = "group-1@g.us"
+        manager.refreshGroupInfo(groupJid)
+        await { port.groupInfos.size == 1 }
+        assertTrue(manager.groupInfo.isEmpty())
+        port.emit("group.info_result", """{"requestId":"x","groupJid":"$groupJid","ok":true,"subject":"测试群","description":"群描述","participantCount":2,"locked":false,"announcement":true,"participants":[{"jid":"member-1@s.whatsapp.net","phone":"member-1@s.whatsapp.net","name":"成员甲","role":"admin"},{"jid":"member-2@s.whatsapp.net","name":"成员乙","role":"member"}]}""")
+        await { manager.groupInfo[groupJid] != null }
+        val info = manager.groupInfo[groupJid]!!
+        assertEquals("测试群", info.subject)
+        assertEquals(listOf("admin", "member"), info.participants.map { it.role })
+        assertTrue(info.announcement)
+
+        manager.refreshGroupList()
+        await { port.groupLists.size == 1 }
+        port.emit("group.list_result", """{"requestId":"y","ok":true,"groups":[{"groupJid":"$groupJid","subject":"测试群","participantCount":3}]}""")
+        await { manager.groupList.size == 1 }
+        assertEquals(3, manager.groupList.single().participantCount)
+
+        manager.performGroupAction(groupJid, "remove", "member-2@s.whatsapp.net")
+        await { port.groupActions.size == 1 }
+        assertEquals("remove", port.groupActions.single().split("|")[2])
+        assertTrue("$groupJid|remove" in manager.pendingGroupActions)
+        val actionId = port.groupActions.single().substringBefore('|')
+        port.emit("group.action_result", """{"requestId":"$actionId","groupJid":"$groupJid","action":"remove","ok":true,"message":"已移除成员"}""")
+        await { "$groupJid|remove" !in manager.pendingGroupActions }
+        await { port.groupInfos.size >= 2 } // success refreshes the group metadata
+
+        manager.createGroup("新群", "member-1@s.whatsapp.net")
+        await { port.createdGroups.size == 1 }
+        assertTrue("create" in manager.pendingGroupActions)
+        val createId = port.createdGroups.single().substringBefore('|')
+        port.emit("group.action_result", """{"requestId":"$createId","groupJid":"new-group@g.us","action":"create","ok":true,"message":"已创建 WhatsApp 群组"}""")
+        await { "create" !in manager.pendingGroupActions }
+        await { port.groupInfos.size >= 3 } // successful create also asks for the new group's metadata
+
+        port.emit("group.changed", """{"groupJid":"$groupJid"}""")
+        await { port.groupInfos.size >= 4 }
     }
     @Test fun realManagerUsesInjectedPortAndAppliesServerReceiptWithoutWritingLocalWorkspace() {
         val context = ApplicationProvider.getApplicationContext<Context>()

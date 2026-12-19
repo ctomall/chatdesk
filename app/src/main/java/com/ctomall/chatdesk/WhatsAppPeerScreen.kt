@@ -21,6 +21,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
@@ -40,11 +41,15 @@ fun WhatsAppPeerScreen(store: ChatDeskStore, target: ConversationTarget.WhatsApp
     val privatePeer = jid.endsWith("@s.whatsapp.net") || jid.endsWith("@lid")
     val name = if (sameAccount) manager.threadName(jid) else "账号已变化"
     val identifier = if (jid.endsWith("@s.whatsapp.net")) "+" + jid.substringBefore('@') else jid
+    val groupDetails = if (sameAccount) manager.groupInfo[jid] else null
     var confirmBlock by remember(target.jid) { mutableStateOf<Boolean?>(null) }
     var searchOpen by remember(target.jid) { mutableStateOf(false) }
     var query by remember(target.jid) { mutableStateOf("") }
     var notice by remember(target.jid) { mutableStateOf<String?>(null) }
     var showContactMenu by remember(target.jid) { mutableStateOf(false) }
+    var showCreateGroupDialog by remember(target.jid) { mutableStateOf(false) }
+    var showAddToGroupDialog by remember(target.jid) { mutableStateOf(false) }
+    var confirmLeaveGroup by remember(target.jid) { mutableStateOf(false) }
     val chatBusy = manager.pendingChatActions.values.any { it == jid }
     val blockBusy = manager.pendingBlockRequests.values.any { it.chatJid == jid }
     val canAct = sameAccount && account.isNotBlank() && manager.state.connected
@@ -72,6 +77,7 @@ fun WhatsAppPeerScreen(store: ChatDeskStore, target: ConversationTarget.WhatsApp
     }
     LaunchedEffect(jid, sameAccount, manager.state.connected) {
         if (sameAccount && account.isNotBlank() && privatePeer) manager.refreshBlockState(jid)
+        if (sameAccount && account.isNotBlank() && group && manager.state.connected) manager.refreshGroupInfo(jid)
     }
 
     Column(Modifier.fillMaxSize().background(c.bg)) {
@@ -147,13 +153,56 @@ fun WhatsAppPeerScreen(store: ChatDeskStore, target: ConversationTarget.WhatsApp
                         if (accountStillMatches()) manager.performChatAction(jid, option.action)
                     }
                 }
-                Text(
-                    if (group) "群成员与群资料尚未接入" else "共同群组尚未读取，不代表没有共同群组",
-                    color = c.text3, fontSize = 12.5.sp, fontWeight = FontWeight.Medium,
-                    modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 9.dp, bottom = 3.dp)
-                )
-                PeerDetailRow("users", "与 $name 建立群组", "尚未接入") { unavailable("创建群组") }
-                PeerDetailRow("user-plus", "添加到群组", "尚未接入") { unavailable("群组管理") }
+                if (group) {
+                    Column(Modifier.padding(horizontal = 20.dp, vertical = 8.dp)) {
+                        if (groupDetails == null) {
+                            Text(
+                                if (!canAct) "未连接 WhatsApp，群成员与群资料尚未读取" else "正在读取群成员与群资料…",
+                                color = c.text3, fontSize = 12.5.sp, fontWeight = FontWeight.Medium
+                            )
+                        } else {
+                            if (groupDetails.description.isNotBlank()) {
+                                Text(groupDetails.description.orEmpty(), color = c.text2, fontSize = 13.sp, lineHeight = 19.sp, modifier = Modifier.padding(bottom = 8.dp))
+                            }
+                            Text(
+                                "群成员 · ${groupDetails.participantCount}",
+                                color = c.text3, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(bottom = 4.dp)
+                            )
+                            groupDetails.participants.take(80).forEach { p ->
+                                val label = p.name.ifBlank { p.phone.ifBlank { p.jid } }
+                                Row(Modifier.fillMaxWidth().padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    Box(Modifier.size(30.dp).clip(CircleShape).background(c.surface2), contentAlignment = Alignment.Center) {
+                                        Text(label.take(1).uppercase(), color = c.text2, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                    }
+                                    Spacer(Modifier.width(8.dp))
+                                    Column(Modifier.weight(1f)) {
+                                        Text(label, color = c.text, fontSize = 13.5.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        if (p.phone.isNotBlank()) Text(p.phone, color = c.text3, fontSize = 11.sp, maxLines = 1)
+                                    }
+                                    if (p.role != "member") Text(if (p.role == "superadmin") "群主" else "管理员", color = c.accentInk, fontSize = 11.sp)
+                                }
+                            }
+                        }
+                    }
+                    val groupBusy = manager.pendingGroupActions.any { it.startsWith("$jid|") }
+                    PeerDetailRow("link", "群邀请链接", if (groupBusy) "等待 WhatsApp 响应" else null, enabled = canAct && !groupBusy) {
+                        manager.performGroupAction(jid, "invitelink", "false")
+                    }
+                    PeerDetailRow("back", "退出群组", "向 WhatsApp 提交退出", danger = true, enabled = canAct && !groupBusy) {
+                        confirmLeaveGroup = true
+                    }
+                } else {
+                    Text(
+                        "共同群组尚未读取，不代表没有共同群组",
+                        color = c.text3, fontSize = 12.5.sp, fontWeight = FontWeight.Medium,
+                        modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 9.dp, bottom = 3.dp)
+                    )
+                    PeerDetailRow("users", "与 $name 建立群组", null) { showCreateGroupDialog = true }
+                    PeerDetailRow("user-plus", "添加到群组", null) {
+                        manager.refreshGroupList()
+                        showAddToGroupDialog = true
+                    }
+                }
                 Spacer(Modifier.height(4.dp))
                 PeerDetailRow(
                     "block", if (thread?.blocked == true) "解除拉黑" else if (group) "拉黑群组" else "拉黑联系人",
@@ -215,6 +264,75 @@ fun WhatsAppPeerScreen(store: ChatDeskStore, target: ConversationTarget.WhatsApp
     if (notice != null && sameAccount) AlertDialog(
         onDismissRequest = { notice = null }, title = { Text("尚未接入") },
         text = { Text(notice.orEmpty()) }, confirmButton = { TextButton({ notice = null }) { Text("知道了") } }
+    )
+    if (showCreateGroupDialog && sameAccount) {
+        GroupCreateDialog(manager, if (privatePeer) jid else "", onDismiss = { showCreateGroupDialog = false })
+    }
+    if (showAddToGroupDialog && sameAccount) {
+        AlertDialog(
+            onDismissRequest = { showAddToGroupDialog = false },
+            title = { Text("添加到群组") },
+            text = {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    Text("选择要加入的 WhatsApp 群组", color = c.text2, fontSize = 12.5.sp)
+                    Spacer(Modifier.height(8.dp))
+                    if (manager.groupList.isEmpty()) Text("正在读取可加入的群组…", color = c.text3, fontSize = 13.sp)
+                    manager.groupList.forEach { item ->
+                        val label = item.subject.ifBlank { item.groupJid }
+                        Row(
+                            Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp))
+                                .pressClickable(scaleDown = 0.985f, onClick = {
+                                    manager.performGroupAction(item.groupJid, "add", jid)
+                                    showAddToGroupDialog = false
+                                }).padding(vertical = 10.dp, horizontal = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(label, color = c.text, fontSize = 14.sp, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            if (item.participantCount > 0) Text("${item.participantCount} 人", color = c.text3, fontSize = 11.sp)
+                        }
+                    }
+                }
+            },
+            confirmButton = { TextButton({ showAddToGroupDialog = false }) { Text("关闭") } }
+        )
+    }
+    if (confirmLeaveGroup && sameAccount) AlertDialog(
+        onDismissRequest = { confirmLeaveGroup = false },
+        title = { Text("退出群组？") },
+        text = { Text("将向 WhatsApp 提交退出群组：$name\n退出后不会再收到该群消息。") },
+        confirmButton = { TextButton({ confirmLeaveGroup = false; manager.performGroupAction(jid, "leave", "") }) { Text("退出", color = c.danger) } },
+        dismissButton = { TextButton({ confirmLeaveGroup = false }) { Text("取消") } }
+    )
+}
+
+@Composable
+internal fun GroupCreateDialog(manager: ChatDeskBridgeManager, initialParticipants: String, onDismiss: () -> Unit) {
+    val c = dsColors
+    var subject by remember { mutableStateOf("") }
+    var participants by remember { mutableStateOf(initialParticipants) }
+    val pending = "create" in manager.pendingGroupActions
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("新建群组") },
+        text = {
+            Column {
+                OutlinedTextField(subject, { subject = it }, modifier = Modifier.fillMaxWidth(), placeholder = { Text("群名称") }, singleLine = true, maxLines = 1)
+                Spacer(Modifier.height(8.dp))
+                OutlinedTextField(
+                    participants, { participants = it }, modifier = Modifier.fillMaxWidth(),
+                    placeholder = { Text("参与者号码或 JID（每行一个）") }, maxLines = 4
+                )
+                Spacer(Modifier.height(8.dp))
+                Text("参与者必须是 WhatsApp 用户；创建会向 WhatsApp 提交真实请求，成功回执后才算建群完成。", color = c.text3, fontSize = 11.sp, lineHeight = 16.sp)
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = {
+                manager.createGroup(subject, participants)
+                onDismiss()
+            }, enabled = subject.trim().isNotEmpty() && participants.isNotBlank() && !pending) { Text("创建群组") }
+        },
+        dismissButton = { TextButton(onDismiss) { Text("取消") } }
     )
 }
 

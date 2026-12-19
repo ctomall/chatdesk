@@ -169,4 +169,11 @@
 3. 状态/动态（S1/S2，协议直连）；备注/媒体可见度本机功能（P6/P7）。
 4. 剩余测试、设备证据与验看版。
 
+### v4.44.0 进展（2026-12-19）
+
+- **群组 G1–G4 已接通**：`nativeGroupInfo`（群资料/成员/角色/描述/锁定/公告）→ `group.info_result`；`nativeGroupList` → `group.list_result`；`nativeCreateGroup`；`nativeGroupAction`（add/remove/promote/demote/leave/announce/locked/invitelink）→ `group.action_result`；`GroupUpdate` → `group.changed`。
+- 资料页群聊：自动读取并显示群资料、群成员清单（群主/管理员标识）、群邀请链接、退出群组确认；「添加到群组」选择群列表后调用 add；「与 X 建立群组」预填参与者；聊天菜单「新建群组」走真实建群对话框。
+- 单元测试 **93 项通过**（新增群组集成回放：群资料/成员、群列表、移除成员、建群、群变更刷新）；双 ABI 重编并随 **v4.44.0 / 4044000** 发布（GitHub Release + 在线更新）。
+- 底层已备但下一批继续：群成员管理 UI（移除/升降管理员/公告/锁定开关）、labels、头像/在线/签名、chatstate、状态、其他协议能力。
+
 注：以上“已接通”指前端入口 → Manager → 新增 JNI → `whatsapp-rust` 调用 → 事件回执路径已实现并通过可控桥测试；**没有真实已登录账号做网络验收**，真实服务器是否接受由真机校准。

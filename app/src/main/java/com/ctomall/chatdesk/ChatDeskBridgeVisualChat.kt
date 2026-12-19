@@ -526,6 +526,7 @@ fun ChatDeskBridgeStyledChatDetailScreen(store: ChatDeskStore, chatJid: String, 
     var pollMultiple by remember { mutableStateOf(false) }
     var pollVoteTargetId by remember { mutableStateOf<String?>(null) }
     var pollVoteSelected by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var showCreateGroupDialog by remember { mutableStateOf(false) }
     LaunchedEffect(showMenu, chatKey, connected) {
         if (showMenu && connected) manager.refreshBlockState(chatKey)
     }
@@ -791,7 +792,7 @@ fun ChatDeskBridgeStyledChatDetailScreen(store: ChatDeskStore, chatJid: String, 
                     DropdownMenuItem(text = { Text("举报") }, onClick = { showOriginalMenu = false; manager.reportSpam(chatKey, "MessageMenu") })
                     DropdownMenuItem(text = { Text(if (cache.threads.firstOrNull { it.jid == chatKey }?.blocked == true) "解除拉黑" else "拉黑", color = c.danger) }, onClick = { showOriginalMenu = false; confirmPeerBlock = true }, enabled = !chatKey.endsWith("@g.us"))
                     DropdownMenuItem(text = { Text(if (cache.threads.firstOrNull { it.jid == chatKey }?.muted == true) "取消静音通知" else "静音通知") }, onClick = { showOriginalMenu = false; manager.performChatAction(chatKey, if (cache.threads.firstOrNull { it.jid == chatKey }?.muted == true) "unmute" else "mute") })
-                    DropdownMenuItem(text = { Text("新建群组") }, onClick = { showOriginalMenu = false; store.showToast("新建群组尚未接入，未创建群组") })
+                    DropdownMenuItem(text = { Text("新建群组") }, onClick = { showOriginalMenu = false; showCreateGroupDialog = true })
                     DropdownMenuItem(text = { Text("更多") }, onClick = { showOriginalMenu = false; showMenu = true })
                 }
                 }
@@ -1085,6 +1086,9 @@ fun ChatDeskBridgeStyledChatDetailScreen(store: ChatDeskStore, chatJid: String, 
     }
     if (showAttachmentPanel && connected) {
         BridgeAttachmentPanel(recipientName = name, onDismiss = { showAttachmentPanel = false }, onAction = onAttachAction)
+    }
+    if (showCreateGroupDialog) {
+        GroupCreateDialog(manager, "", onDismiss = { showCreateGroupDialog = false })
     }
     pendingAttachment?.let { pending ->
         BridgeSendConfirmDialog(

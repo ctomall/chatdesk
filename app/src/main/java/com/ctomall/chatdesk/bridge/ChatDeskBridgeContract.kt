@@ -26,6 +26,13 @@ data class ChatDeskContactResolution(
 )
 
 data class ChatDeskPollOption(val name: String, val votes: Int)
+data class ChatDeskGroupParticipant(val jid: String, val phone: String = "", val name: String = "", val role: String = "member")
+data class ChatDeskGroupInfo(
+    val groupJid: String, val subject: String = "", val description: String = "",
+    val participants: List<ChatDeskGroupParticipant> = emptyList(), val participantCount: Int = 0,
+    val locked: Boolean = false, val announcement: Boolean = false, val membershipApproval: Boolean = false
+)
+data class ChatDeskGroupSummary(val groupJid: String, val subject: String = "", val participantCount: Int = 0)
 
 data class ChatDeskIncomingMessage(
     val id: String,
@@ -85,6 +92,10 @@ data class ReportResult(val requestId: String, val chatJid: String, val ok: Bool
 data class ContactActionResult(val requestId: String, val jid: String, val action: String, val ok: Boolean, val message: String) : ChatDeskBridgeEvent
 data class PollUpdated(val chatJid: String, val messageId: String, val options: List<ChatDeskPollOption>, val myVotes: List<String>) : ChatDeskBridgeEvent
 data class PollVoteResult(val requestId: String, val chatJid: String, val messageId: String, val ok: Boolean, val myVotes: List<String>, val message: String) : ChatDeskBridgeEvent
+data class GroupInfoResult(val requestId: String, val groupJid: String, val ok: Boolean, val message: String, val group: ChatDeskGroupInfo?) : ChatDeskBridgeEvent
+data class GroupListResult(val requestId: String, val ok: Boolean, val message: String, val groups: List<ChatDeskGroupSummary>) : ChatDeskBridgeEvent
+data class GroupActionResult(val requestId: String, val groupJid: String, val action: String, val ok: Boolean, val message: String) : ChatDeskBridgeEvent
+data class GroupChanged(val groupJid: String) : ChatDeskBridgeEvent
 data class Failure(val message: String) : ChatDeskBridgeEvent
 }
 
@@ -244,6 +255,33 @@ p.optString("requestId"), p.optBoolean("ok", false), p.optBoolean("cleared", fal
                     p.optString("message")
                 )
             }
+            "group.info_result" -> {
+                val ok = p.optBoolean("ok", false)
+                val arr = p.optJSONArray("participants")
+                val participants = (0 until (arr?.length() ?: 0)).mapNotNull { i ->
+                    val o = arr?.optJSONObject(i) ?: return@mapNotNull null
+                    ChatDeskGroupParticipant(o.optString("jid"), o.optString("phone"), o.optString("name"), o.optString("role", "member"))
+                }
+                val info = if (ok) ChatDeskGroupInfo(
+                    p.optString("groupJid"), p.optString("subject"), p.optString("description"), participants,
+                    p.optInt("participantCount", participants.size), p.optBoolean("locked", false),
+                    p.optBoolean("announcement", false), p.optBoolean("membershipApproval", false)
+                ) else null
+                ChatDeskBridgeEvent.GroupInfoResult(p.optString("requestId"), p.optString("groupJid"), ok, p.optString("message"), info)
+            }
+            "group.list_result" -> {
+                val arr = p.optJSONArray("groups")
+                val groups = (0 until (arr?.length() ?: 0)).mapNotNull { i ->
+                    val o = arr?.optJSONObject(i) ?: return@mapNotNull null
+                    ChatDeskGroupSummary(o.optString("groupJid"), o.optString("subject"), o.optInt("participantCount", 0))
+                }
+                ChatDeskBridgeEvent.GroupListResult(p.optString("requestId"), p.optBoolean("ok", false), p.optString("message"), groups)
+            }
+            "group.action_result" -> ChatDeskBridgeEvent.GroupActionResult(
+                p.optString("requestId"), p.optString("groupJid"), p.optString("action"),
+                p.optBoolean("ok", false), p.optString("message")
+            )
+            "group.changed" -> ChatDeskBridgeEvent.GroupChanged(p.optString("groupJid"))
             "bridge.error" -> ChatDeskBridgeEvent.Failure(p.optString("message", "协议桥错误"))
             else -> ChatDeskBridgeEvent.Failure("未知事件：$type")
         }
@@ -286,6 +324,10 @@ is ChatDeskBridgeEvent.ReportResult -> current.copy(lastEventType = "report.resu
 is ChatDeskBridgeEvent.ContactActionResult -> current.copy(lastEventType = "contact.action_result")
 is ChatDeskBridgeEvent.PollUpdated -> current.copy(lastEventType = "poll.updated")
 is ChatDeskBridgeEvent.PollVoteResult -> current.copy(lastEventType = "poll.vote_result")
+is ChatDeskBridgeEvent.GroupInfoResult -> current.copy(lastEventType = "group.info_result")
+is ChatDeskBridgeEvent.GroupListResult -> current.copy(lastEventType = "group.list_result")
+is ChatDeskBridgeEvent.GroupActionResult -> current.copy(lastEventType = "group.action_result")
+is ChatDeskBridgeEvent.GroupChanged -> current.copy(lastEventType = "group.changed")
 // `bridge.error` is also emitted by ordinary actions (send/edit/download/block/profile failures).
 // It must not masquerade as a transport disconnect; only an explicit `bridge.state` event may change
 // phase/connected/loggedIn. The message is still surfaced for diagnostics and Toast feedback.
