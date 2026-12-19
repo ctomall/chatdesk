@@ -4,7 +4,7 @@
 
 [GitHub Releases](https://github.com/ctomall/chatdesk/releases/latest) · [v4.33.0 更新说明](release-notes/v4.33.0.md) · [自有桥改造说明](docs/OWN_BRIDGE_PIVOT.md) · [功能入口设计方案](docs/CHATDESK_FEATURE_ACCESS_PLAN.md)
 
-Android 8.0 及以上 · 包名 `com.ctomall.chatdesk` · versionCode `4033000`。**v4.33.0（功能入口改造第三步）：** 收到的图片/语音/视频/文件/贴纸在气泡内直接显示“下载”+大小；下载中不重复请求；完成原位预览/播放/打开；瞬时失败显示原因+“重试”；本地文件缺失“重新下载”；无原始资料诚实显示不可用并可请对方重发。Rust 媒体缓存改为按 (chat,消息) + 显式 PN/LID 别名隔离、重连清空，新增 `nativeMediaAvailable`（30 JNI）与结构化 `media.failed`（不再误置桥断开）；FileProvider 增加专用只读 `chatdesk_out` 子目录。全套 57 项测试通过；真实已登录媒体下载/播放/打开仍待本人手机验证。
+Android 8.0 及以上 · 包名 `com.ctomall.chatdesk` · versionCode `4033000`。**v4.33.0 已发布（功能入口改造第三步）：** 官方 APK 55,772,146 bytes，SHA-256 `d82aff5907a29d26a2ef6b9597273d211144cea9eb768ccb069398f8e253840f`；Actions run `50423554448` 成功；v4.32.0 免 API 更新器实测发现 v4.33.0。收到的图片/语音/视频/文件/贴纸在气泡内直接显示“下载”+大小；下载中不重复请求；完成原位预览/播放/打开；瞬时失败显示原因+“重试”；本地文件缺失“重新下载”；无原始资料诚实显示不可用并可请对方重发。Rust 媒体缓存改为按 (chat,消息) + 显式 PN/LID 别名隔离、重连清空，新增 `nativeMediaAvailable`（30 JNI）与结构化 `media.failed`（不再误置桥断开）；FileProvider 增加专用只读 `chatdesk_out` 子目录。全套 57 项测试通过；真实已登录媒体下载/播放/打开仍待本人手机验证。
 
 ## 4.33.0 · 媒体气泡直接下载与重试（不改整体视觉）
 

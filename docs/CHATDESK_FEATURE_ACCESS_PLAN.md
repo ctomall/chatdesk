@@ -132,3 +132,5 @@
 
   - v4.32.0 发布校验：官方 APK 56,053,706 bytes / SHA-256 `5ddf3eafeb07de90e06f659c6347362af23b916474b23333fb636a3d1cf8c632`；run `50422239909` attempt 1；v4.31.0 更新器实测发现；emulator-5554 安装启动冒烟通过。
 - **v4.33.0 已交付**：媒体缓存按 (chat,消息)+显式 PN/LID 别名隔离、重连清空；`nativeMediaAvailable` 第30 JNI；五个下载 JNI 的失败改为结构化 `media.failed`（不再误置桥断开）；前端 `ChatDeskMediaPolicy`/`VisualMediaActionBar` 让图片/语音/视频/文件/贴纸气泡直接显示“下载+大小”，支持下载中不重复、瞬时失败重试、本地文件缺失重新下载、无原始资料不可用说明；FileProvider 增加专用只读 `chatdesk_out` 子目录以打开发送缓存文件。57 项测试通过（新增 MediaPolicy4/MediaUi1 与 contract media.failed）。限制：真实已登录媒体下载/播放/打开待本人手机；原始媒体不持久化，重连需重新下发；无取消/百分比，视频无内置播放器。下一步 v4.34.0：列表草稿预览、真实归档、未读/回执说明与帮助最终一致性。
+
+  - v4.33.0 发布校验：官方 APK 55,772,146 bytes / SHA-256 `d82aff5907a29d26a2ef6b9597273d211144cea9eb768ccb069398f8e253840f`；run `50423554448` attempt 1；v4.32.0 更新器实测发现；emulator-5554 安装启动冒烟通过（仅冒烟，无已登录账号）。
