@@ -214,4 +214,11 @@
 
   **v4.48.0 发布后核对（2026-12-19）**：GitHub Actions run `50479682090` attempt 1 成功；GitHub Release `v4.48.0` 非草稿、非预发布，资产 `chatdesk-v4.48.0.apk` 60,146,926 bytes、SHA-256 `9dc55bcfc1f73c4e56cb006805aeadd5bcc3c9f0957e2f7a7c8dbd7b9e65c2d8`（与 update.json 一致），V3 签名证书与旧版一致。模拟器 4.47.0 正式版工具页实际发现「发现新版本 v4.48.0」；随后用线上 4.48.0 APK 覆盖安装成功（versionCode 4048000）。证据：`docs/evidence/v4.48.0-release/01-update-found.png|xml`。
 
+### v4.49.0 进展（2026-12-19）
+
+- **引用回复（文本）已接通**：桥保留最近 300 条近期消息原文与发送者；`nativeSendTextQuoted` 用 `build_quote_context_with_info` 生成 `ContextInfo` 写入 `ExtendedTextMessage.context_info` 后发送。消息操作新增「引用回复」、输入栏上方引用条与取消、本机气泡引用摘要；`ChatDeskLine.quotedId/quotedText`。
+- JNI 导出 **49 个**；单元测试 **97 项通过**；双 ABI 桥库随 **v4.49.0 / 4049000** 发布。
+- 限制：仅文本引用；入站引用上下文尚未解析展示；原文只保留近 300 条。
+- 状态/动态仍因 status 受众 recipient 列表解析待做；已读隐私/消失消息/链接预览、真实头像下载、输入中展示等待做。
+
 注：以上“已接通”指前端入口 → Manager → 新增 JNI → `whatsapp-rust` 调用 → 事件回执路径已实现并通过可控桥测试；**没有真实已登录账号做网络验收**，真实服务器是否接受由真机校准。

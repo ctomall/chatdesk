@@ -51,6 +51,8 @@ data class ChatDeskLine(
     val pollVoteCounts: List<Int> = emptyList(),
     val pollMyVotes: List<String> = emptyList(),
     val starred: Boolean = false,
+    val quotedId: String = "",
+    val quotedText: String = "",
     val playedSent: Boolean = false
 )
 
@@ -152,6 +154,22 @@ object ChatDeskBridgeCacheOps {
         val thread = ChatDeskThread(
             jid = chatJid, name = old?.name.orEmpty().ifBlank { shortBridgeJid(chatJid) }, lastText = preview, lastTimestamp = timestamp,
             archived = old?.archived ?: false, pinned = old?.pinned ?: 0, unread = old?.unread ?: 0, unreadIds = old?.unreadIds.orEmpty(), muted = old?.muted ?: false, blocked = old?.blocked ?: false
+        )
+        val threads = (cache.threads.filterNot { it.jid == chatJid } + thread).sortedByDescending { it.lastTimestamp }
+        return cache.copy(threads = threads, messages = cache.messages + (chatJid to lines.takeLast(800)))
+    }
+
+    fun appendPendingQuoted(cache: ChatDeskBridgeCache, chatJid: String, text: String, localId: String, timestamp: Long, quotedId: String, quotedText: String): ChatDeskBridgeCache {
+        val line = ChatDeskLine(
+            id = localId, chatJid = chatJid, senderName = "我", fromMe = true, timestamp = timestamp,
+            text = text, status = "SENDING", msgType = "TEXT", quotedId = quotedId, quotedText = quotedText
+        )
+        val lines = (cache.messages[chatJid].orEmpty() + line).sortedBy { it.timestamp }
+        val old = cache.threads.firstOrNull { it.jid == chatJid }
+        val thread = ChatDeskThread(
+            jid = chatJid, name = old?.name.orEmpty().ifBlank { shortBridgeJid(chatJid) }, lastText = text, lastTimestamp = timestamp,
+            archived = old?.archived ?: false, pinned = old?.pinned ?: 0, unread = old?.unread ?: 0, unreadIds = old?.unreadIds.orEmpty(),
+            muted = old?.muted ?: false, blocked = old?.blocked ?: false, locked = old?.locked ?: false
         )
         val threads = (cache.threads.filterNot { it.jid == chatJid } + thread).sortedByDescending { it.lastTimestamp }
         return cache.copy(threads = threads, messages = cache.messages + (chatJid to lines.takeLast(800)))

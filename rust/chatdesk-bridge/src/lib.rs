@@ -53,6 +53,8 @@ struct PollVoteState {
 }
 /// In-memory poll creation metadata + encrypted votes for the current account/connection.
 static POLL_STATES: Mutex<Option<HashMap<String, (PollMeta, PollVoteState)>>> = Mutex::new(None);
+/// Recent decrypted messages kept for building WhatsApp quote (ContextInfo) replies.
+static QUOTE_MESSAGES: Mutex<Option<HashMap<String, (wa::Message, Jid)>>> = Mutex::new(None);
 
 fn runtime() -> &'static Runtime {
     RUNTIME.get_or_init(|| {
@@ -190,6 +192,27 @@ fn find_poll_key(chat: &str, message_id: &str) -> Option<String> {
     keys.into_iter().map(|k| media_store_key(&k, message_id)).find(|k| map.contains_key(k))
 }
 
+fn remember_quote_message(chat: &str, message_id: &str, message: &wa::Message, sender: Jid) {
+    if message_id.is_empty() { return; }
+    let key = media_store_key(&canonical_media_chat(chat), message_id);
+    if let Ok(mut guard) = QUOTE_MESSAGES.lock() {
+        let map = guard.get_or_insert_with(HashMap::new);
+        if map.len() >= 300 && !map.contains_key(&key) {
+            if let Some(oldest) = map.keys().next().cloned() { map.remove(&oldest); }
+        }
+        map.insert(key, (message.clone(), sender));
+    }
+}
+
+fn lookup_quote_message(chat: &str, message_id: &str) -> Option<(wa::Message, Jid)> {
+    let guard = QUOTE_MESSAGES.lock().ok()?;
+    let map = guard.as_ref()?;
+    for key_chat in media_chat_keys(&canonical_media_chat(chat)) {
+        if let Some(found) = map.get(&media_store_key(&key_chat, message_id)) { return Some(found.clone()); }
+    }
+    None
+}
+
 fn parse_jids(text: &str) -> Vec<Jid> {
     text.split(|c: char| c.is_whitespace() || c == ',' || c == ';')
         .map(|s| s.trim())
@@ -225,6 +248,7 @@ async fn build_and_spawn(pair_phone: Option<String>) -> Result<(), String> {
     if let Ok(mut guard) = MEDIA_MESSAGES.lock() { *guard = None; }
     if let Ok(mut guard) = MEDIA_CHAT_ALIASES.lock() { *guard = None; }
     if let Ok(mut guard) = POLL_STATES.lock() { *guard = None; }
+    if let Ok(mut guard) = QUOTE_MESSAGES.lock() { *guard = None; }
     let dir = DATA_DIR
         .lock()
         .map(|g| g.clone())
@@ -446,6 +470,9 @@ async fn build_and_spawn(pair_phone: Option<String>) -> Result<(), String> {
                         let creator = if from_me { own.as_str() } else { sender.as_str() };
                         remember_poll(&chat_jid, message, &id, from_me, &sender, creator, poll_options.clone(), poll_selectable);
                     }
+                    if let Ok(sender_jid) = sender.parse::<Jid>() {
+                        remember_quote_message(&chat_jid, &id, base, sender_jid);
+                    }
                     messages.push(json!({
                         "id": id, "chatJid": chat_jid, "senderJid": sender,
                         "senderName": web.push_name.clone().unwrap_or_default(),
@@ -606,6 +633,10 @@ async fn build_and_spawn(pair_phone: Option<String>) -> Result<(), String> {
                 let creator = if info.source.is_from_me { own.as_str() } else { sender.as_str() };
                 let chat_hint = if chat_alt.ends_with("@s.whatsapp.net") { chat_alt.as_str() } else { chat.as_str() };
                 remember_poll(chat_hint, ctx.message.as_ref(), &info.id.to_string(), info.source.is_from_me, &sender, creator, poll_options.clone(), poll_selectable);
+            }
+            if let Ok(sender_jid) = sender.parse::<Jid>() {
+                let chat_hint = if chat_alt.ends_with("@s.whatsapp.net") { chat_alt.as_str() } else { chat.as_str() };
+                remember_quote_message(chat_hint, &info.id.to_string(), base, sender_jid);
             }
             // v0.1 only projects text messages. Non-text events are still delivered as
             // message.received with their id and type so the frontend can queue support.
@@ -826,6 +857,56 @@ pub extern "system" fn Java_com_ctomall_chatdesk_bridge_ChatDeskNativeBridge_nat
         }
         Err(e) => {
             emit("bridge.error", json!({"message": format!("send text failed: {e}")}));
+            std::ptr::null_mut()
+        }
+    }
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_ctomall_chatdesk_bridge_ChatDeskNativeBridge_nativeSendTextQuoted(
+    mut env: JNIEnv,
+    _this: JObject,
+    chat_jid: JString,
+    text: JString,
+    quoted_id: JString,
+) -> jstring {
+    let chat = jstring_to_rust(&mut env, &chat_jid).unwrap_or_default();
+    let body = jstring_to_rust(&mut env, &text).unwrap_or_default();
+    let quoted_id = jstring_to_rust(&mut env, &quoted_id).unwrap_or_default().trim().to_string();
+    if chat.is_empty() || body.is_empty() || quoted_id.is_empty() {
+        emit("bridge.error", json!({"message": "chatJid, text and quoted message id are required"}));
+        return std::ptr::null_mut();
+    }
+    let client = BOT.lock().ok().and_then(|g| g.as_ref().map(|h| h.client()));
+    let Some(client) = client else {
+        emit("bridge.error", json!({"message": "bridge not connected"}));
+        return std::ptr::null_mut();
+    };
+    let jid: Jid = match chat.parse() {
+        Ok(jid) => jid,
+        Err(e) => { emit("bridge.error", json!({"message": format!("invalid chat JID: {e}")})); return std::ptr::null_mut(); }
+    };
+    let Some((quoted_message, quoted_sender)) = lookup_quote_message(&chat, &quoted_id) else {
+        emit("bridge.error", json!({"message": "被引用的消息原文不在本连接缓存中，无法引用回复；请刷新会话或直接发送"}));
+        return std::ptr::null_mut();
+    };
+    let context = whatsapp_rust::wacore::proto_helpers::build_quote_context_with_info(
+        quoted_id, &quoted_sender, &jid, &jid, &quoted_message,
+    );
+    let mut extended = wa::message::ExtendedTextMessage::default();
+    extended.text = Some(body);
+    extended.context_info = whatsapp_rust::protobuf::MessageField::some(context);
+    let mut message = wa::Message::default();
+    message.extended_text_message = whatsapp_rust::protobuf::MessageField::some(extended);
+    let result = runtime().block_on(async { client.send_message(jid, message).await });
+    match result {
+        Ok(sent) => {
+            let sent_id = sent.message_id.to_string();
+            emit("message.sent", json!({"id": sent_id, "chatJid": chat}));
+            env.new_string(sent_id).map(|s| s.into_raw()).unwrap_or(std::ptr::null_mut())
+        }
+        Err(e) => {
+            emit("bridge.error", json!({"message": format!("send quoted text failed: {e}")}));
             std::ptr::null_mut()
         }
     }

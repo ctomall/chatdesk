@@ -941,6 +941,31 @@ messages = raw.messages.mapValues { (_, lines) -> lines.map { line -> if (line.t
         return true
     }
 
+    /** Sends a text message quoting a stored recent message via WhatsApp ContextInfo. */
+    fun sendTextQuoted(chatJid: String, raw: String, quotedId: String): Boolean {
+        val text = raw.trim()
+        if (text.isEmpty() || quotedId.isBlank()) return false
+        if (state.phase != "connected" || !initialized) { toast("尚未连接 WhatsApp，消息未发送"); return false }
+        val now = System.currentTimeMillis()
+        val owner = cache.ownJid
+        val target = ChatDeskBridgeCacheOps.canonical(cache, chatJid)
+        val localId = "local-${java.util.UUID.randomUUID()}"
+        val quotedText = cache.messages[target].orEmpty().firstOrNull { it.id == quotedId }?.text.orEmpty().ifBlank { "[消息]" }.take(120)
+        cache = ChatDeskBridgeCacheOps.appendPendingQuoted(cache, target, text, localId, now, quotedId, quotedText)
+        save()
+        scope.launch {
+            if (cache.ownJid != owner) return@launch
+            val serverId = runCatching { chatPort.sendTextQuoted(target, text, quotedId) }.getOrNull()
+            main.post {
+                if (cache.ownJid != owner) return@post
+                cache = if (serverId.isNullOrBlank()) ChatDeskBridgeCacheOps.mark(cache, target, localId, "FAILED", failure = "引用回复发送失败")
+                else ChatDeskBridgeCacheOps.mark(cache, target, localId, "SENT", serverId = serverId)
+                save()
+            }
+        }
+        return true
+    }
+
     fun sendImage(chatJid: String, filePath: String, caption: String, mimeType: String): Boolean {
         if (state.phase != "connected" || !initialized) { toast("尚未连接 WhatsApp，图片未发送"); return false }
         val file = java.io.File(filePath)

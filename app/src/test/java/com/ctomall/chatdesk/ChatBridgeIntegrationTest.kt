@@ -39,6 +39,7 @@ class ChatBridgeIntegrationTest {
         val labelsViews = java.util.concurrent.CopyOnWriteArrayList<String>()
         val labelActions = java.util.concurrent.CopyOnWriteArrayList<String>()
         val starRequests = java.util.concurrent.CopyOnWriteArrayList<String>()
+        val quotedSends = java.util.concurrent.CopyOnWriteArrayList<String>()
         override fun chatAction(requestId: String, chatJid: String, action: String): Boolean { actions += Triple(requestId, chatJid, action); return true }
         override fun blockContact(requestId: String, chatJid: String, block: Boolean): Boolean { actions += Triple(requestId, chatJid, if (block) "block" else "unblock"); return true }
         override fun reportSpam(requestId: String, chatJid: String, messageId: String, senderJid: String, timestampMillis: Long, flow: String): Boolean {
@@ -74,6 +75,10 @@ class ChatBridgeIntegrationTest {
         override fun starMessage(requestId: String, chatJid: String, messageId: String, fromMe: Boolean, senderJid: String, star: Boolean): Boolean {
             starRequests += listOf(requestId, chatJid, messageId, fromMe.toString(), senderJid, star.toString()).joinToString("|")
             return true
+        }
+        override fun sendTextQuoted(chatJid: String, text: String, quotedId: String): String? {
+            quotedSends += "$chatJid|$quotedId|$text"
+            return "quoted-server-1"
         }
         override fun mediaAvailable(chatJid: String, id: String) = true
         override fun download(chatJid: String, id: String, kind: String, destination: String): Boolean {
@@ -396,6 +401,28 @@ class ChatBridgeIntegrationTest {
         val deleteId = port.actions.first { it.third == "delete" }.first
         port.emit("chat.action_result", """{"requestId":"$deleteId","chatJid":"$jid","action":"delete","ok":true}""")
         await { manager.cache.threads.none { it.jid == jid } }
+    }
+
+    @Test fun quotedReplyCreatesPendingWithQuotedPreviewThenDispatchesThroughBridge() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val port = Port()
+        val manager = ChatDeskBridgeManager.withPort(context, port)
+        manager.start()
+        port.emit("bridge.state", """{"state":"connected","ownJid":"quote-owner@s.whatsapp.net"}""")
+        await { manager.state.connected }
+        val jid = "quote-target@s.whatsapp.net"
+        port.emit("message.received", """{"id":"q-1","chatJid":"$jid","senderJid":"$jid","fromMe":false,"timestamp":1000,"text":"原始消息内容","msgType":"TEXT","ownJid":"quote-owner@s.whatsapp.net"}""")
+        await { manager.cache.messages[jid].orEmpty().any { it.id == "q-1" } }
+
+        assertTrue(manager.sendTextQuoted(jid, "回复引用内容", "q-1"))
+        await { port.quotedSends.size == 1 }
+        assertEquals("$jid|q-1|回复引用内容", port.quotedSends.single())
+        val pending = manager.cache.messages[jid]!!.lastOrNull { it.text == "回复引用内容" }
+        assertNotNull(pending)
+        assertEquals("q-1", pending!!.quotedId)
+        assertTrue(pending.quotedText.contains("原始消息内容"))
+        assertEquals("SENDING", pending.status)
+        await { manager.cache.messages[jid]!!.any { it.id == "quoted-server-1" && it.status == "SENT" && it.quotedId == "q-1" } }
     }
     @Test fun realManagerUsesInjectedPortAndAppliesServerReceiptWithoutWritingLocalWorkspace() {
         val context = ApplicationProvider.getApplicationContext<Context>()

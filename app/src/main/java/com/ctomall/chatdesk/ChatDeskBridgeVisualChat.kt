@@ -307,6 +307,15 @@ private fun VisualBridgeBubble(
         ) {
             Column(Modifier.padding(start = 11.dp, end = 11.dp, top = 8.dp)) {
                 if (!mine && line.senderName.isNotBlank()) Text(line.senderName, color = c.accentInk, fontSize = 11.5.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(bottom = 2.dp))
+                if (line.quotedId.isNotBlank() && !line.deleted) {
+                    Column(
+                        Modifier.fillMaxWidth().padding(bottom = 4.dp).clip(RoundedCornerShape(8.dp))
+                            .background(c.field.copy(alpha = .55f)).padding(horizontal = 7.dp, vertical = 5.dp)
+                    ) {
+                        Text("引用回复", color = c.accentInk, fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
+                        Text(line.quotedText.ifBlank { "消息" }, color = metaColor, fontSize = 11.5.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    }
+                }
                 if (line.deleted) {
                     Text("此消息已撤回", color = textColor.copy(alpha = .62f), fontSize = 14.sp, lineHeight = 21.sp)
                 } else if (hideMedia && line.msgType.uppercase() in setOf("IMAGE", "STICKER", "VIDEO", "AUDIO")) {
@@ -532,6 +541,7 @@ fun ChatDeskBridgeStyledChatDetailScreen(store: ChatDeskStore, chatJid: String, 
     var pollVoteSelected by remember { mutableStateOf<Set<String>>(emptySet()) }
     var showCreateGroupDialog by remember { mutableStateOf(false) }
     var confirmChatClear by remember { mutableStateOf<String?>(null) }
+    var quotedTargetId by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(showMenu, chatKey, connected) {
         if (showMenu && connected) manager.refreshBlockState(chatKey)
     }
@@ -775,7 +785,11 @@ fun ChatDeskBridgeStyledChatDetailScreen(store: ChatDeskStore, chatJid: String, 
             return
         }
         val text = draft.trim()
-        if (text.isNotEmpty()) { if (manager.sendText(chatJid, text)) draft = "" }
+        if (text.isNotEmpty()) {
+            val quoted = quotedTargetId
+            val sent = if (quoted != null) manager.sendTextQuoted(chatJid, text, quoted) else manager.sendText(chatJid, text)
+            if (sent) { draft = ""; quotedTargetId = null }
+        }
         else if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) beginRecording()
         else audioPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
     }
@@ -844,6 +858,22 @@ fun ChatDeskBridgeStyledChatDetailScreen(store: ChatDeskStore, chatJid: String, 
         }
         },
         composer = {
+            val quotedLine = quotedTargetId?.let { id -> lines.firstOrNull { it.id == id } }
+            if (quotedLine != null) {
+                Row(
+                    Modifier.fillMaxWidth().background(c.bg).padding(horizontal = 14.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        "引用：${quotedLine.text.take(30)}", color = c.text2, fontSize = 11.5.sp,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f)
+                    )
+                    Text(
+                        "取消", color = c.accentInk, fontSize = 12.sp,
+                        modifier = Modifier.pressClickable(scaleDown = 0.95f, onClick = { quotedTargetId = null }).padding(4.dp)
+                    )
+                }
+            }
             ChatComposer(
                 draft = draft, onDraftChange = {
                     draft = it
@@ -922,6 +952,10 @@ fun ChatDeskBridgeStyledChatDetailScreen(store: ChatDeskStore, chatJid: String, 
                             kind = ButtonKind.Soft, icon = "check", small = true,
                             enabled = connected && !target.deleted && "$chatKey|${target.id}" !in manager.pendingStars
                         )
+                        if (!target.deleted && target.text.isNotBlank() && !target.id.startsWith("local-")) {
+                            Spacer(Modifier.height(9.dp))
+                            DsButton("引用回复", { quotedTargetId = target.id; actionTargetId = null }, kind = ButtonKind.Soft, icon = "chat", small = true)
+                        }
                         if (target.fromMe) {
                             Spacer(Modifier.height(9.dp))
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

@@ -70,6 +70,7 @@ object ChatDeskNativeBridge {
     private external fun nativeLabelsView(requestId: String): Boolean
     private external fun nativeLabelAction(requestId: String, action: String, labelId: String, chatJid: String, name: String): Boolean
     private external fun nativeStarMessage(requestId: String, chatJid: String, messageId: String, fromMe: Boolean, senderJid: String, star: Boolean): Boolean
+    private external fun nativeSendTextQuoted(chatJid: String, text: String, quotedId: String): String?
 
     fun version(): String = if (isLoaded) runCatching { nativeVersion() }.getOrDefault("") else ""
     fun init(filesDir: String, listener: BridgeEventListener): Boolean =
@@ -166,4 +167,6 @@ object ChatDeskNativeBridge {
     fun starMessage(requestId: String, chatJid: String, messageId: String, fromMe: Boolean, senderJid: String, star: Boolean): Boolean =
         isLoaded && requestId.isNotBlank() && chatJid.isNotBlank() && messageId.isNotBlank() &&
             runCatching { nativeStarMessage(requestId, chatJid, messageId, fromMe, senderJid, star) }.getOrDefault(false)
+    fun sendTextQuoted(chatJid: String, text: String, quotedId: String): String? =
+        if (isLoaded) runCatching { nativeSendTextQuoted(chatJid, text, quotedId) }.getOrNull() else null
 }
