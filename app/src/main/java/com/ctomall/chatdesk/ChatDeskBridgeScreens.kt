@@ -214,7 +214,7 @@ fun ChatDeskLinkScreen(store: ChatDeskStore) {
                 }
             }
             Spacer(Modifier.height(12.dp))
-                Text("风险与范围：这是非官方客户端，可能违反 WhatsApp 服务条款并导致账号限流或受限；仅绑定本人账号，不用于批量或骚扰。自有桥已支持连接/配对、文本、媒体、位置、联系人名片、投票与已读/播放回执；群组管理、状态与通话暂不支持。真实配对与收发需要本人手机确认，自动化环境未验证真实账号。", color = c.text3, fontSize = 11.5.sp, lineHeight = 17.sp, modifier = Modifier.padding(horizontal = 4.dp))
+                Text("风险与范围：这是非官方客户端，可能违反 WhatsApp 服务条款并导致账号限流或受限；仅绑定本人账号，不用于批量或骚扰。自有桥已接入文本/媒体/位置/联系人名片/投票/引用/星标/清空删除/消失消息/链接预览等消息能力，以及群组、联系人资料/标签/头像/在线/输入状态、真实隐私设置和 WhatsApp 状态（查看、已看、回应、私聊回复、文本发布、媒体下载）；语音/视频通话单独立项暂未接入，目录与语音输入按约定不做。真实配对与收发需要本人手机确认，自动化环境未验证真实账号。", color = c.text3, fontSize = 11.5.sp, lineHeight = 17.sp, modifier = Modifier.padding(horizontal = 4.dp))
             Spacer(Modifier.height(10.dp))
         }
     }

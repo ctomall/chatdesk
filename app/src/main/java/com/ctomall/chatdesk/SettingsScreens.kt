@@ -165,7 +165,7 @@ private fun DevicesDetail(store: ChatDeskStore) {
         }
     }
     Spacer(Modifier.height(11.dp))
-    DsInfoNote("关于设备关联", "ChatDesk 本机工作台不需要登录。上方“连接 WhatsApp”使用 ChatDesk 自有 Rust 协议桥（基于 whatsapp-rust），把你本人已登录的 WhatsApp 账号关联为独立伴随设备；配对需要手机的官方 WhatsApp 确认。当前支持连接/配对、文本、图片/语音/文件/视频/贴纸、位置、联系人名片、投票与已读/播放回执；群组管理、状态与通话暂不支持。具体入口见工具 → 功能与用法。")
+    DsInfoNote("关于设备关联", "ChatDesk 本机工作台不需要登录。上方“连接 WhatsApp”使用 ChatDesk 自有 Rust 协议桥（基于 whatsapp-rust），把你本人已登录的 WhatsApp 账号关联为独立伴随设备；配对需要手机的官方 WhatsApp 确认。已支持连接/配对、文本/图片/语音/文件/视频/贴纸、位置、联系人名片、投票与回执，以及群组、联系人资料/标签/头像、真实隐私设置、引用/星标/清空删除、消失消息、链接预览与 WhatsApp 状态；语音/视频通话单独立项暂未接入，目录与语音输入按约定不做。具体入口见工具 → 功能与用法。")
     Spacer(Modifier.height(14.dp))
     DsButton("账户与隐私", { store.navigate(Screen.SettingsDetail("account")) }, Modifier.fillMaxWidth(), kind = ButtonKind.Ghost, icon = "key")
 }
@@ -692,9 +692,9 @@ fun AboutScreen(store: ChatDeskStore) {
                     DsChip("本机工作台")
                 }
             }
-            DsInfoNote("关于 ChatDesk", "ChatDesk 是 Kotlin + Jetpack Compose 原生 Android 工作台。聊天、通话、更新、工具与设置页面完整保留；没有预置联系人、消息、通话或近况。你录入的内容保存在本机，当前未接入 WhatsApp、云端同步或 AI 后端。")
+            DsInfoNote("关于 ChatDesk", "ChatDesk 是 Kotlin + Jetpack Compose 原生 Android 工作台。聊天、通话、更新、工具与设置页面完整保留；没有预置联系人、消息、通话或近况。你录入的内容保存在本机；真实 WhatsApp 数据由自有 Rust 协议桥在连接本人账号后读写，未接入云端同步或 AI 后端。")
             Spacer(Modifier.height(12.dp))
-                DsInfoNote("原生桥说明", "真实会话由 ChatDesk 自有 Rust 协议桥（基于 whatsapp-rust，自有 JNI 与事件契约）提供；仅在你主动操作下连接本人账号。当前支持连接/配对、文本、图片/语音/文件/视频/贴纸、位置、联系人名片、投票与已读/播放回执；具体入口见聊天页“＋”、回形针及会话选项。")
+                DsInfoNote("原生桥说明", "真实会话由 ChatDesk 自有 Rust 协议桥（基于 whatsapp-rust，自有 JNI 与事件契约）提供；仅在你主动操作下连接本人账号。已支持连接/配对、文本/媒体/位置/联系人名片/投票/引用/星标/清空删除/消失消息/链接预览，群组/联系人资料与标签/头像/在线与输入状态/真实隐私设置，以及 WhatsApp 状态查看/回应/回复/文本发布/媒体下载；具体入口见聊天页“＋”、回形针、会话选项、资料页与工具页。")
             Spacer(Modifier.height(12.dp))
             DsCard(Modifier.fillMaxWidth()) {
                 Column {
