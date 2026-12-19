@@ -4,7 +4,7 @@
 
 [GitHub Releases](https://github.com/ctomall/chatdesk/releases/latest) · [v4.38.0 更新说明](release-notes/v4.38.0.md) · [自有桥改造说明](docs/OWN_BRIDGE_PIVOT.md) · [功能入口设计方案](docs/CHATDESK_FEATURE_ACCESS_PLAN.md)
 
-Android 8.0 及以上 · 包名 `com.ctomall.chatdesk` · versionCode `4038000`。**v4.38.0（日常稳定性修复，选 A 第一步）：** 普通 `bridge.error` 仅 Toast/记录错误，不再把桥状态误设为断开/隐藏输入栏；只有 `bridge.state` 才能改变连接状态；启动时把中断的自发本地 SENDING 消息恢复为 FAILED（提示重发可能重复），不碰其它消息/草稿；会话管理/拉黑/资料提交等待 20 秒超时解禁并提示，媒体下载 30 秒超时失败可重试（晚到成功仍写回）；Rust 未改（35 JNI）；全套 72 项测试通过。
+Android 8.0 及以上 · 包名 `com.ctomall.chatdesk` · versionCode `4038000`。**v4.38.0 已发布（日常稳定性修复，选 A 第一步）：** 官方 APK 57,834,226 bytes，SHA-256 `cde592fd83f72d4fe8d4fb34dec61ceef650d5423f5537a4c9f3ede5d4714934`；Actions run `50454527472` 成功；v4.37.0 免 API 更新器实测发现 v4.38.0。普通操作失败只提示，不再把整个连接误显示为断开/隐藏输入栏；重启后中断的“发送中”消息转为失败并可重发（提示可能重复）；会话管理/拉黑/资料提交等待 20 秒超时解禁，媒体下载 30 秒超时可重试；Rust 未改（35 JNI）；全套 72 项测试通过。
 
 ## 4.38.0 · 日常稳定性修复（不增加新功能）
 
