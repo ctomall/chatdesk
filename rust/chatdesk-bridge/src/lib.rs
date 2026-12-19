@@ -20,6 +20,7 @@ use whatsapp_rust::{PushNameOutcome, TextStatusExpiry};
 use whatsapp_rust::prelude::*;
 use whatsapp_rust::types::events::{Event, EventKind};
 use whatsapp_rust::spam_report::{SpamFlow, SpamReportRequest};
+use whatsapp_rust::wacore::proto_helpers::MessageExt as _;
 
 const EVENT_SCHEMA: u32 = 1;
 const CALLBACK_CLASS: &str = "com/ctomall/chatdesk/bridge/BridgeEventListener";
@@ -473,6 +474,9 @@ async fn build_and_spawn(pair_phone: Option<String>) -> Result<(), String> {
                     if let Ok(sender_jid) = sender.parse::<Jid>() {
                         remember_quote_message(&chat_jid, &id, base, sender_jid);
                     }
+                    let quote_ctx = base.context_info();
+                    let quoted_id = quote_ctx.and_then(|c| c.stanza_id.clone()).unwrap_or_default();
+                    let quoted_text = quote_ctx.and_then(|c| c.quoted_message.as_option()).and_then(|m| m.text_content()).unwrap_or("").to_string();
                     messages.push(json!({
                         "id": id, "chatJid": chat_jid, "senderJid": sender,
                         "senderName": web.push_name.clone().unwrap_or_default(),
@@ -484,6 +488,7 @@ async fn build_and_spawn(pair_phone: Option<String>) -> Result<(), String> {
                         "latitude": latitude, "longitude": longitude,
                         "contactName": contact_name, "contactPhone": contact_phone,
                         "pollQuestion": poll_question, "pollOptions": poll_options, "pollSelectable": poll_selectable,
+                        "quotedId": quoted_id, "quotedText": quoted_text,
                     }));
                 }
                 let name = conv.name.clone().filter(|s| !s.is_empty())
@@ -638,6 +643,9 @@ async fn build_and_spawn(pair_phone: Option<String>) -> Result<(), String> {
                 let chat_hint = if chat_alt.ends_with("@s.whatsapp.net") { chat_alt.as_str() } else { chat.as_str() };
                 remember_quote_message(chat_hint, &info.id.to_string(), base, sender_jid);
             }
+            let quote_ctx = base.context_info();
+            let quoted_id = quote_ctx.and_then(|c| c.stanza_id.clone()).unwrap_or_default();
+            let quoted_text = quote_ctx.and_then(|c| c.quoted_message.as_option()).and_then(|m| m.text_content()).unwrap_or("").to_string();
             // v0.1 only projects text messages. Non-text events are still delivered as
             // message.received with their id and type so the frontend can queue support.
             emit(
@@ -666,6 +674,8 @@ async fn build_and_spawn(pair_phone: Option<String>) -> Result<(), String> {
                     "pollOptions": poll_options,
                     "pollSelectable": poll_selectable,
                     "ownJid": own,
+                    "quotedId": quoted_id,
+                    "quotedText": quoted_text,
                 }),
             );
         })

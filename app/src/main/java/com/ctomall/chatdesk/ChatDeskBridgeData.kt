@@ -102,7 +102,8 @@ object ChatDeskBridgeCacheOps {
             locationName = message.locationName, locationAddress = message.locationAddress,
             latitude = message.latitude, longitude = message.longitude,
             contactName = message.contactName, contactPhone = message.contactPhone,
-            pollQuestion = message.pollQuestion, pollOptions = message.pollOptions, pollSelectable = message.pollSelectable
+            pollQuestion = message.pollQuestion, pollOptions = message.pollOptions, pollSelectable = message.pollSelectable,
+            quotedId = message.quotedId, quotedText = message.quotedText
         )
         val lines = (existing + line).sortedBy { it.timestamp }
         val old = working.threads.firstOrNull { it.jid == chatKey }

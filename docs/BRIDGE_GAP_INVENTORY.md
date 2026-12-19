@@ -233,4 +233,10 @@
 
   **v4.50.0 发布后核对（2026-12-19）**：GitHub Actions run `50481889570` attempt 1 成功；GitHub Release `v4.50.0` 非草稿、非预发布，资产 `chatdesk-v4.50.0.apk` 60,198,770 bytes、SHA-256 `48537ee738b69970f172a29555f5c2814b28c4b6794d8a20daad16d28b4edbbf`（与 update.json 一致），V3 签名证书与旧版一致。模拟器 4.49.0 正式版工具页实际发现「发现新版本 v4.50.0」；随后用线上 4.50.0 APK 覆盖安装成功（versionCode 4050000）。证据：`docs/evidence/v4.50.0-release/01-update-found.png|xml`。
 
+### v4.51.0 进展（2026-12-19）
+
+- **入站引用上下文解析**：Rust 实时 `message.received` 与历史 `chat.history` 用 `MessageExt::context_info()` 读取 `stanza_id` / `quoted_message.text_content()`，payload 新增 `quotedId`、`quotedText`；Kotlin `ChatDeskIncomingMessage` 与 ingest 写入 `ChatDeskLine.quotedId/quotedText`，入站气泡同样显示引用摘要框。
+- 无新增 JNI（仍 49 个）；单元测试 **97 项通过**；双 ABI 桥库随 **v4.51.0 / 4051000** 发布。
+- 媒体引用的摘要文本暂空；状态/动态、已读隐私/消失消息/链接预览、真实头像下载仍待做。
+
 注：以上“已接通”指前端入口 → Manager → 新增 JNI → `whatsapp-rust` 调用 → 事件回执路径已实现并通过可控桥测试；**没有真实已登录账号做网络验收**，真实服务器是否接受由真机校准。

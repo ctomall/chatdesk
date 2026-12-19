@@ -436,6 +436,12 @@ class ChatBridgeIntegrationTest {
         assertTrue(pending.quotedText.contains("原始消息内容"))
         assertEquals("SENDING", pending.status)
         await { manager.cache.messages[jid]!!.any { it.id == "quoted-server-1" && it.status == "SENT" && it.quotedId == "q-1" } }
+
+        port.emit("message.received", """{"id":"q-2","chatJid":"$jid","senderJid":"$jid","fromMe":false,"timestamp":2000,"text":"入站引用回复","msgType":"TEXT","quotedId":"q-1","quotedText":"原始消息内容","ownJid":"quote-owner@s.whatsapp.net"}""")
+        await { manager.cache.messages[jid].orEmpty().any { it.id == "q-2" } }
+        val inbound = manager.cache.messages[jid]!!.first { it.id == "q-2" }
+        assertEquals("q-1", inbound.quotedId)
+        assertEquals("原始消息内容", inbound.quotedText)
     }
     @Test fun realManagerUsesInjectedPortAndAppliesServerReceiptWithoutWritingLocalWorkspace() {
         val context = ApplicationProvider.getApplicationContext<Context>()

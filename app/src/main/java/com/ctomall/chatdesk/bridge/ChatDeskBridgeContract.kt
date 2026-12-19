@@ -65,7 +65,9 @@ data class ChatDeskIncomingMessage(
     val contactPhone: String = "",
     val pollQuestion: String = "",
     val pollOptions: List<String> = emptyList(),
-    val pollSelectable: Int = 0
+    val pollSelectable: Int = 0,
+    val quotedId: String = "",
+    val quotedText: String = ""
 )
 
 sealed interface ChatDeskBridgeEvent {
@@ -149,7 +151,8 @@ object ChatDeskEventEnvelope {
                     contactName = p.optString("contactName"), contactPhone = p.optString("contactPhone"),
                     pollQuestion = p.optString("pollQuestion"),
                     pollOptions = p.optJSONArray("pollOptions")?.let { arr -> (0 until arr.length()).map { arr.optString(it) }.filter { it.isNotBlank() } }.orEmpty(),
-                    pollSelectable = p.optInt("pollSelectable", 0)
+                    pollSelectable = p.optInt("pollSelectable", 0),
+                    quotedId = p.optString("quotedId"), quotedText = p.optString("quotedText")
                 )
             )
             "message.sent" -> ChatDeskBridgeEvent.MessageSent(p.optString("id"), p.optString("chatJid"))
@@ -183,7 +186,8 @@ object ChatDeskEventEnvelope {
                             contactName = m.optString("contactName"), contactPhone = m.optString("contactPhone"),
                             pollQuestion = m.optString("pollQuestion"),
                             pollOptions = m.optJSONArray("pollOptions")?.let { arr -> (0 until arr.length()).map { arr.optString(it) }.filter { it.isNotBlank() } }.orEmpty(),
-                            pollSelectable = m.optInt("pollSelectable", 0)
+                            pollSelectable = m.optInt("pollSelectable", 0),
+                            quotedId = m.optString("quotedId"), quotedText = m.optString("quotedText")
                         )
                     }
                 }.orEmpty()
