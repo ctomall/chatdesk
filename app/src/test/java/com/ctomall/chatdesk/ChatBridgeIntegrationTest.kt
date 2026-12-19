@@ -353,6 +353,19 @@ class ChatBridgeIntegrationTest {
         await { "l2|$jid" in manager.labelMemberships }
         port.emit("labels.changed", """{"kind":"association"}""")
         await { port.labelsViews.size >= 3 }
+        manager.labelAction("create", "", "", "展会客户")
+        await { port.labelActions.any { it.split("|").getOrNull(1) == "create" } }
+        val createParts = port.labelActions.first { it.split("|").getOrNull(1) == "create" }.split("|")
+        assertEquals("", createParts[2])
+        assertEquals("", createParts[3])
+        assertEquals("展会客户", createParts[4])
+        port.emit("label.action_result", """{"requestId":"${createParts[0]}","action":"create","labelId":"chatdesk-1","chatJid":"","ok":true,"message":"已创建 WhatsApp 列表"}""")
+        await { port.labelsViews.size >= 4 }
+        manager.labelAction("delete", "l2")
+        await { port.labelActions.any { it.split("|").getOrNull(1) == "delete" } }
+        val deleteId = port.labelActions.first { it.split("|").getOrNull(1) == "delete" }.substringBefore('|')
+        port.emit("label.action_result", """{"requestId":"$deleteId","action":"delete","labelId":"l2","chatJid":"","ok":true,"message":"已删除 WhatsApp 列表"}""")
+        await { port.labelsViews.size >= 5 }
 
         manager.setLocalNote(jid, "来自展会的客户，只记在本机")
         assertEquals("来自展会的客户，只记在本机", manager.cache.localNotes[jid])

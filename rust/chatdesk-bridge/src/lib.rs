@@ -2244,7 +2244,11 @@ pub extern "system" fn Java_com_ctomall_chatdesk_bridge_ChatDeskNativeBridge_nat
         Some(c) => c,
         None => return fail("尚未连接 WhatsApp，列表未更新".to_string()),
     };
-    let chat_jid = match chat.parse::<Jid>() { Ok(j) => j, Err(e) => return fail(format!("会话标识无效：{e}")) };
+    let chat_jid: Jid = if chat.is_empty() {
+        "0@s.whatsapp.net".parse::<Jid>().expect("constant jid")
+    } else {
+        match chat.parse::<Jid>() { Ok(j) => j, Err(e) => return fail(format!("会话标识无效：{e}")) }
+    };
     let result = runtime().block_on(async {
         let labels = client.labels();
         match action.as_str() {

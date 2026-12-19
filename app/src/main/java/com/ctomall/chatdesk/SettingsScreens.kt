@@ -199,10 +199,28 @@ private fun PrivacyDetail(store: ChatDeskStore) {
 @Composable
 private fun ListsDetail(store: ChatDeskStore) {
     val c = dsColors
+    val context = LocalContext.current
+    val manager = remember(context) { ChatDeskBridgeManager.get(context.applicationContext) }
+    LaunchedEffect(manager.state.connected) { if (manager.state.connected) manager.refreshLabels() }
     Column(Modifier.fillMaxWidth()) {
-        DsInfoNote("管理列表", "列表用于将联系人、群组按业务场景分组。当前版本未接入列表同步服务，因此不会显示虚构的列表。")
+        DsInfoNote("管理列表", "这里的列表是 WhatsApp 的 Labels，由自有协议桥从账号 app-state 同步；未返回时如实显示空态。给会话添加/移除列表，请到联系人资料页“添加到列表”。")
+        Spacer(Modifier.height(9.dp))
+        DsButton("刷新列表", { manager.refreshLabels() }, Modifier.fillMaxWidth(), kind = ButtonKind.Soft, icon = "refresh")
         Spacer(Modifier.height(12.dp))
-        DsEmptyState("list", "还没有本机列表", "可以先在“聊天”里管理本机联系人和特别关注。")
+        if (!manager.state.connected) {
+            Text("尚未连接 WhatsApp，列表未读取。", color = c.text2, fontSize = 13.sp)
+        } else if (manager.labels.isEmpty()) {
+            DsEmptyState("list", "还没有 WhatsApp 列表", "连接后可在联系人资料页“添加到列表”新建。")
+        }
+        manager.labels.forEach { label ->
+            Row(Modifier.fillMaxWidth().padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(label.name, color = c.text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                val pending = "delete|${label.id}|" in manager.pendingLabelActions
+                DsTextButton(if (pending) "删除中…" else "删除", {
+                    if (manager.state.connected) manager.labelAction("delete", label.id)
+                }, color = c.danger, fontSize = 12)
+            }
+        }
         Spacer(Modifier.height(12.dp))
         DsButton("返回聊天", { store.switchTab(TabId.Chats) }, Modifier.fillMaxWidth(), kind = ButtonKind.Soft, icon = "chat")
     }

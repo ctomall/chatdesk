@@ -793,12 +793,17 @@ fun ChatDeskBridgeStyledChatDetailScreen(store: ChatDeskStore, chatJid: String, 
         else if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) beginRecording()
         else audioPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
     }
+    val typingStates = manager.chatPresence.values.filter { it.chatJid == chatKey }
+    val peerRecording = typingStates.any { it.state.contains("recording") }
+    val peerTyping = typingStates.any { it.state.contains("composing") }
     ChatPageShell(
         header = {
             ChatPageHeader(
                 avatar = avatar, initials = name.take(2).uppercase(), name = name,
                 icon = if (chatJid.endsWith("@g.us")) "users" else null,
-                status = if (connected) "自有协议桥已连接" else "未连接 WhatsApp",
+                status = if (connected) {
+                    when { peerRecording -> "对方正在录音…"; peerTyping -> "对方正在输入…"; else -> "自有协议桥已连接" }
+                } else "未连接 WhatsApp",
                 onBack = { store.goBack() },
                 onPeer = { store.navigate(Screen.ConversationInfo(ConversationTarget.WhatsApp(chatKey))) },
                 onCall = { store.showToast("WhatsApp 通话尚未接入，不会拨打系统电话") },
